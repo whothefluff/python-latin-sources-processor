@@ -55,7 +55,7 @@ _NAME_TAGS = ('persName', 'placeName', 'name', 'forename', 'surname', 'addName',
 #: beside it to keep
 _READ_AS_PLAIN_TEXT_TAGS = ('quote', 'reg', *_NAME_TAGS, 'unclear', 'w')
 _TYPOGRAPHY_TAGS = ('hi', 'emph')
-_TYPOGRAPHY_RENDS_READ_AS_TEXT = ('uppercase',)
+_TYPOGRAPHY_RENDS_READ_AS_TEXT = ('uppercase', 'smallcaps')
 _EDITORIAL_MARKS_BY_TAG = {'add': 'addition', 'del': 'deletion', 'corr': 'correction', 'sic': 'sic'}
 _READ_AS_MARKED_TEXT_TAGS = (*_EDITORIAL_MARKS_BY_TAG, 'num')
 _READ_AS_TEXT_TAGS = (*_READ_AS_PLAIN_TEXT_TAGS, *_TYPOGRAPHY_TAGS, *_READ_AS_MARKED_TEXT_TAGS)

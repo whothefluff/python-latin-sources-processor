@@ -32,7 +32,8 @@ The script performs the following key functions:
     a section, paragraphs);
     line groups (`<lg>`, also nested) and speeches (`<sp>`, whose `<speaker>` is their title);
     verses, titles and paragraphs, each with the text of its quotations (`<q>`, `<quote>`),
-    words set in capitals (`<hi rend="uppercase">`, and `<emph>` with the same `rend`), numerals (`<num>`),
+    words set in capitals (`<hi rend="uppercase">`, and `<emph>` with the same `rend`),
+    words set in small capitals (`<hi rend="smallcaps">`, and `<emph>` with the same `rend`), numerals (`<num>`),
     regularized words that have no other spelling beside them (`<reg>` outside a `<choice>`),
     names and their parts (`<persName>`, `<placeName>`, `<name>`, `<forename>`, `<surname>`, `<addName>`, `<genName>`),
     unclear letters (`<unclear>`) and words tagged as words (`<w>`),

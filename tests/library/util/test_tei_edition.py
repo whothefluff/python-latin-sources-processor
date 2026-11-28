@@ -1062,6 +1062,16 @@ def test_typography_in_capitals_is_read_as_its_text_and_a_line_break_between_spe
             Division('SPCH', None, (_title('30', 'Neaera'), _verse('30', '30', 'dolor')), ())), ()),), ()),)
 
 
+def test_small_capitals_are_read_as_their_text():
+    edition = _edition(_poem('1', '<p>sed pessimum remanet. <hi rend="smallcaps">Vale.</hi></p>'
+                                  '<p>tribuno plebis rogante <emph rend="smallcaps"><reg>velitis</reg> ivbeatisne'
+                                  '</emph> Fidulii</p>'))
+
+    assert read_edition(edition, _POEMS, {}, {}) == (
+        Division('POEM', '1', (_paragraph('1', 'sed pessimum remanet. Vale.'),
+                               _paragraph('1', 'tribuno plebis rogante velitis ivbeatisne Fidulii')), ()),)
+
+
 @pytest.mark.parametrize("typography, opening_tag", [
     ('<hi rend="overline">MM</hi>', '<hi rend="overline">'),
     ('<emph rend="italic">milia</emph>', '<emph rend="italic">'),
@@ -1069,7 +1079,8 @@ def test_typography_in_capitals_is_read_as_its_text_and_a_line_break_between_spe
 ], ids=["an overline", "italics", "no rend"])
 def test_typography_of_another_rend_raises(typography, opening_tag):
     with pytest.raises(ValueError, match=re.escape(
-            f"the edition > poem 1 > l 1 holds {opening_tag}, but only uppercase typography is read there.")):
+            f"the edition > poem 1 > l 1 holds {opening_tag}, but only uppercase and smallcaps typography is read "
+            f"there.")):
         read_edition(_edition(_poem('1', f'<l n="1">sunt {typography} passuum</l>')), _POEMS, {}, {})
 
 
