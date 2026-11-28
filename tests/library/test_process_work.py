@@ -1930,6 +1930,68 @@ def test_the_notes_of_an_addition_and_of_a_regularized_spelling_after_a_lost_pas
         ("GAP", 0, 2, 2, "lost"), ("NOTE", 0, 3, 3, "added by the editor"), ("NOTE", 1, 4, 4, "regularized as aer")]
 
 
+def test_a_choice_of_a_misprint_and_its_correction_is_written_as_corrected_with_a_note_for_the_misprint(
+        monkeypatch, tmp_path):
+    xml = _edition_of(_division("section", "3", '<p><choice><sic>Exempium</sic> <corr>exemplum</corr></choice>  '
+                                                'Epicuri referam, <choice><corr>fuit</corr><sic>fruit</sic></choice>.'
+                                                '</p>'))
+    work = _CARMEN_WORK._replace(cited_division_subtypes=('section',))
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+
+    process_work.process_verse(xml, tmp_path, work)
+    process_work.validate_csv_files(xml, tmp_path, work)
+
+    assert _references(tmp_path) == [(word, "3") for word in ("exemplum", "Epicuri", "referam", ",", "fuit", ".")]
+    assert _rows(tmp_path / "work_content_supplementary.csv", "workId") == [
+        ("NOTE", 0, 0, 0, "printed as Exempium"), ("NOTE", 1, 4, 4, "printed as fruit")]
+
+
+def test_a_misprint_s_note_is_over_each_token_of_its_correction_and_after_a_lost_passage_over_its_own(monkeypatch,
+                                                                                                      tmp_path):
+    xml = _edition_of(
+        _division("section", "6", '<p>multa succurrunt, quae dicerentur, <gap reason="lost"/> nisi forte implacabiles '
+                                  '<choice> <sic>tfueritis</sic> <corr>fueritis</corr> </choice> implicaverint animos '
+                                  'vestros.</p>')
+        + _division("section", "8", '<p>concors etiam regnum duobus regibus <choice> <sic>fruit.</sic> '
+                                    '<corr>fuit.</corr> </choice></p>'))
+    work = _CARMEN_WORK._replace(cited_division_subtypes=('section',))
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+
+    process_work.process_verse(xml, tmp_path, work)
+    process_work.validate_csv_files(xml, tmp_path, work)
+
+    assert _references(tmp_path) == [
+        *((word, "6") for word in ("multa", "succurrunt", ",", "quae", "dicerentur", ",", "", "nisi", "forte",
+                                   "implacabiles", "fueritis", "implicaverint", "animos", "vestros", ".")),
+        *((word, "8") for word in ("concors", "etiam", "regnum", "duobus", "regibus", "fuit", "."))]
+    assert _rows(tmp_path / "work_content_supplementary.csv", "workId") == [
+        ("GAP", 0, 6, 6, "lost"), ("NOTE", 0, 10, 10, "printed as tfueritis"),
+        ("NOTE", 1, 20, 21, "printed as fruit.")]
+
+
+def test_a_deletion_in_a_misprint_s_correction_is_written_with_the_notes_of_both(monkeypatch, tmp_path):
+    xml = _edition_of(
+        _division("section", "4", '<p>a Marcello ei traditae erant, <choice> <sic>habuit;</sic> '
+                                  '<corr><del>habuit</del>:</corr> </choice> postea</p>')
+        + _division("section", "5", '<p>tum separatim <choice> <sic>cos</sic> <corr><del>eos</del></corr> </choice> ab '
+                                    'illis</p>'))
+    work = _CARMEN_WORK._replace(cited_division_subtypes=('section',))
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+
+    process_work.process_verse(xml, tmp_path, work)
+    process_work.validate_csv_files(xml, tmp_path, work)
+
+    assert _references(tmp_path) == [
+        *((word, "4") for word in ("a", "Marcello", "ei", "traditae", "erant", ",", "habuit", ":", "postea")),
+        *((word, "5") for word in ("tum", "separatim", "eos", "ab", "illis"))]
+    assert _rows(tmp_path / "work_content_supplementary.csv", "workId") == [
+        ("NOTE", 0, 6, 6, "marked for deletion"), ("NOTE", 1, 6, 7, "printed as habuit;"),
+        ("NOTE", 2, 11, 11, "marked for deletion"), ("NOTE", 3, 11, 11, "printed as cos")]
+
+
 def test_an_addition_that_holds_only_a_lost_passage_gets_no_note(monkeypatch, tmp_path):
     xml = _edition_of(_division("chapter", "31", _division("section", "5", (
         '<p>ut ad illorum <add>\n <gap reason="omitted"/>\n </add> uelut</p>'))))

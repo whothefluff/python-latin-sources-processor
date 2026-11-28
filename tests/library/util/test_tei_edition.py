@@ -6,7 +6,7 @@ from typing import cast
 import pytest
 
 from scripts.library.util.tei_edition import (AddedQuotationMark, Division, EditorialMark, Expansion, LemmaMatch,
-                                              LostPassage, Note, NoteToCheckAgainstThePage, Numeral,
+                                              LostPassage, Misprint, Note, NoteToCheckAgainstThePage, Numeral,
                                               RegularizedSpelling, TextBlock, read_edition)
 
 _BOOKS_AND_POEMS = ('book', 'poem')
@@ -54,15 +54,16 @@ def _notes(notes) -> tuple:
 
 
 def _verse(n: str, reference: str, *pieces, deleted=False, notes=(), marks=(), expansions=(),
-           added_quotation_marks=(), regularized_spellings=(), notes_to_check_against_the_page=()) -> TextBlock:
+           added_quotation_marks=(), regularized_spellings=(), notes_to_check_against_the_page=(),
+           misprints=()) -> TextBlock:
     return TextBlock('VERS', n, reference, pieces, deleted, _notes(notes), marks, (), expansions,
-                     added_quotation_marks, regularized_spellings, notes_to_check_against_the_page)
+                     added_quotation_marks, regularized_spellings, notes_to_check_against_the_page, misprints)
 
 
 def _paragraph(reference: str, *pieces, notes=(), marks=(), numerals=(), added_quotation_marks=(),
-               notes_to_check_against_the_page=()) -> TextBlock:
+               notes_to_check_against_the_page=(), misprints=()) -> TextBlock:
     return TextBlock('PARA', None, reference, pieces, False, _notes(notes), marks, numerals, (),
-                     added_quotation_marks, (), notes_to_check_against_the_page)
+                     added_quotation_marks, (), notes_to_check_against_the_page, misprints)
 
 
 def _title(reference: str, text: str) -> TextBlock:
@@ -897,6 +898,39 @@ def test_a_choice_of_two_spellings_is_read_as_printed_with_the_regularized_one_o
                    regularized_spellings=(RegularizedSpelling('Larisaeus', 0, 4, 14),))), ()),)
 
 
+def test_a_choice_of_a_misprint_and_its_correction_is_read_as_corrected_with_the_misprint_over_its_characters():
+    edition = _edition(_book('12', '<l n="211">inclusit patribusque dedit <choice><sic>gesture</sic> '
+                                   '<corr>gestare</corr></choice> Latinis.</l>')
+                       + _book('13', '<p><choice><sic>Exempium</sic> <corr>exemplum</corr></choice>  Epicuri referam.'
+                                     '</p><p>eadem rerum disparilitas quae <choice><corr>fuit</corr><sic>fruit</sic>'
+                                     '</choice> in illis</p><p>uxor grave accesserat <choice> <corr>incentivum</corr> '
+                                     '<sic>incentivu</sic> </choice>, germanitate</p>'))
+
+    assert read_edition(edition, _BOOKS, {}, {}) == (
+        Division('BOOK', '12', (_verse('211', '12.211', 'inclusit patribusque dedit gestare Latinis.',
+                                       misprints=(Misprint('gesture', 0, 27, 34),)),), ()),
+        Division('BOOK', '13', (
+            _paragraph('13', 'exemplum  Epicuri referam.', misprints=(Misprint('Exempium', 0, 0, 8),)),
+            _paragraph('13', 'eadem rerum disparilitas quae fuit in illis', misprints=(Misprint('fruit', 0, 30, 34),)),
+            _paragraph('13', 'uxor grave accesserat incentivum, germanitate',
+                       misprints=(Misprint('incentivu', 0, 22, 32),))), ()))
+
+
+def test_a_deletion_in_a_misprint_s_correction_is_read_with_the_misprint_over_the_correction_s_characters():
+    edition = _edition(_book('26', '<p>a Marcello ei traditae erant, <choice> <sic>habuit;</sic> '
+                                   '<corr><del>habuit</del>:</corr> </choice> postea rem impigre</p>')
+                       + _book('40', '<p>si non impetrassent, tum separatim <choice> <sic>cos</sic> '
+                                     '<corr><del>eos</del></corr> </choice> ab illis se consulturos.</p>'))
+
+    assert read_edition(edition, _BOOKS, {}, {}) == (
+        Division('BOOK', '26', (_paragraph('26', 'a Marcello ei traditae erant, habuit: postea rem impigre',
+                                           marks=(EditorialMark('deletion', 0, 30, 36),),
+                                           misprints=(Misprint('habuit;', 0, 30, 37),)),), ()),
+        Division('BOOK', '40', (_paragraph('40', 'si non impetrassent, tum separatim eos ab illis se consulturos.',
+                                           marks=(EditorialMark('deletion', 0, 35, 38),),
+                                           misprints=(Misprint('cos', 0, 35, 38),)),), ()))
+
+
 def test_a_regularized_word_in_an_addition_is_no_spelling_beside_the_addition_s_text():
     edition = _edition(_section('35', '<p><add><reg>quid</reg> fac</add>erem, si</p>'))
 
@@ -1073,8 +1107,13 @@ def test_typography_of_another_rend_raises(typography, opening_tag):
      "the edition > poem 1 > l 1 holds a note with 2 lemmas, but only one is read."),
     (_poem('1', '<l n="1">Roma</l><note><app><lem>Roma</lem></app> A</note>'), _POEMS,
      "the edition > poem 1 holds a note with a lemma outside a verse, title or paragraph, which isn't read."),
-    (_poem('1', '<l n="1">dedit <choice><sic>gesture</sic> <corr>gestare</corr></choice> Latinis</l>'), _POEMS,
-     "the edition > poem 1 > l 1 holds a <choice> of <corr> and <sic>, which isn't read there."),
+    (_poem('1', '<l n="245">ubí fuisti? ubí <choice><expan><abbr>lustratu\'s</abbr><ex>lustratus es</ex></expan>'
+                '</choice>?</l>'), _POEMS,
+     "the edition > poem 1 > l 245 holds a <choice> of <expan>, which isn't read there."),
+    (_book('40', '<p>tum separatim <choice> <sic>cos</sic> <corr><add>eos</add></corr> </choice> ab illis</p>'), _BOOKS,
+     "the edition > book 40 > p holds <add>, which isn't read there."),
+    (_poem('1', '<l n="234">mixtus et <choice><reg>aer</reg><orig><del>aër</del></orig></choice>;</l>'), _POEMS,
+     "the edition > poem 1 > l 234 holds <del>, which isn't read there."),
     (_poem('1', '<l n="1"><choice><abbr>locutu<hi rend="uppercase">\'</hi>s</abbr><expan>locutus es</expan>'
                 '</choice></l>'), _POEMS, "the edition > poem 1 > l 1 holds <hi>, which isn't read there."),
     (_poem('1', '<l n="1"><choice><abbr>locutu\'s<expan>locutus es</expan></abbr><expan>locutus es</expan>'
@@ -1119,7 +1158,8 @@ def test_typography_of_another_rend_raises(typography, opening_tag):
         "a scene at the top", "an act without n", "a speech without what is said",
         "an expansion outside an abbreviation", "an abbreviation without its expansion", "a note with two lemmas",
         "a note with a lemma between verses",
-        "a choice of a misprint and its correction", "an element in a choice's abbreviation",
+        "a choice of an expansion alone", "an addition in a choice's correction",
+        "a deletion in a choice's printed spelling", "an element in a choice's abbreviation",
         "an expansion in a choice's abbreviation",
         "text in a choice outside its readings", "a heading after the edition's first part",
         "an author's name after the edition's first part",
@@ -1219,6 +1259,41 @@ def test_a_hyphen_at_the_end_of_a_verse_or_before_a_sign_in_it_and_one_in_a_head
 def test_a_combining_mark_in_the_text_of_any_block_raises(body, cited, error):
     with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
         read_edition(_edition(body), cited, {}, {})
+
+
+@pytest.mark.parametrize("body, cited, error", [
+    (_book('3', '<p>munimentum libertati, <choice><sic>[rem</sic><corr>rem</corr></choice><choice>'
+                '<sic>intermissam]</sic><corr>intermissam</corr></choice> repararent, cum interim</p>'), _BOOKS,
+     "the edition > book 3 > p has a correction that touches a letter outside its <choice>, in "
+     "'libertati, remintermissam repararent,', which can only be the edition's mistake."),
+    (_book('25', '<p>in Siciliam eos traduci atque ibi militare, <choice><sic>done</sic> <corr>donec</corr></choice>in '
+                 'Italia bellum esset</p>'), _BOOKS,
+     "the edition > book 25 > p has a correction that touches a letter outside its <choice>, in "
+     "'militare, donecin Italia', which can only be the edition's mistake."),
+    (_poem('1', '<l n="1">Itáque póstquam est Ó<choice><corr>Orcho</corr><sic>rcho</sic></choice> tráditús '
+                'thesaúro,</l>'), _POEMS,
+     "the edition > poem 1 > l 1 has a correction that touches a letter outside its <choice>, in "
+     "'est ÓOrcho tráditús', which can only be the edition's mistake."),
+    (_book('32', '<p>Romanorum autem honoris causa <choice><sic>Peraeaj</sic><corr>Peraean</corr></choice><pb n="87"/>'
+                 '<choice><sic>IThodiis</sic><corr>Rhodiis</corr></choice> et naves Attalo</p>'), _BOOKS,
+     "the edition > book 32 > p has a correction that touches a letter outside its <choice>, in "
+     "'causa PeraeanRhodiis et', which can only be the edition's mistake."),
+], ids=["against another correction", "against the word after it", "against the letter before it",
+        "through a page break"])
+def test_a_correction_that_touches_a_letter_outside_its_choice_raises(body, cited, error):
+    with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
+        read_edition(_edition(body), cited, {}, {})
+
+
+def test_a_correction_whose_sign_touches_a_letter_outside_its_choice_is_read():
+    edition = _edition(_book('4', '<p>quas quantasque res C. Canuleium <choice><sic>adgressum!</sic>'
+                                  '<corr>adgressum.</corr></choice><choice><sic>conluvionem</sic>'
+                                  '<corr>conluuionem</corr></choice> gentium</p>'))
+
+    assert read_edition(edition, _BOOKS, {}, {}) == (
+        Division('BOOK', '4', (_paragraph('4', 'quas quantasque res C. Canuleium adgressum.conluuionem gentium',
+                                          misprints=(Misprint('adgressum!', 0, 33, 43),
+                                                     Misprint('conluvionem', 0, 43, 54))),), ()),)
 
 
 def test_a_digit_in_a_heading_or_in_a_note_is_read():

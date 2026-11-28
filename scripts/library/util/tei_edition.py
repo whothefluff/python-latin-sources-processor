@@ -65,7 +65,10 @@ _LEFT_OUT_TAGS = ('milestone', 'pb')
 _LABEL_TAGS = ('label',)
 _INLINE_TAGS = (*_READ_AS_TEXT_TAGS, *_QUOTATION_TAGS, *_READ_EACH_IN_ITS_OWN_WAY_TAGS, *_LEFT_OUT_TAGS, *_LABEL_TAGS)
 _LEFT_OUT_OF_AN_ABBREVIATION_TAGS = ('expan',)
-_PRINTED_READING_TAGS_BY_CHOICE: Dict[Tuple[str, ...], str] = {('abbr', 'expan'): 'abbr', ('orig', 'reg'): 'orig'}
+#: A misprint's correction can hold a word that the print brackets for deletion
+_READ_IN_A_CORRECTION_BESIDE_ITS_MISPRINT_TAGS = ('del',)
+_READING_IN_THE_TEXT_BY_CHOICE: Dict[Tuple[str, ...], str] = {('abbr', 'expan'): 'abbr', ('corr', 'sic'): 'corr',
+                                                                ('orig', 'reg'): 'orig'}
 _OPENING_MARK_PLACEHOLDER, _CLOSING_MARK_PLACEHOLDER = '“', '”'
 _LOST_PASSAGE_REASONS_BY_GAP_REASON = {'lost': 'lost', 'omitted': 'omitted', 'ellipsis': 'omitted'}
 #: The blocks that take a lost passage straight in their division, which is part of their text
@@ -113,6 +116,14 @@ class Expansion(NamedTuple):
 class RegularizedSpelling(NamedTuple):
     """A <reg>'s text, and where the spelling that it regularizes is printed: a range of characters in one of its
     block's pieces"""
+    text: str
+    piece: int
+    start: int
+    end: int
+
+
+class Misprint(NamedTuple):
+    """A <sic>'s text, and where the correction beside it stands: a range of characters in one of its block's pieces"""
     text: str
     piece: int
     start: int
@@ -173,6 +184,7 @@ class TextBlock(NamedTuple):
     added_quotation_marks: Tuple[AddedQuotationMark, ...] = ()
     regularized_spellings: Tuple[RegularizedSpelling, ...] = ()
     notes_to_check_against_the_page: Tuple[NoteToCheckAgainstThePage, ...] = ()
+    misprints: Tuple[Misprint, ...] = ()
 
     @property
     def name(self) -> str:
@@ -535,6 +547,11 @@ def _block(elements: Sequence[ET.Element], typ: str, where: str, cited: Tuple[st
     if combining_mark is not None:
         raise ValueError(f"{where} has a combining mark in its text, in {_words_around(combining_mark)!r}, which "
                          f"isn't read yet.")
+    misprints = tuple(Misprint(text, piece, start, end) for text, piece, start, end in _kept_readings(joined, 'sic'))
+    correction_against_a_letter = _first_correction_against_a_letter(joined.pieces, misprints)
+    if correction_against_a_letter is not None:
+        raise ValueError(f"{where} has a correction that touches a letter outside its <choice>, in "
+                         f"{_words_around(correction_against_a_letter)!r}, which can only be the edition's mistake.")
     marks = tuple(EditorialMark(_EDITORIAL_MARKS_BY_TAG[_tag(marking)], piece, start, end)
                   for marking, piece, start, end in joined.marked_ranges if _tag(marking) in _EDITORIAL_MARKS_BY_TAG)
     numerals = tuple(Numeral(piece, start, end)
@@ -547,7 +564,7 @@ def _block(elements: Sequence[ET.Element], typ: str, where: str, cited: Tuple[st
         NoteToCheckAgainstThePage(reference, ' '.join(text.split()), shapes)
         for text, shapes in joined.texts_and_shapes_of_notes_to_check_against_the_page)
     return TextBlock(typ, n, reference, joined.pieces, is_deleted, joined.notes, marks, numerals, expansions,
-                     joined.added_quotation_marks, regularized_spellings, notes_to_check_against_the_page)
+                     joined.added_quotation_marks, regularized_spellings, notes_to_check_against_the_page, misprints)
 
 
 def _with_a_space_between(pieces_of_each: Iterable[_InlinePieces]) -> _InlinePieces:
@@ -571,6 +588,16 @@ def _first_combining_mark(texts: Tuple[str, ...]) -> _CharacterOfAText | None:
                  if unicodedata.category(character).startswith('M')), None)
 
 
+def _first_correction_against_a_letter(pieces: Tuple[Union[str, LostPassage], ...],
+                                       misprints: Tuple[Misprint, ...]) -> _CharacterOfAText | None:
+    """Returns the first letter at either end of a misprint's correction that touches a letter outside its <choice>"""
+    ends = ((pieces[misprint.piece], place_inside, place_outside) for misprint in misprints
+            for place_inside, place_outside in ((misprint.start, misprint.start - 1), (misprint.end - 1, misprint.end)))
+    return next((_CharacterOfAText(text, place_inside) for text, place_inside, place_outside in ends
+                 if text[place_inside:place_inside + 1].isalpha() and text[place_outside:place_outside + 1].isalpha()),
+                None)
+
+
 def _words_around(character: _CharacterOfAText) -> str:
     """Returns the word that holds the character, with the word before it and the word after it"""
     before = cast(re.Match[str], re.search(r'(?:\S+\s+)?\S*\Z', character.text[:character.place])).group()
@@ -590,8 +617,8 @@ def _inline(element: ET.Element, where: str, tags: Tuple[str, ...], chains: _Quo
     """Returns the element's text, with its lost passages and its notes where they are and the elements that mark
     its parts. Raises on any element that isn't one of tags, and on typography whose rend isn't read.
     A line break separates two words, a page break joins the text around it, an abbreviation is read as printed,
-    without its expansion, and so is a word without the regularized spelling beside it, and a quotation has the
-    places of the marks that open and close its chain."""
+    without its expansion, and so is a word without the regularized spelling beside it, a misprint is read as its
+    correction, and a quotation has the places of the marks that open and close its chain."""
     pieces: _InlinePieces = [_MarkedText(element.text or '')]
     for child in element:
         tag = _tag(child)
@@ -606,8 +633,10 @@ def _inline(element: ET.Element, where: str, tags: Tuple[str, ...], chains: _Quo
         elif tag in _QUOTATION_TAGS:
             pieces.extend(_quoted(child, where, tags, chains))
         elif tag == 'choice':
+            reading = _reading_in_the_text_of(child, where)
+            tags_read_in_the_reading = _READ_IN_A_CORRECTION_BESIDE_ITS_MISPRINT_TAGS if _tag(reading) == 'corr' else ()
             pieces.extend(_marked_by(piece, child)
-                          for piece in _inline(_printed_reading_of(child, where), where, (), chains))
+                          for piece in _inline(reading, where, tags_read_in_the_reading, chains))
         elif tag == 'abbr':
             # TODO(whothefluff): Amphitruo, Curculio and Menaechmi put the <expan> inside its <abbr>, where TEI has the
             #  two side by side in a <choice>. Read as a <choice> until their editions are fixed
@@ -667,20 +696,20 @@ def _marked_by(piece: _InlinePiece, element: ET.Element) -> _InlinePiece:
     return piece._replace(marking=piece.marking + (element,)) if isinstance(piece, _MarkedText) else piece
 
 
-def _printed_reading_of(choice: ET.Element, where: str) -> ET.Element:
-    """Returns the reading of a <choice> that the edition prints: the <abbr> of an abbreviation and its <expan>, or
-    the <orig> of a spelling and its <reg>. Raises on any other <choice>"""
+def _reading_in_the_text_of(choice: ET.Element, where: str) -> ET.Element:
+    """Returns the reading of a <choice> that is the text: the <abbr> beside its <expan>, the <orig> beside its <reg>,
+    or the <corr> beside its <sic>. Raises on any other <choice>"""
     readings = tuple(sorted(_tag(reading) for reading in _children(choice, where)))
-    if readings not in _PRINTED_READING_TAGS_BY_CHOICE:
+    if readings not in _READING_IN_THE_TEXT_BY_CHOICE:
         raise ValueError(f"{where} holds a <choice> of {' and '.join(f'<{tag}>' for tag in readings)}, which isn't "
                          f"read there.")
-    return cast(ET.Element, choice.find(f'{_TEI}{_PRINTED_READING_TAGS_BY_CHOICE[readings]}'))
+    return cast(ET.Element, choice.find(f'{_TEI}{_READING_IN_THE_TEXT_BY_CHOICE[readings]}'))
 
 
 def _kept_readings(joined: _JoinedText, tag: str) -> Iterator[Tuple[str, int, int, int]]:
-    """Yields the text of each <expan> or <reg>, whichever the tag is, that a <choice> has beside the reading that
-    the edition prints, or that an <abbr> holds, with its spaces collapsed, and the piece and the range of
-    characters of that printed reading"""
+    """Yields the text of each <expan>, <reg> or <sic>, whichever the tag is, that a <choice> has beside the reading
+    in the text, or that an <abbr> holds, with its spaces collapsed, and the piece and the range of characters of
+    the reading in the text"""
     for marking, piece, start, end in joined.marked_ranges:
         reading = marking.find(f'{_TEI}{tag}') if _tag(marking) in ('choice', 'abbr') else None
         if reading is not None:

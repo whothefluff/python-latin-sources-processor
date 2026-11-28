@@ -800,7 +800,9 @@ class _Numbering:
                 *((_NOTES_BY_EDITORIAL_MARK[mark.kind], mark.start, mark.end)
                   for mark in block.marks if mark.piece == index),
                 *((f"regularized as {spelling.text}", spelling.start, spelling.end)
-                  for spelling in block.regularized_spellings if spelling.piece == index)]
+                  for spelling in block.regularized_spellings if spelling.piece == index),
+                *((f"printed as {misprint.text}", misprint.start, misprint.end)
+                  for misprint in block.misprints if misprint.piece == index)]
             for note, start, end in notes_over_characters_of_the_piece:
                 covered = _positions_of_segments_overlapping(piece_segments, start, end, first_position=len(segments))
                 if covered:
@@ -1563,7 +1565,8 @@ def _expected_items(element: ET.Element, chains: _QuotationChains) -> List[_Expe
     """Reads the element by the checks' own rules, not by the walker's code, so that they don't share its mistakes,
     a character at a time, with the marks around each chain of <q>s. A line break separates two words, and a label of
     another numbering is left out like its milestone. A <choice> holds only its readings, so the whitespace between
-    them isn't text, and of two spellings the regularized one isn't either"""
+    them isn't text, and neither is the regularized spelling beside a printed one or the misprint beside its
+    correction"""
     if element.tag in _TAGS_LEFT_OUT_OF_THE_TEXT or _is_a_label_of_another_numbering(element):
         return []
     if element.tag == f'{_TEI}gap':
@@ -1571,7 +1574,7 @@ def _expected_items(element: ET.Element, chains: _QuotationChains) -> List[_Expe
     if element.tag == f'{_TEI}lb':
         return [' ']
     if element.tag == f'{_TEI}choice':
-        return [item for reading in element if reading.tag != f'{_TEI}reg'
+        return [item for reading in element if reading.tag not in (f'{_TEI}reg', f'{_TEI}sic')
                 for item in _expected_items(reading, chains)]
     items: List[_ExpectedItem] = list(element.text or '')
     for child in element:

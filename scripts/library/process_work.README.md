@@ -69,6 +69,9 @@ The script performs the following key functions:
     A word with a regularized spelling beside it, `<choice><reg>aer</reg><orig>aër</orig></choice>`,
     is read as printed too,
     and gets a supplementary note over its tokens with the other spelling ("regularized as aer").
+    A misprint with its correction beside it, `<choice><sic>Exempium</sic> <corr>exemplum</corr></choice>`,
+    is read as corrected,
+    and gets a supplementary note over its tokens with the printed spelling ("printed as Exempium").
     A division's Latin headings in a row, before its first part, are its one title, with a space between each two.
     A heading in another language than Latin is a supplementary note over what holds it, and takes no tokens.
     So is a note, unless it has a lemma (`<lem>`, `<w type="lemma">`) that matches the last words before it,
@@ -246,7 +249,8 @@ The script performs the following key functions:
         are compared with their rows, one to one and in order, and the error names the first that differs.
         The checks join a division's Latin headings in a row into one title by their own code.
         A verse, a paragraph or a title is named after its text,
-        without notes, expansions, regularized spellings and labels of another numbering,
+        without notes, expansions, regularized spellings, misprints beside their corrections
+        and labels of another numbering,
         with one space for each run of whitespace or line break between words and none around it,
         and with `[...]` where a passage is lost, so one that is only a lost passage is named `[...]`.
         A title is compared with the name of the division that it heads, which keeps the edition's spelling.
