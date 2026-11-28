@@ -50,9 +50,10 @@ _LEFT_OUT_BETWEEN_PARTS_TAGS = ('milestone', 'lb', 'pb')
 _TITLE_PAGE_TAGS = ('head', 'docAuthor')
 #: The elements with a division's own text, which a division that holds divisions doesn't have
 _TEXT_OF_ITS_OWN_TAGS = ('l', 'lg', 'sp', 'p')
+_NAME_TAGS = ('persName', 'placeName', 'name', 'forename', 'surname', 'addName', 'genName')
 #: A <quote> isn't always a quotation, so it gets no marks yet. A <reg> outside a <choice> has no other spelling
 #: beside it to keep
-_READ_AS_PLAIN_TEXT_TAGS = ('quote', 'reg')
+_READ_AS_PLAIN_TEXT_TAGS = ('quote', 'reg', *_NAME_TAGS, 'unclear', 'w')
 _TYPOGRAPHY_TAGS = ('hi', 'emph')
 _TYPOGRAPHY_RENDS_READ_AS_TEXT = ('uppercase',)
 _EDITORIAL_MARKS_BY_TAG = {'add': 'addition', 'del': 'deletion', 'corr': 'correction', 'sic': 'sic'}
@@ -60,7 +61,7 @@ _READ_AS_MARKED_TEXT_TAGS = (*_EDITORIAL_MARKS_BY_TAG, 'num')
 _READ_AS_TEXT_TAGS = (*_READ_AS_PLAIN_TEXT_TAGS, *_TYPOGRAPHY_TAGS, *_READ_AS_MARKED_TEXT_TAGS)
 _QUOTATION_TAGS = ('q',)
 _READ_EACH_IN_ITS_OWN_WAY_TAGS = ('choice', 'abbr', 'lb', 'gap', 'note')
-_LEFT_OUT_TAGS = ('milestone', 'pb')
+_LEFT_OUT_TAGS = ('milestone', 'pb', 'space')
 #: Read only where it prints another numbering, which is left out like the milestone beside it
 _LABEL_TAGS = ('label',)
 _INLINE_TAGS = (*_READ_AS_TEXT_TAGS, *_QUOTATION_TAGS, *_READ_EACH_IN_ITS_OWN_WAY_TAGS, *_LEFT_OUT_TAGS, *_LABEL_TAGS)

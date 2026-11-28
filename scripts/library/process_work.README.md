@@ -33,8 +33,10 @@ The script performs the following key functions:
     line groups (`<lg>`, also nested) and speeches (`<sp>`, whose `<speaker>` is their title);
     verses, titles and paragraphs, each with the text of its quotations (`<q>`, `<quote>`),
     words set in capitals (`<hi rend="uppercase">`, and `<emph>` with the same `rend`), numerals (`<num>`),
-    and regularized words that have no other spelling beside them (`<reg>` outside a `<choice>`),
-    and without its milestones, its labels of another numbering
+    regularized words that have no other spelling beside them (`<reg>` outside a `<choice>`),
+    names and their parts (`<persName>`, `<placeName>`, `<name>`, `<forename>`, `<surname>`, `<addName>`, `<genName>`),
+    unclear letters (`<unclear>`) and words tagged as words (`<w>`),
+    and without its milestones, its blank spaces (`<space/>`), its labels of another numbering
     (a `<label>` whose type starts with `alt_` or whose place is the margin, which prints a milestone's numbering)
     and its line breaks (a line break between words is a space);
     additions, deletions,

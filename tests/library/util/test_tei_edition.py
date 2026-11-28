@@ -744,6 +744,23 @@ def test_a_regularized_word_outside_a_choice_is_read_as_its_text_and_nothing_is_
             AddedQuotationMark(True, None, 0, 16, 17), AddedQuotationMark(False, None, 0, 32, 33))),), ()),)
 
 
+def test_names_unclear_letters_and_words_tagged_as_words_are_read_as_their_text_and_a_blank_space_as_nothing():
+    edition = _edition(_poem('1', '<l n="940">Ythalonimualoniuthsicorathi<unclear>i</unclear>sthymhim</l>'
+                                  '<l n="1199">Quae rés? iam diu édepol sápientiám tuam <space/> haéc quidem '
+                                  'abusast.</l><p><name>Curius</name> Dentatus <persName key="Sulla">dictatore '
+                                  'Sulla</persName> <placeName key="Bithynia">Bithynia</placeName> <persName n="2">'
+                                  '<forename full="yes">Romulus</forename> <surname full="yes">Siluius</surname>'
+                                  '</persName> <addName full="yes">Priscum</addName> <genName full="yes">Uolesi filio'
+                                  '</genName> <w>volvitque vices</w></p>'))
+
+    assert read_edition(edition, _POEMS, {}, {}) == (
+        Division('POEM', '1', (
+            _verse('940', '1.940', 'Ythalonimualoniuthsicorathiisthymhim'),
+            _verse('1199', '1.1199', 'Quae rés? iam diu édepol sápientiám tuam  haéc quidem abusast.'),
+            _paragraph('1', 'Curius Dentatus dictatore Sulla Bithynia Romulus Siluius Priscum Uolesi filio volvitque '
+                            'vices')), ()),)
+
+
 def test_a_note_outside_any_block_is_one_to_check_against_the_page_with_its_division_s_reference_and_single_spaces():
     edition = _edition(
         _book('1', _poem('21', '<note resp="perseus">Desunt cetera 18-20.</note><l n="1">Aureli,</l>'))
@@ -1107,6 +1124,8 @@ def test_typography_of_another_rend_raises(typography, opening_tag):
      "the edition > poem 1 > l 1 holds a note with 2 lemmas, but only one is read."),
     (_poem('1', '<l n="1">Roma</l><note><app><lem>Roma</lem></app> A</note>'), _POEMS,
      "the edition > poem 1 holds a note with a lemma outside a verse, title or paragraph, which isn't read."),
+    (_poem('1', '<l n="1"><persName>BYRRHIA, <roleName>servus.</roleName></persName></l>'), _POEMS,
+     "the edition > poem 1 > l 1 holds <roleName>, which isn't read there."),
     (_poem('1', '<l n="245">ubí fuisti? ubí <choice><expan><abbr>lustratu\'s</abbr><ex>lustratus es</ex></expan>'
                 '</choice>?</l>'), _POEMS,
      "the edition > poem 1 > l 245 holds a <choice> of <expan>, which isn't read there."),
@@ -1158,7 +1177,7 @@ def test_typography_of_another_rend_raises(typography, opening_tag):
         "a scene at the top", "an act without n", "a speech without what is said",
         "an expansion outside an abbreviation", "an abbreviation without its expansion", "a note with two lemmas",
         "a note with a lemma between verses",
-        "a choice of an expansion alone", "an addition in a choice's correction",
+        "a role in a name", "a choice of an expansion alone", "an addition in a choice's correction",
         "a deletion in a choice's printed spelling", "an element in a choice's abbreviation",
         "an expansion in a choice's abbreviation",
         "text in a choice outside its readings", "a heading after the edition's first part",

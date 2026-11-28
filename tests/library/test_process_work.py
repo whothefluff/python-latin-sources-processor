@@ -1992,6 +1992,24 @@ def test_a_deletion_in_a_misprint_s_correction_is_written_with_the_notes_of_both
         ("NOTE", 2, 11, 11, "marked for deletion"), ("NOTE", 3, 11, 11, "printed as cos")]
 
 
+def test_names_unclear_letters_words_tagged_as_words_and_blank_spaces_are_written_and_checked_as_their_text(
+        monkeypatch, tmp_path):
+    xml = _edition_of(_division("poem", "1", '<l n="1">Roma<unclear>e</unclear> tuam <space/> haec abusast.</l>'
+                                             '<p><name>Curius</name> <persName><forename>Romulus</forename> '
+                                             '<surname>Siluius</surname></persName> <w>volvitque vices</w>.</p>'))
+    work = _CARMEN_WORK._replace(cited_division_subtypes=('poem',))
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+
+    process_work.process_verse(xml, tmp_path, work)
+    process_work.validate_csv_files(xml, tmp_path, work)
+
+    assert _references(tmp_path) == [
+        *((word, "1.1") for word in ("Romae", "tuam", "haec", "abusast", ".")),
+        *((word, "1") for word in ("Curius", "Romulus", "Siluius", "volvitque", "vices", "."))]
+    assert _rows(tmp_path / "work_content_supplementary.csv", "workId") == []
+
+
 def test_an_addition_that_holds_only_a_lost_passage_gets_no_note(monkeypatch, tmp_path):
     xml = _edition_of(_division("chapter", "31", _division("section", "5", (
         '<p>ut ad illorum <add>\n <gap reason="omitted"/>\n </add> uelut</p>'))))
