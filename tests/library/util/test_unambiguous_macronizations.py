@@ -14,6 +14,9 @@ from scripts.library.util.unambiguous_macronizations import lookup_key
     ("Fabula", TokenType.WORD, None, {"Fabula", "fabula"}, "Fabula"),
     ("Fabula", TokenType.WORD, None, {"fabula"}, "fabula"),
     ("XII", TokenType.NUMERAL, ProperNounState.NO, {"XII", "xii"}, "XII"),
+    (";", TokenType.PUNCTUATION, None, {";"}, ";"),
+    ("illi", TokenType.OTHER, None, {"illi", "Illi"}, None),
 ])
-def test_lookup_key_follows_the_reader_casing_rules(word, token_type, proper_noun_state, keys, expected):
+def test_lookup_key_follows_the_reader_casing_rules_and_leaves_a_token_of_type_6_out(word, token_type,
+                                                                                    proper_noun_state, keys, expected):
     assert lookup_key(word, token_type, proper_noun_state, keys) == expected

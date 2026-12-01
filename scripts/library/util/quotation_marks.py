@@ -20,6 +20,7 @@ class PrintedMark(NamedTuple):
     character_before: str
     character_after: str
     is_contraction_apostrophe: bool
+    is_in_another_language: bool
     #: Where a mark that code can't follow counts for the quotations after it
     textpart_id: str
     reference: str
@@ -147,9 +148,15 @@ def _closes_by_the_characters_around(mark: PrintedMark) -> bool:
     return not _is_after_a_space(mark) and before_a_break and not can_be_an_apostrophe
 
 
+def _is_an_apostrophe_by_its_place(mark: PrintedMark) -> bool:
+    """Whether the mark is an apostrophe whatever the characters around it: a contraction's, or a ' or a ’ in another
+    language, where Greek elides with one all the time"""
+    return mark.is_contraction_apostrophe or mark.is_in_another_language and mark.character != '"'
+
+
 def _is_unsettled(mark: PrintedMark) -> bool:
     """Whether unsettled_printed_marks has to say what the mark is"""
-    return mark.character in _PAIR_BY_MARK_OF_SEVERAL_READINGS and not mark.is_contraction_apostrophe \
+    return mark.character in _PAIR_BY_MARK_OF_SEVERAL_READINGS and not _is_an_apostrophe_by_its_place(mark) \
         and not _opens_by_the_characters_around(mark) and not _closes_by_the_characters_around(mark)
 
 
@@ -162,7 +169,7 @@ def _reading(mark: PrintedMark, answer: UnsettledMark | None, urn: str, problems
     if mark.character in _PAIR_BY_MARK_OF_ONE_READING:
         reading = _QuotationMarkReading(_PAIR_BY_MARK_OF_ONE_READING[mark.character],
                                         mark.character in _OPENING_MARKS_OF_ONE_READING)
-    elif mark.is_contraction_apostrophe:
+    elif _is_an_apostrophe_by_its_place(mark):
         reading = _ApostropheReading()
     elif opens or _closes_by_the_characters_around(mark):
         reading = _QuotationMarkReading(_PAIR_BY_MARK_OF_SEVERAL_READINGS[mark.character], opens)

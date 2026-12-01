@@ -54,10 +54,10 @@ The script performs the following key functions:
     A digit in the text of a verse or of a paragraph raises:
     no edition prints one there, so it can only be the edition's mistake.
     A title can have one.
-    A hyphen right after a letter in a paragraph raises too,
+    Outside a code-switch, a hyphen right after a letter in a paragraph raises too,
     and in a verse one with a letter after it, white space aside:
     the hyphen of a printed line that cuts a word in two, since a poet can divide a word at a verse's end alone.
-    A combining mark raises in any verse, title or paragraph, since no rule reads one yet.
+    A combining mark outside a code-switch raises in any verse, title or paragraph, since no rule reads one yet.
     A page break (`<pb>`) is left out wherever it is, so that a page that starts inside a word doesn't split it,
     and so is the edition's title page, which its header gives:
     each heading and author's name (`<docAuthor>`) before the edition's first part.
@@ -76,6 +76,13 @@ The script performs the following key functions:
     is read as corrected,
     and gets a supplementary note over its tokens with the printed spelling ("printed as Exempium").
     A division's Latin headings in a row, before its first part, are its one title, with a space between each two.
+    An element in Greek (`xml:lang="grc"` or `greek`) or in Punic in Latin letters (`latpunic`) is a code-switch,
+    with everything inside it, verses and quotations too, unless it's inside one already.
+    A `<foreign>` is read only in one of these languages.
+    A division in Greek raises,
+    and so does an element in a different language inside a code-switch, Latin too, unless it's in a note:
+    no edition has either.
+    An element in any other language than Latin, Greek or Punic raises, unless it's a note or a heading.
     A heading in another language than Latin is a supplementary note over what holds it, and takes no tokens.
     So is a note, unless it has a lemma (`<lem>`, `<w type="lemma">`) that matches the last words before it,
     without punctuation or case, with two dots or more, spaced or not (`...`, `. .`), for the words between:
@@ -110,6 +117,11 @@ The script performs the following key functions:
     and normalizes digraphs (`æ` → `ae`, `œ` → `oe`)
     and takes out the acutes that mark the ictus (`audácior` → `audacior`, kept in `ictusBitMask`)
     to maintain skeleton identity with macronized forms.
+    None of Latin's rules applies in a code-switch (`PIPELINE_CONTRACT.md`, section 4):
+    a word there is a run of letters that keeps their combining marks, Greek's elision sign `᾽`
+    and any hyphen between two of them (`παρ᾽`, `ych-ibarcu`),
+    and it keeps its digraphs, its acutes and its letters, whatever the configuration's spellings;
+    any other character but white space is a sign of its own.
     A printed word listed in the work's `WorkConfiguration.spellings_by_printed_word`
     is replaced by the spelling it maps to, in tokens and titles, before Morpheus and the macronizer see it
     (with `'Mercvrivs': 'Mercurius'` in it, `Mercvrivs` → `Mercurius`).
@@ -121,6 +133,7 @@ The script performs the following key functions:
     a straight mark counting half and a chain's rend (`single`, `double`) one, or “ ” with no evidence;
     a quotation inside another, or inside printed “ ”, gets the other pair.
     Printed marks become typographic, a straight " “ or ” and a straight ' ‘ or ’, and every apostrophe '.
+    In a code-switch a ’ or a ' is always an apostrophe, whatever the characters around it.
     Where the characters around a printed straight mark or ’ don't say whether it opens, closes or is an apostrophe
     (a ’ after a letter can be either), the work's `unsettled_printed_marks` says,
     and where code can't follow the printed marks before a tagged quotation
@@ -135,6 +148,7 @@ The script performs the following key functions:
     `<quote>` gets no marks: it isn't always a quotation in marks.
 3.  **Classifies Tokens**: Each token is assigned a `tokenType`
     (1 = word, 2 = abbreviation, 3 = roman numeral, 4 = punctuation, 5 = editorial marker, 6 = other).
+    A word in a code-switch is of type 6, whatever its letters.
     Known abbreviations (praenomina like `C.`, `M.`, and the common nouns' `tr.` and `pl.`)
     are re-attached to their trailing period during segmentation so they are treated as single tokens.
     Manius's is the token `M'.` whichever apostrophe the edition prints (`M’.`), and so it is in its row's name.
@@ -146,6 +160,7 @@ The script performs the following key functions:
 4.  **Determines Proper Noun State**: For each word, it queries a local Morpheus API
     to determine if the word is a common noun (0), a proper noun (1), or could be either (2),
     based on both its dictionary form and its context in the text.
+    Morpheus never sees a word in a code-switch, which has no state.
     Abbreviations are forced to their abbreviation's state,
     1 for a name's (`C.`) and 0 for a common noun's (`tr.`, for tribunus); numerals to state 0.
 5.  **Detects Enclitics**: During morphological analysis, the script detects fused enclitics
@@ -196,6 +211,7 @@ The script performs the following key functions:
     Prudentius's Praefatio is cited by line alone, so the heading of its one book is at `1`, with its first verse.
 9.  **Performs Macronization**: It queries a local Macronization API
     to determine the correct vowel lengths for every word in the text.
+    Its lines leave out each code-switch, with its signs.
 10. **Handles Ambiguity**: It intelligently separates macronization results into two categories:
     -   **Unambiguous Macronizations**: Words with stable vowel lengths are stored in a global, reusable CSV.
         For state-2 words (proper-or-common), both capitalized and lowercase forms are stored
@@ -211,6 +227,7 @@ The script performs the following key functions:
         So does a certain occurrence that the reader would look up under another token's macronization,
         such as a capitalized I under a numeral I's.
     -   Non-word tokens (punctuation, abbreviations, numerals, etc.) are stored in the unambiguous table as-is.
+        So is a sign in a code-switch, but a token of type 6 isn't stored at all, since it's no Latin word.
     -   **Words Printed Short**: A word with an expansion gets its macronization in the work-specific CSV,
         certain (mask 0), and not from the macronizer, which reads only the letters that it prints:
         its expansion's macrons on those letters where they start or end the expansion,
@@ -258,13 +275,16 @@ The script performs the following key functions:
         and with `[...]` where a passage is lost, so one that is only a lost passage is named `[...]`.
         A title is compared with the name of the division that it heads, which keeps the edition's spelling.
         Its own row's name is spelled like its tokens, and is compared with them:
-        split as text is split into tokens, it's their words, in order.
+        split the way that text splits into tokens, it's their words, in order,
+        with the words under a `LANG` row split by a code-switch's rules.
         A verse's or a paragraph's name, split the same way with each `[...]` as one token,
         has as many tokens as its row.
         Every `<gap>` there is a lost passage, with its verse or paragraph and its gap entry,
         and the checks place one straight in a division by their own code.
         The checks add the quotation marks and write the printed ones by their own code,
         from the configuration's same answers, so a mark lost, added, moved or of the wrong pair fails them.
+        They take a ’ or a ' in a code-switch for an apostrophe, by their own code too.
+    -   Languages: no two `LANG` rows of a work share a token, since the reader gives each the language of its row.
     -   Proper noun states: its abbreviation's for every abbreviation, 0 for every numeral,
         none for punctuation, editorial marks and other tokens.
         Words without one, which Morpheus has no analysis for, are logged for review.
@@ -311,7 +331,7 @@ such as `output/library/item/phaedrus/`:
 | `authors.csv` | Author metadata (id, name, about, image) |
 | `work_contents.csv` | Tokenized text with columns: `workId`, `idx`, `word`, `sourceReference`, `properNounState`, `tokenType`, `sentenceIdx`, `wordIdx`, `enclitic`, `expansion` |
 | `work_content_subdivisions.csv` | Hierarchical structure (books, poems, verses, titles, etc.). `editionLabel` is the subdivision's TEI `n`, preserved as text (`appendix`, `prologus`, `14a`, `3ff`) |
-| `work_content_supplementary.csv` | Notes, gaps, and other editorial annotations |
+| `work_content_supplementary.csv` | Notes, gaps, the languages of code-switches, and other editorial annotations (`PIPELINE_CONTRACT.md`, section 7) |
 | `author_abbreviations.csv` | Standard abbreviations for the author (sources: [`ABBREVIATIONS.md`](../../../ABBREVIATIONS.md)) |
 | `work_abbreviations.csv` | Standard abbreviations for the work (sources: [`ABBREVIATIONS.md`](../../../ABBREVIATIONS.md)) |
 | `authors_and_works.csv` | Author-to-work relationships |

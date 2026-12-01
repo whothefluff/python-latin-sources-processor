@@ -72,7 +72,7 @@ In `work_contents.csv`, every chunk of text is assigned a `tokenType`:
 * `3`: Roman Numeral (e.g., 'XII', 'MDCCLXXVI', 'IIII')
 * `4`: Punctuation
 * `5`: Editorial Mark (e.g., '†', '*')
-* `6`: Other (e.g., unrecognized alphanumeric mixes)
+* `6`: Other (e.g., unrecognized alphanumeric mixes, and every word of another language than Latin)
 
 **Editorial Marks vs. Supplementary Ranges:**
 
@@ -86,6 +86,16 @@ In `work_contents.csv`, every chunk of text is assigned a `tokenType`:
 but for the apostrophe of an abbreviation such as `M'.`, which is in its token.
 Quotation marks are typographic, “ ” ‘ ’, and every apostrophe is the straight `'`: `locutu's`, `talin'`.
 A quotation that the edition tags gets marks of the work's pair, and of the other pair inside another quotation.
+
+**Code-Switches:** A code-switch is a passage in Greek, or in Punic in Latin letters, inside the Latin text,
+and none of Latin's rules applies to it.
+A word in a code-switch is a run of letters that keeps their combining marks, Greek's elision sign `᾽`
+and any hyphen between two of them (`παρ᾽`, `ych-ibarcu`).
+It's a token of type 6, spelled exactly the way that the edition prints it,
+with no `properNounState`, no expansion, no macronization, and no `j` or `v` from Morpheus.
+A sign in a code-switch is a token like any other, and `.`, `!` and `?` end a sentence there too.
+A `’` or a `'` there is always an apostrophe, whatever stands around it.
+A `LANG` row covers each code-switch (section 7).
 
 A note's text, in `work_content_supplementary.csv`, is kept as the edition prints it:
 a straight `"` or `'` stays straight,
@@ -161,10 +171,28 @@ In `work_content_subdivisions.csv`:
   and a verse or a paragraph that is only a lost passage is named `[...]`.
   The contents have no such mark: there a lost passage is a token with no word.
   A `TITL`'s own name is spelled like its tokens (section 5),
-  and split as text is split into tokens it's their words, in order.
+  and split the way that text splits into tokens, it's their words, in order,
+  with a code-switch split by its own rules (section 4).
   The division that it heads keeps the edition's spelling.
   A `VERS`'s or a `PARA`'s name, split the same way with each `[...]` as one token,
   has as many tokens as its row has between its `fromIndex` and its `toIndex`.
 * **`editionLabel`:** the subdivision's TEI `n`, preserved as text.
   Books, poems, prologues, epilogues, chapters, sections, acts, scenes and verses have one
   (`1`, `appendix`, `prologus`, `14a`, `3ff`, `pr`), and other subdivisions none.
+
+## 7. Supplementary Rows
+
+In `work_content_supplementary.csv`, a row covers the tokens from its `fromIndex` to its `toIndex`,
+and its `val` holds, by its `typ`, one of these:
+
+* `NOTE`: a note's text, over the words of its lemma or else over its block;
+  a division's note, or its heading in another language than Latin, over the division;
+  and the producer's words for what the editor marks, over its tokens:
+  `added by the editor`, `marked for deletion`, `corrected by the editor`, `sic`,
+  `regularized as …` and `printed as …`.
+* `GAP`: the reason why a passage is lost, `lost` or `omitted`, over its token, which has no word.
+* `LANG`: the language of a code-switch, over its tokens:
+  `grc` for Greek and `xpu-Latn` for Punic in Latin letters.
+  A code-switch is the outermost element in its language, with everything inside it:
+  the marks of a quotation in it, a lost passage between two of its tokens, and the verses of a line group in it.
+  So two `LANG` rows of a work never share a token.

@@ -523,6 +523,156 @@ def test_a_printed_mark_that_code_cant_follow_counts_in_its_poem_and_not_only_in
     assert not any(tmp_path.iterdir())
 
 
+_GRAECA = """<TEI xmlns="http://www.tei-c.org/ns/1.0">
+  <teiHeader><fileDesc><titleStmt><title xml:lang="lat">Graeca</title><author>Fictor</author></titleStmt>
+  </fileDesc></teiHeader>
+  <text><body><div type="edition">
+    <div type="textpart" subtype="book" n="1">
+      <head>Liber <foreign xml:lang="grc">κατ᾽ ἐξοχήν</foreign></head>
+      <div type="textpart" subtype="chapter" n="1">
+        <p>Ille <foreign xml:lang="grc">παρ᾽ ὁδο\u0301ν</foreign> ait: <foreign xml:lang="grc">ναὶ γάρ.</foreign> Et
+          <foreign xml:lang="grc">δείδιμεν· ἐν δοιῇ;</foreign> dixit.</p>
+        <p>Scribit <q rend="single" xml:lang="grc">σύν τε δύ’ ἐρχομένω</q> et <foreign xml:lang="grc">ἡ <num
+          type="point" xml:lang="grc">ᾱ</num></foreign> mihi.</p>
+      </div>
+    </div>
+    <div type="textpart" subtype="book" n="2">
+      <head>Liber 2</head>
+      <lg xml:lang="latpunic"><l n="1">ys's chon ych-ibarcu</l><l n="2">ualónuth’ æt <gap reason="lost"/></l></lg>
+      <l n="3">Dixit <foreign xml:lang="latpunic">ys chon</foreign>.</l>
+    </div>
+  </div></body></text>
+</TEI>"""
+_GRAECA_WORK = _CARMEN_WORK._replace(cited_division_subtypes=('book', 'chapter'),
+                                     spellings_by_printed_word={'chon': 'chonn'})
+
+
+class _Graeca(NamedTuple):
+    output_dir: Path
+    words_asked_of_morpheus: list
+    texts_asked_of_the_macronizer: list
+
+
+@pytest.fixture
+def graeca(monkeypatch, tmp_path) -> _Graeca:
+    words_asked_of_morpheus = _morpheus(monkeypatch, {})
+    texts_asked_of_the_macronizer = _macronizer_echoes(monkeypatch)
+    process_work.process_verse(_GRAECA, tmp_path, _GRAECA_WORK)
+    return _Graeca(tmp_path, words_asked_of_morpheus, texts_asked_of_the_macronizer)
+
+
+def _tokens(output_dir) -> list:
+    contents = pd.read_csv(output_dir / "work_contents.csv", dtype={"word": str, "properNounState": str},
+                           keep_default_na=False)
+    return list(zip(contents["idx"], contents["word"], contents["tokenType"], contents["properNounState"],
+                    contents["sentenceIdx"], contents["wordIdx"], contents["ictusBitMask"]))
+
+
+def test_a_code_switch_s_words_are_of_type_6_and_its_tokens_have_no_state_and_no_word_index(graeca):
+    assert _tokens(graeca.output_dir)[:32] == [
+        (0, "Liber", 1, "2", 0, "0", 0), (1, "κατ᾽", 6, "", 0, "", 0), (2, "ἐξοχήν", 6, "", 0, "", 0),
+        (3, "Ille", 1, "2", 0, "1", 0), (4, "παρ᾽", 6, "", 0, "", 0), (5, "ὁδο\u0301ν", 6, "", 0, "", 0),
+        (6, "ait", 1, "0", 0, "2", 0), (7, ":", 4, "", 0, "", 0), (8, "ναὶ", 6, "", 0, "", 0),
+        (9, "γάρ", 6, "", 0, "", 0), (10, ".", 4, "", 0, "", 0),
+        (11, "Et", 1, "2", 1, "0", 0), (12, "δείδιμεν", 6, "", 1, "", 0), (13, "·", 4, "", 1, "", 0),
+        (14, "ἐν", 6, "", 1, "", 0), (15, "δοιῇ", 6, "", 1, "", 0), (16, ";", 4, "", 1, "", 0),
+        (17, "dixit", 1, "0", 1, "1", 0), (18, ".", 4, "", 1, "", 0),
+        (19, "Scribit", 1, "2", 2, "0", 0), (20, "‘", 4, "", 2, "", 0), (21, "σύν", 6, "", 2, "", 0),
+        (22, "τε", 6, "", 2, "", 0), (23, "δύ", 6, "", 2, "", 0), (24, "'", 4, "", 2, "", 0),
+        (25, "ἐρχομένω", 6, "", 2, "", 0), (26, "’", 4, "", 2, "", 0), (27, "et", 1, "0", 2, "1", 0),
+        (28, "ἡ", 6, "", 2, "", 0), (29, "ᾱ", 6, "", 2, "", 0), (30, "mihi", 1, "0", 2, "2", 0),
+        (31, ".", 4, "", 2, "", 0)]
+
+
+def test_none_of_latin_s_rules_applies_in_another_language(graeca):
+    assert _tokens(graeca.output_dir)[32:] == [
+        (32, "Liber", 1, "2", 3, "0", 0), (33, "2", 6, "", 3, "", 0), (34, "ys", 6, "", 3, "", 0),
+        (35, "'", 4, "", 3, "", 0), (36, "s", 6, "", 3, "", 0), (37, "chon", 6, "", 3, "", 0),
+        (38, "ych-ibarcu", 6, "", 3, "", 0), (39, "ualónuth", 6, "", 3, "", 0), (40, "'", 4, "", 3, "", 0),
+        (41, "æt", 6, "", 3, "", 0), (42, "", 6, "", 3, "", 0), (43, "Dixit", 1, "2", 3, "1", 0),
+        (44, "ys", 6, "", 3, "", 0), (45, "chon", 6, "", 3, "", 0), (46, ".", 4, "", 3, "", 0)]
+
+
+def test_each_code_switch_and_each_division_in_another_language_has_one_lang_row(graeca):
+    assert pd.read_csv(graeca.output_dir / "work_content_supplementary.csv").drop(columns="workId").values.tolist() == [
+        ["LANG", 0, 1, 2, "grc"], ["LANG", 1, 4, 5, "grc"], ["LANG", 2, 8, 10, "grc"], ["LANG", 3, 12, 16, "grc"],
+        ["LANG", 4, 20, 26, "grc"], ["LANG", 5, 28, 29, "grc"], ["GAP", 0, 42, 42, "lost"],
+        ["LANG", 6, 34, 42, "xpu-Latn"], ["LANG", 7, 44, 45, "xpu-Latn"]]
+
+
+def test_another_language_is_kept_away_from_morpheus_and_from_the_macronizer(graeca):
+    assert graeca.words_asked_of_morpheus == ["liber", "Liber", "ille", "Ille", "ait", "Ait", "et", "Et", "dixit",
+                                              "Dixit", "scribit", "Scribit", "mihi", "Mihi"]
+    assert graeca.texts_asked_of_the_macronizer == ["Liber\nIlle ait : Et dixit .\nScribit et mihi .\nLiber 2\n\n\n"
+                                                    "Dixit ."]
+
+
+def test_a_sign_in_a_code_switch_keeps_its_printed_text_for_its_macronization_and_a_token_of_type_6_gets_none(graeca):
+    assert _rows(graeca.output_dir / "unambiguous_macronizations.csv") == [
+        ("'", "'"), (".", "."), (":", ":"), (";", ";"), ("·", "·"), ("‘", "‘"), ("’", "’")]
+    assert [idx for idx, _, _ in _rows(graeca.output_dir / "work_macronizations.csv", "workId")] == [
+        0, 3, 6, 11, 17, 19, 27, 30, 32, 43]
+
+
+def test_a_work_with_code_switches_passes_validation(graeca):
+    process_work.validate_csv_files(_GRAECA, graeca.output_dir, _GRAECA_WORK)
+
+
+def test_validation_refuses_two_lang_rows_that_overlap(graeca):
+    supplementary_path = graeca.output_dir / "work_content_supplementary.csv"
+    supplementary = pd.read_csv(supplementary_path)
+    supplementary.loc[supplementary["cnt"].eq(6) & supplementary["typ"].eq("LANG"), "fromIndex"] = 29
+    supplementary.to_csv(supplementary_path, index=False)
+
+    with pytest.raises(ValueError, match="^" + re.escape(
+            "Validation errors found:\n"
+            "    The LANG row over idx 29 to 42 overlaps one before it.") + "$"):
+        process_work.validate_csv_files(_GRAECA, graeca.output_dir, _GRAECA_WORK)
+
+
+_STANZAS = """<TEI xmlns="http://www.tei-c.org/ns/1.0">
+  <teiHeader><fileDesc><titleStmt><title xml:lang="lat">Stanzae</title><author>Fictor</author></titleStmt>
+  </fileDesc></teiHeader>
+  <text><body><div type="edition"><div type="textpart" subtype="book" n="1">
+    <lg xml:lang="latpunic"><l n="1">ys chon</l><lg><l n="2">ych ibarcu</l></lg></lg>
+    <l n="3">Dixit.</l>
+  </div></div></body></text>
+</TEI>"""
+
+
+def test_a_line_group_inside_a_line_group_in_punic_is_in_punic_too(monkeypatch, tmp_path):
+    work = _CARMEN_WORK._replace(cited_division_subtypes=('book',))
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+    process_work.process_verse(_STANZAS, tmp_path, work)
+
+    assert [token[:3] for token in _tokens(tmp_path)] == [
+        (0, "ys", 6), (1, "chon", 6), (2, "ych", 6), (3, "ibarcu", 6), (4, "Dixit", 1), (5, ".", 4)]
+    assert pd.read_csv(tmp_path / "work_content_supplementary.csv").drop(columns="workId").values.tolist() == [
+        ["LANG", 0, 0, 3, "xpu-Latn"]]
+
+
+# A lost passage before a Greek word with the elision sign, which Latin's pattern would cut in two
+_LACUNA = """<TEI xmlns="http://www.tei-c.org/ns/1.0">
+  <teiHeader><fileDesc><titleStmt><title xml:lang="lat">Lacuna</title><author>Fictor</author></titleStmt>
+  </fileDesc></teiHeader>
+  <text><body><div type="edition"><div type="textpart" subtype="book" n="1">
+    <div type="textpart" subtype="chapter" n="1">
+      <p>Ait <gap reason="lost"/> <foreign xml:lang="grc">παρ᾽ ἡμῖν</foreign> dixit.</p>
+    </div>
+  </div></div></body></text>
+</TEI>"""
+
+
+def test_a_block_s_name_splits_each_run_after_a_lost_passage_by_the_pattern_of_its_language(monkeypatch, tmp_path):
+    work = _CARMEN_WORK._replace(cited_division_subtypes=('book', 'chapter'))
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+    process_work.process_verse(_LACUNA, tmp_path, work)
+
+    process_work.validate_csv_files(_LACUNA, tmp_path, work)
+
+
 _COMMENTARIUS = """<TEI xmlns="http://www.tei-c.org/ns/1.0">
   <teiHeader><fileDesc><titleStmt><title xml:lang="lat">Commentarius</title><author>Fictor</author></titleStmt>
   </fileDesc></teiHeader>
@@ -1359,7 +1509,7 @@ def test_validation_leaves_out_the_header_notes_and_expansions(oratio):
 def test_validation_reads_an_abbreviation_as_printed_without_its_expansion(paragraph, text):
     element = ET.fromstring(paragraph.replace('<p>', f'<p xmlns="{process_work.TEI_NAMESPACE}">', 1))
 
-    assert process_work._expected_items(element, process_work._QuotationChains({}, set())) == list(text)
+    assert process_work._expected_items(element, process_work._QuotationChains({}, set()), False) == list(text)
 
 
 def test_validation_reads_an_apostrophe_before_a_capital_s_as_the_configuration_says_and_not_as_a_contraction():

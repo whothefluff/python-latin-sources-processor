@@ -23,7 +23,10 @@ class CertainToken(NamedTuple):
 
 def lookup_key(word: str, token_type: int, proper_noun_state: Optional[int], keys: Container[str]) -> Optional[str]:
     """Returns the key in keys under which the reader would find the token's unambiguous macronization."""
-    if token_type > TokenType.WORD:
+    # A token of type 6 is no Latin word, even where its letters spell one (a Punic illi)
+    if token_type == TokenType.OTHER:
+        candidates = []
+    elif token_type > TokenType.WORD:
         candidates = [word]
     else:
         tries_capitalized = proper_noun_state in (ProperNounState.YES, ProperNounState.EITHER, None)

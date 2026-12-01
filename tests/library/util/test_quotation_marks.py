@@ -7,13 +7,14 @@ from scripts.library.util.quotation_marks import AddedMark, PrintedMark, Unsettl
 _URN = 'urn:cts:latinLit:fict001.fict001.fict-lat1'
 
 
-def _printed(text: str, first_idx: int = 0, textpart_id: str = 'poem') -> list:
+def _printed(text: str, first_idx: int = 0, textpart_id: str = 'poem', in_another_language: bool = False) -> list:
     """Returns the printed marks of a block's text, each with the place of its character, from first_idx, as its
     token's index"""
     return [PrintedMark(idx=first_idx + position, character=character,
                         character_before=text[position - 1:position],
                         character_after=text[position + 1:position + 2],
-                        is_contraction_apostrophe=False, textpart_id=textpart_id, reference='1.1', words_around=text)
+                        is_contraction_apostrophe=False, is_in_another_language=in_another_language,
+                        textpart_id=textpart_id, reference='1.1', words_around=text)
             for position, character in enumerate(text) if character in '“„”‘’«»`"\'']
 
 
@@ -50,6 +51,24 @@ def test_a_mark_that_the_characters_around_it_leave_unsettled_needs_the_configur
 
     assert [problem.startswith(f"{_URN} 1.1: unsettled_printed_marks must say whether the {text[idx]} at idx "
                                f"{idx}, in {text!r}, ") for problem in problems] == [True]
+
+
+@pytest.mark.parametrize("text, shown", [
+    ("σύν τε δύ’ ἐρχομένω", "σύν τε δύ' ἐρχομένω"), ("πέντ' ἢ τρία πῖν' ἢ", "πέντ' ἢ τρία πῖν' ἢ"),
+    ("ἀλλ ’ ἐμὸν", "ἀλλ ' ἐμὸν"), ("ὦ 'γαθέ", "ὦ 'γαθέ"),
+    ("Ἄνδρα μοι “ἔννεπε,” Μοῦσα", "Ἄνδρα μοι “ἔννεπε,” Μοῦσα"), ('ἔφη "ναί" καὶ', 'ἔφη “ναί” καὶ'),
+], ids=["a ’ after a letter", "a ' after a letter", "a ’ between two spaces", "a ' between a space and a letter",
+        "double marks", "straight double marks"])
+def test_a_single_mark_in_another_language_is_an_apostrophe_whatever_the_characters_around_it_and_asks_nothing(
+        text, shown):
+    assert _shown(text, _printed(text, in_another_language=True)) == shown
+
+
+def test_unsettled_printed_marks_answering_for_a_mark_in_another_language_is_a_problem():
+    _, problems = characters(_printed("ἀλλ ’ ἐμὸν", in_another_language=True), {4: UnsettledMark.CLOSES}, {}, _URN)
+
+    assert problems == [f"{_URN}: unsettled_printed_marks has idx 4, which isn't a printed mark that the characters "
+                        f"around it leave unsettled"]
 
 
 def test_unsettled_printed_marks_says_whether_a_mark_opens_closes_or_is_an_apostrophe():

@@ -36,7 +36,7 @@ from scripts.library.util.spelling import (
     respell_macronized, spellings_of, token_spellings_of,
 )
 from scripts.library.util.tei_edition import (
-    TEI_NAMESPACE, Division, LostPassage, NoteToCheckAgainstThePage, TextBlock, read_edition,
+    TEI_NAMESPACE, CodeSwitch, Division, LostPassage, NoteToCheckAgainstThePage, TextBlock, read_edition,
 )
 from scripts.library.util.text_normalization import ictus_bit_mask, normalize_digraphs, without_ictus_marks
 from scripts.library.util.token_classification import TokenType, get_token_type
@@ -49,6 +49,10 @@ SPLIT_ENCLITICS: list[str] = ["que", "ne", "ve", "ue", "dum"]
 
 # A text splits into words and single punctuation marks
 _SEGMENT_PATTERN = r'\w+|[^\w\s]'
+# Python's re has no class for combining marks, so these are their Unicode blocks
+_COMBINING_MARKS = '\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f'
+# Latin's pattern would cut a word in another language at a combining mark, at Greek's elision sign or at a hyphen
+_SEGMENT_IN_ANOTHER_LANGUAGE_PATTERN = rf'(?:[^\W\d_]|[{_COMBINING_MARKS}]|᾽|(?<=[^\W\d_])-(?=[^\W\d_]))+|\S'
 
 _ABBREVIATIONS_BY_THEIR_PRINTED_SEGMENTS: Dict[Tuple[str, ...], str] = {
     tuple(re.findall(_SEGMENT_PATTERN, printed)): abbreviation
@@ -428,6 +432,7 @@ def _process_text_segments(
         inherent_states_map: Dict[str, ProperNounState | None],
         work: WorkConfiguration,
         tagged_numerals: Set[int],
+        idxs_in_another_language: Set[int],
 ) -> Tuple[int, int, int, bool, bool]:
     """
     Two independent context flags are threaded through, on purpose:
@@ -448,11 +453,15 @@ def _process_text_segments(
             word_idx = 0
             starts_new_sentence = False
 
-        inherent_state, context_dependent_state = determine_proper_noun_state(
-            segment, is_capitalization_forgivable, prev_word_was_capitalized, work.letter_convention
-        )
-
-        t_type = TokenType.NUMERAL if fragment_index in tagged_numerals else get_token_type(segment, inherent_state)
+        # A word in another language is no Latin word, whatever its letters, so it gets no state from Morpheus
+        if fragment_index in idxs_in_another_language:
+            inherent_state, context_dependent_state = None, None
+            t_type = _token_type_in_a_code_switch(segment)
+        else:
+            inherent_state, context_dependent_state = determine_proper_noun_state(
+                segment, is_capitalization_forgivable, prev_word_was_capitalized, work.letter_convention
+            )
+            t_type = TokenType.NUMERAL if fragment_index in tagged_numerals else get_token_type(segment, inherent_state)
         t_type = work.token_overrides.get(fragment_index, t_type)
 
         if t_type == TokenType.ABBREVIATION:
@@ -496,6 +505,11 @@ def _process_text_segments(
         fragment_index += 1
 
     return fragment_index, sentence_idx, word_idx, is_capitalization_forgivable, starts_new_sentence
+
+
+def _token_type_in_a_code_switch(segment: str) -> TokenType:
+    """Returns OTHER for a word, since it's no Latin word, and the usual type for a sign"""
+    return TokenType.OTHER if any(character.isalpha() for character in segment) else get_token_type(segment)
 
 
 def _consume_clitic_tokens(word: str, api_tokens: List[TokenResult], cursor: int) -> Tuple[str, int, int]:
@@ -646,6 +660,7 @@ class _Segment(NamedTuple):
     text: str
     start: int
     end: int
+    is_in_another_language: bool = False
 
 
 def _segments_of(text: str) -> List[_Segment]:
@@ -670,6 +685,33 @@ def _segments_of(text: str) -> List[_Segment]:
     return segments
 
 
+def _segments_in_another_language(text: str) -> List[_Segment]:
+    return [_Segment(match.group(), match.start(), match.end(), True)
+            for match in re.finditer(_SEGMENT_IN_ANOTHER_LANGUAGE_PATTERN, text)]
+
+
+def _segments_of_a_piece(piece: str, code_switch_ranges: List[Tuple[int, int]]) -> List[_Segment]:
+    """Splits a piece of a block's text into segments, by a code-switch's rules inside the ranges, which come in order,
+    and by Latin's rules outside them"""
+    edges = [0, *itertools.chain.from_iterable(code_switch_ranges), len(piece)]
+    return [segment._replace(start=start + segment.start, end=start + segment.end)
+            for (start, end), split in zip(itertools.pairwise(edges),
+                                           itertools.cycle((_segments_of, _segments_in_another_language)))
+            for segment in split(piece[start:end])]
+
+
+def _code_switch_ranges_in_a_piece(index: int, piece: str,
+                                   code_switches: Tuple[CodeSwitch, ...]) -> List[Tuple[int, int]]:
+    return [(code_switch.start if index == code_switch.first_piece else 0,
+             code_switch.end if index == code_switch.last_piece else len(piece))
+            for code_switch in code_switches if code_switch.first_piece <= index <= code_switch.last_piece]
+
+
+def _text_and_ictus_bit_mask(segment: _Segment, spellings_by_printed_word: Dict[str, str]) -> Tuple[str, int]:
+    printed = cast(str, normalize_digraphs(segment.text))
+    return (segment.text, 0) if segment.is_in_another_language \
+        else (spellings_by_printed_word.get(printed) or without_ictus_marks(printed), ictus_bit_mask(printed))
+
 
 def _with_a_straight_apostrophe_in_each_abbreviation(name: str) -> str:
     in_abbreviations = {place for segment in _segments_of(name) if len(segment.text) > 1
@@ -692,7 +734,8 @@ def _positions_of_contractions(segments: List[_Segment], first_position: int) ->
     return [first_position + position
             for position, (word, apostrophe, s) in enumerate(zip(segments, segments[1:], segments[2:]))
             if word.text.isalpha() and apostrophe.text in _CONTRACTION_APOSTROPHES and s.text == 's'
-            and word.end == apostrophe.start and apostrophe.end == s.start]
+            and word.end == apostrophe.start and apostrophe.end == s.start
+            and not any(segment.is_in_another_language for segment in (word, apostrophe, s))]
 
 
 def _words_around(text: str, start: int, end: int) -> str:
@@ -733,7 +776,8 @@ class _Numbering:
     #: epilogue, and the one after a speaker
     next_block_starts_sentence: bool = False
     configuration_problems: List[str] = field(default_factory=list)
-    supplementary_counts: Dict[str, int] = field(default_factory=lambda: {"NOTE": 0, "GAP": 0, "ABBR": 0})
+    supplementary_counts: Dict[str, int] = field(default_factory=lambda: {"NOTE": 0, "GAP": 0, "ABBR": 0, "LANG": 0})
+    idxs_in_another_language: Set[int] = field(default_factory=set)
 
     def __post_init__(self):
         self.enclosing_textpart_ids.append(self.work_id)  # the edition, which holds the text that no division does
@@ -743,7 +787,8 @@ class _Numbering:
         BOOK 0/POEM 3/VERS 12: the same on every run, and in no other work"""
         return None if path is None else str(uuid.uuid5(uuid.UUID(self.work_id), path))
 
-    def add_parts(self, parts: Sequence[Division | TextBlock], parent: Division | None, parent_path: str | None):
+    def add_parts(self, parts: Sequence[Division | TextBlock], parent: Division | None, parent_path: str | None,
+                  in_a_code_switch: bool):
         """Adds the rows of the parts of a division, or of the edition, each counted among its siblings of the same
         type"""
         counts: Dict[str, int] = defaultdict(int)
@@ -752,14 +797,15 @@ class _Numbering:
             counts[part.typ] += 1
             path = f'{parent_path}/{part.typ} {cnt}' if parent_path else f'{part.typ} {cnt}'
             if isinstance(part, Division):
-                self.add_division(part, cnt, path, parent_path)
+                self.add_division(part, cnt, path, parent_path, in_a_code_switch)
             else:
-                self.add_block(part, cnt, path, parent_path)
+                self.add_block(part, cnt, path, parent_path, in_a_code_switch)
             if parent is not None and parent.typ == 'SPCH' and part.typ == 'TITL':
                 self.next_block_starts_sentence = True  # the speaker isn't part of what is said
 
-    def add_division(self, division: Division, cnt: int, path: str, parent_path: str | None):
+    def add_division(self, division: Division, cnt: int, path: str, parent_path: str | None, in_a_code_switch: bool):
         title = division.title
+        code_switch_language = division.code_switch_language
         from_index = self.next_index
         row = [self.work_id, self.node_of(path), division.typ, cnt, title.name if title else None,
                self.node_of(parent_path), from_index, None, division.edition_label]
@@ -771,17 +817,21 @@ class _Numbering:
         is_textpart = division.typ not in ('LGRP', 'SPCH')
         if is_textpart:
             self.enclosing_textpart_ids.append(cast(str, self.node_of(path)))
-        self.add_parts(division.parts, division, path)
+        self.add_parts(division.parts, division, path, in_a_code_switch or code_switch_language is not None)
         if is_textpart:
             self.enclosing_textpart_ids.pop()
         to_index = self.next_index - 1  # its last token
         row[7] = to_index
+        if code_switch_language is not None:
+            self.add_supplementary("LANG", from_index, to_index, code_switch_language)
         for note in division.notes:
             self.add_supplementary("NOTE", from_index, to_index, note)
         print(f'Subdivision: {row}')
 
-    def add_block(self, block: TextBlock, cnt: int, path: str, parent_path: str | None):
+    def add_block(self, block: TextBlock, cnt: int, path: str, parent_path: str | None, in_a_code_switch: bool):
         segments: list = []
+        places_of_segments: List[Tuple[int, int] | None] = []
+        positions_in_another_language: Set[int] = set()
         ictus_bit_masks: List[int] = []
         marked: List[Tuple[str, int, int]] = []  # each note over characters of a piece, and its first and last segment
         tagged_numeral_positions: Set[int] = set()
@@ -793,9 +843,14 @@ class _Numbering:
         for index, piece in enumerate(block.pieces):
             if isinstance(piece, LostPassage):
                 segments.append(None)
+                places_of_segments.append(None)
                 ictus_bit_masks.append(0)
                 continue
-            piece_segments = _segments_of(piece)
+            piece_segments = _segments_of_a_piece(piece, [(0, len(piece))] if in_a_code_switch else
+                                                  _code_switch_ranges_in_a_piece(index, piece, block.code_switches))
+            places_of_segments.extend((index, segment.start) for segment in piece_segments)
+            positions_in_another_language.update(len(segments) + position for position, segment
+                                                 in enumerate(piece_segments) if segment.is_in_another_language)
             notes_over_characters_of_the_piece = [
                 *((_NOTES_BY_EDITORIAL_MARK[mark.kind], mark.start, mark.end)
                   for mark in block.marks if mark.piece == index),
@@ -849,12 +904,13 @@ class _Numbering:
                             character_before=piece[segment.start - 1:segment.start],
                             character_after=piece[segment.end:segment.end + 1],
                             is_contraction_apostrophe=len(segments) + position - 1 in contraction_positions,
+                            is_in_another_language=segment.is_in_another_language,
                             textpart_id=textpart_id, reference=reference, words_around=words_around))
                     place_in_name_by_mark[idx] = block.place_in_name_of_the_mark_at(index, segment.start)
-            printed_words = [cast(str, normalize_digraphs(segment.text)) for segment in piece_segments]
-            segments.extend(self.work.spellings_by_printed_word.get(printed, without_ictus_marks(printed))
-                            for printed in printed_words)
-            ictus_bit_masks.extend(ictus_bit_mask(printed) for printed in printed_words)
+            texts_and_ictus_bit_masks = [_text_and_ictus_bit_mask(segment, self.work.spellings_by_printed_word)
+                                         for segment in piece_segments]
+            segments.extend(text for text, _ in texts_and_ictus_bit_masks)
+            ictus_bit_masks.extend(mask for _, mask in texts_and_ictus_bit_masks)
         first, last = self.next_index, self.next_index + len(segments) - 1
         if block.deleted:
             self.add_supplementary("NOTE", first, last, _NOTES_BY_EDITORIAL_MARK['deletion'])
@@ -864,6 +920,13 @@ class _Numbering:
                 self.add_supplementary("GAP", first + position, first + position, next(lost_passages).reason)
         for note, from_position, to_position in marked:
             self.add_supplementary("NOTE", first + from_position, first + to_position, note)
+        for code_switch in block.code_switches:
+            covered = [position for position, place in enumerate(places_of_segments) if place is not None
+                       and (code_switch.first_piece, code_switch.start) <= place
+                       < (code_switch.last_piece, code_switch.end)]
+            if covered:
+                self.add_supplementary("LANG", first + covered[0], first + covered[-1], code_switch.language)
+        self.idxs_in_another_language.update(first + position for position in positions_in_another_language)
         row = [self.work_id, self.node_of(path), block.typ, cnt,
                _with_a_straight_apostrophe_in_each_abbreviation(block.name), self.node_of(parent_path),
                first, last, block.edition_label]
@@ -888,6 +951,7 @@ class _Numbering:
             self.inherent_states,
             self.work,
             {first + position for position in tagged_numeral_positions},
+            self.idxs_in_another_language,
         )
         self.lengths_of_numerals_by_idx_of_the_word_that_each_starts.update(
             (first + position, length)
@@ -974,8 +1038,9 @@ class _Numbering:
                 row[4] = row[4][:position] + character + row[4][position + 1:]
 
     def lines_for_macronizer(self) -> List[str]:
-        """Returns the text of each block, as the macronizer gets it"""
-        return [' '.join(row[2] for row in self.contents[token_range.first:token_range.last + 1] if row[2])
+        """Returns the Latin text of each block for the macronizer"""
+        return [' '.join(row[2] for row in self.contents[token_range.first:token_range.last + 1]
+                         if row[2] and row[1] not in self.idxs_in_another_language)
                 for token_range in self.token_ranges_of_blocks]
 
     def add_supplementary(self, typ: str, from_index: int, to_index: int, val: str):
@@ -1082,7 +1147,7 @@ def process_verse(xml_string, output_dir, work: WorkConfiguration):
 
     parts = read_edition(root, work.cited_division_subtypes, work.types_by_n, work.types_by_subtype)
     numbering = _Numbering(work_id, work)
-    numbering.add_parts(parts, None, None)
+    numbering.add_parts(parts, None, None, False)
     numbering.give_marks_their_characters()
     problems = numbering.configuration_problems
     problems.extend(_problems_of_notes_checked_against_the_page(parts, work))
@@ -1163,20 +1228,22 @@ def process_verse(xml_string, output_dir, work: WorkConfiguration):
                 df_cursor += 1
                 continue
 
-            # Reassemble clitics by greedily consuming API tokens
-            combined_macronized, combined_mask, api_cursor = _consume_clitic_tokens(
-                original_word, api_tokens, api_cursor
-            )
+            # Reassemble clitics by greedily consuming API tokens. The macronizer never sees a code-switch,
+            # so a token there keeps its printed text
+            combined_macronized, combined_mask, api_cursor = (original_word, 0, api_cursor) \
+                if int(content_idx) in numbering.idxs_in_another_language \
+                else _consume_clitic_tokens(original_word, api_tokens, api_cursor)
 
             # 4a. Non-word tokens should be stored exactly as they appear (this includes punctuation, abbreviations, etc.)
-            if token_type > 1:
+            # A token of type 6 is no Latin word, so it gets no row in either table
+            if TokenType.WORD < token_type < TokenType.OTHER:
                 certain_macronizations_by_key[original_word].add(combined_macronized)
                 certain_tokens.append(CertainToken(work_id, content_idx, original_word, token_type,
                                                    proper_noun_state, combined_macronized))
             elif int(content_idx) in macronizations_of_words_printed_short:
                 work_macronizations_data.append(WorkMacronization(
                     work_id, content_idx, cast(str, macronizations_of_words_printed_short[int(content_idx)]), 0))
-            else:
+            elif token_type == TokenType.WORD:
                 # 4b. Decision logic: store in work-specific or global table
                 lower_word = original_word.lower()
 
@@ -1312,6 +1379,7 @@ def validate_csv_files(xml_string, output_dir, work: WorkConfiguration):
     check_children_within_parent_range(errors, work_content_subdivisions_df)
     check_to_index_always_gt_from_index_in_sub(errors, work_content_subdivisions_df)
     check_to_index_always_gt_from_index_in_supp(errors, work_content_supplementary_df)
+    check_no_two_language_rows_overlap(errors, work_content_supplementary_df)
     check_contents_not_empty_when_supp_not_empty(errors, work_contents_df, work_content_supplementary_df)
     check_subdivisions_not_empty_when_contents_not_empty(errors, work_content_subdivisions_df, work_contents_df)
     validate_gap_tags(errors, xml_string, work_content_subdivisions_df.to_dict('records'),
@@ -1319,9 +1387,10 @@ def validate_csv_files(xml_string, output_dir, work: WorkConfiguration):
                       work_content_supplementary_df.to_dict('records'))
     validate_blocks(errors, xml_string, work_content_subdivisions_df.to_dict('records'),
                     work_contents_df.to_dict('records'), work)
-    check_title_names_against_their_tokens(errors, work_content_subdivisions_df, work_contents_df)
+    check_title_names_against_their_tokens(errors, work_content_subdivisions_df, work_contents_df,
+                                           work_content_supplementary_df)
     check_verse_and_paragraph_names_against_the_number_of_their_tokens(errors, work_content_subdivisions_df,
-                                                                       work_contents_df)
+                                                                       work_contents_df, work_content_supplementary_df)
     check_proper_noun_states(errors, work_contents_df)
     check_macronization_coverage(errors, work_contents_df, work_macronizations_df, unambiguous_macronizations_df)
     check_masks_within_their_words(errors, work_macronizations_df)
@@ -1412,36 +1481,94 @@ def check_edition_labels(errors, work_content_subdivisions_df):
                       f"{', '.join(SUBDIVISION_TYPES_WITH_EDITION_LABELS)} have.")
 
 
-def check_title_names_against_their_tokens(errors, work_content_subdivisions_df, work_contents_df):
+def check_title_names_against_their_tokens(errors, work_content_subdivisions_df, work_contents_df,
+                                           work_content_supplementary_df):
     """The reader's index shows a title's own name, which no other check reads"""
     words_by_idx = dict(zip(work_contents_df['idx'], work_contents_df['word']))
     references_by_idx = dict(zip(work_contents_df['idx'], work_contents_df['sourceReference']))
+    idxs_in_another_language = _idxs_in_another_language(work_content_supplementary_df)
     titles = work_content_subdivisions_df[work_content_subdivisions_df['typ'] == 'TITL']
     for name, first, last in zip(titles['name'], titles['fromIndex'], titles['toIndex']):
         tokens = [words_by_idx[idx] for idx in range(first, last + 1)]
-        if [segment.text for segment in _segments_of(name)] != tokens:
+        if _split_like_its_tokens(name, _tokens_of_a_row(first, last, words_by_idx, idxs_in_another_language)) \
+                != tokens:
             errors.append(f"The TITL at {references_by_idx[first]} (idx {first}) is named {name!r}, and its tokens "
                           f"are {', '.join(map(repr, tokens))}.")
 
 
 def check_verse_and_paragraph_names_against_the_number_of_their_tokens(errors, work_content_subdivisions_df,
-                                                                         work_contents_df):
+                                                                         work_contents_df,
+                                                                         work_content_supplementary_df):
     """The reader draws a verse or a paragraph from its row's tokens, which no other check ties to the row"""
+    words_by_idx = dict(zip(work_contents_df['idx'], work_contents_df['word']))
     references_by_idx = dict(zip(work_contents_df['idx'], work_contents_df['sourceReference']))
+    idxs_in_another_language = _idxs_in_another_language(work_content_supplementary_df)
     named_blocks = work_content_subdivisions_df[work_content_subdivisions_df['typ'].isin(('VERS', 'PARA'))
                                                 & work_content_subdivisions_df['name'].notna()]
     for typ, name, first, last in zip(named_blocks['typ'], named_blocks['name'], named_blocks['fromIndex'],
                                       named_blocks['toIndex']):
-        tokens_of_the_row, tokens_in_the_name = last - first + 1, _number_of_tokens_in(name)
+        tokens_of_the_row = last - first + 1
+        tokens_in_the_name = len(_split_like_its_tokens(
+            name, _tokens_of_a_row(first, last, words_by_idx, idxs_in_another_language)))
         if tokens_in_the_name != tokens_of_the_row:
             errors.append(f"The {typ} at {references_by_idx[first]} (idx {first}) has {tokens_of_the_row} tokens, and "
                           f"its name splits into {tokens_in_the_name}: {name!r}")
 
 
-def _number_of_tokens_in(name: str) -> int:
-    """A lost passage is one token, with no word to split"""
-    texts_between_lost_passages = name.split(_EXPECTED_LOST_PASSAGE_IN_A_NAME)
-    return sum(len(_segments_of(text)) for text in texts_between_lost_passages) + len(texts_between_lost_passages) - 1
+def _idxs_in_another_language(work_content_supplementary_df) -> Set[int]:
+    languages = work_content_supplementary_df[work_content_supplementary_df['typ'] == 'LANG']
+    return {idx for first, last in zip(languages['fromIndex'], languages['toIndex']) for idx in range(first, last + 1)}
+
+
+class _TokenOfARow(NamedTuple):
+    is_a_lost_passage: bool
+    is_in_another_language: bool
+
+
+def _tokens_of_a_row(first: int, last: int, words_by_idx: Dict[int, str],
+                     idxs_in_another_language: Set[int]) -> List[_TokenOfARow]:
+    return [_TokenOfARow(not isinstance(words_by_idx[idx], str), idx in idxs_in_another_language)
+            for idx in range(first, last + 1)]
+
+
+def _split_like_its_tokens(name: str, tokens: Sequence[_TokenOfARow]) -> List[str]:
+    """Splits a block's name the way that its text splits into tokens, where each [...] is one token and the tokens tell
+    which words are in another language"""
+    texts = name.split(_EXPECTED_LOST_PASSAGE_IN_A_NAME)
+    edges = [-1, *(position for position, token in enumerate(tokens) if token.is_a_lost_passage), len(tokens)]
+    tokens_between_lost_passages = [tokens[start + 1:end] for start, end in itertools.pairwise(edges)]
+    pieces = _split_by_its_runs(texts[0], tokens_between_lost_passages[0])
+    for text, tokens_of_the_text in zip(texts[1:], tokens_between_lost_passages[1:] + [[]] * len(texts)):
+        pieces += [_EXPECTED_LOST_PASSAGE_IN_A_NAME] + _split_by_its_runs(text, tokens_of_the_text)
+    return pieces
+
+
+def _split_by_its_runs(text: str, tokens: Sequence[_TokenOfARow]) -> List[str]:
+    """Splits a text by the runs of its tokens in one language, each by that language's rules: a run takes one segment
+    for each of its tokens, and the last run takes all the rest"""
+    runs = [(is_in_another_language, len(list(run)))
+            for is_in_another_language, run in itertools.groupby(token.is_in_another_language for token in tokens)]
+    *runs_before_the_last, (is_the_last_in_another_language, _) = runs or [(False, 0)]
+    pieces: List[str] = []
+    rest = text
+    for is_in_another_language, length in runs_before_the_last:
+        taken = _segments_in(rest, is_in_another_language)[:length]
+        pieces.extend(segment.text for segment in taken)
+        rest = rest[taken[-1].end:] if taken else rest
+    return [*pieces, *(segment.text for segment in _segments_in(rest, is_the_last_in_another_language))]
+
+
+def _segments_in(text: str, is_in_another_language: bool) -> List[_Segment]:
+    return _segments_in_another_language(text) if is_in_another_language else _segments_of(text)
+
+
+def check_no_two_language_rows_overlap(errors, work_content_supplementary_df):
+    """The reader gives each token the language of the LANG row over it, so no two LANG rows may cover the same token"""
+    languages = work_content_supplementary_df[work_content_supplementary_df['typ'] == 'LANG'].sort_values(
+        ['fromIndex', 'toIndex'])
+    overlapping = languages[languages['fromIndex'] <= languages['toIndex'].cummax().shift(fill_value=-1)]
+    errors.extend(f"The LANG row over idx {first} to {last} overlaps one before it."
+                  for first, last in zip(overlapping['fromIndex'], overlapping['toIndex']))
 
 
 def check_to_index_always_gt_from_index_in_sub(errors, work_content_subdivisions_df):
@@ -1552,16 +1679,22 @@ class _ExpectedLostPassage:
     pass
 
 
+class _ExpectedApostropheInAnotherLanguage(NamedTuple):
+    character: str
+
+
 class _QuotationChains(NamedTuple):
     """By id: the <q>s that open a chain, with the pair that its rend gives, and those that close one"""
     opening: Dict[int, str | None]
     closing: Set[int]
 
 
-_ExpectedItem = Union[str, _ExpectedAddedMark, _ExpectedLostPassage]
+_ExpectedItem = Union[str, _ExpectedAddedMark, _ExpectedLostPassage, _ExpectedApostropheInAnotherLanguage]
+# Repeated from the walker, since the checks read the edition with code of their own
+_XML_LANGS_OF_CODE_SWITCHES = ('grc', 'greek', 'latpunic')
 
 
-def _expected_items(element: ET.Element, chains: _QuotationChains) -> List[_ExpectedItem]:
+def _expected_items(element: ET.Element, chains: _QuotationChains, in_a_code_switch: bool) -> List[_ExpectedItem]:
     """Reads the element by the checks' own rules, not by the walker's code, so that they don't share its mistakes,
     a character at a time, with the marks around each chain of <q>s. A line break separates two words, and a label of
     another numbering is left out like its milestone. A <choice> holds only its readings, so the whitespace between
@@ -1573,17 +1706,28 @@ def _expected_items(element: ET.Element, chains: _QuotationChains) -> List[_Expe
         return [_ExpectedLostPassage()]
     if element.tag == f'{_TEI}lb':
         return [' ']
+    in_a_code_switch = in_a_code_switch or element.get(_XML_LANG) in _XML_LANGS_OF_CODE_SWITCHES
     if element.tag == f'{_TEI}choice':
         return [item for reading in element if reading.tag not in (f'{_TEI}reg', f'{_TEI}sic')
-                for item in _expected_items(reading, chains)]
-    items: List[_ExpectedItem] = list(element.text or '')
+                for item in _expected_items(reading, chains, in_a_code_switch)]
+    items: List[_ExpectedItem] = _expected_characters(element.text or '', in_a_code_switch)
     for child in element:
-        items += [*_expected_items(child, chains), *(child.tail or '')]
+        items += [*_expected_items(child, chains, in_a_code_switch),
+                  *_expected_characters(child.tail or '', in_a_code_switch)]
     if element.tag == f'{_TEI}q':
         opening = [_ExpectedAddedMark(True, chains.opening[id(element)])] if id(element) in chains.opening else []
         closing = [_ExpectedAddedMark(False, None)] if id(element) in chains.closing else []
         items = [*opening, *items, *closing]
     return items
+
+
+def _expected_characters(text: str, in_a_code_switch: bool) -> List[_ExpectedItem]:
+    return [_expected_character(character, in_a_code_switch) for character in text]
+
+
+def _expected_character(character: str, in_a_code_switch: bool) -> _ExpectedItem:
+    return _ExpectedApostropheInAnotherLanguage(character) if in_a_code_switch and character in ("'", '’') \
+        else character
 
 
 def _is_a_label_of_another_numbering(element: ET.Element) -> bool:
@@ -1624,19 +1768,21 @@ class _ExpectedBlock(NamedTuple):
     items: List[_ExpectedItem]
 
 
-def _blocks_outside_notes(body: ET.Element) -> Iterator[Tuple[ET.Element, int | None, ET.Element]]:
-    """Yields each verse, paragraph, Latin title and speaker with the id of the <div> that holds it, and the element
-    that it stands in"""
-    def walk(element: ET.Element, div_id: int | None) -> Iterator[Tuple[ET.Element, int | None, ET.Element]]:
+def _blocks_outside_notes(body: ET.Element) -> Iterator[Tuple[ET.Element, int | None, ET.Element, bool]]:
+    """Yields each verse, paragraph, Latin title and speaker with the id of the <div> that holds it, the element that it
+    stands in, and whether that element is in a code-switch"""
+    def walk(element: ET.Element, div_id: int | None,
+             in_a_code_switch: bool) -> Iterator[Tuple[ET.Element, int | None, ET.Element, bool]]:
         for child in element:
             is_heading = child.tag == f'{_TEI}head'
             is_block = child.tag in (f'{_TEI}l', f'{_TEI}p', f'{_TEI}speaker') and not _is_a_lost_line(child) \
                 or is_heading and child.get(_XML_LANG, 'lat') == 'lat' and element.get('type') != 'edition'
             if is_block:
-                yield child, div_id, element
+                yield child, div_id, element, in_a_code_switch
             elif child.tag != f'{_TEI}note' and not is_heading:
-                yield from walk(child, id(child) if child.tag == f'{_TEI}div' else div_id)
-    return walk(body, None)
+                yield from walk(child, id(child) if child.tag == f'{_TEI}div' else div_id,
+                                in_a_code_switch or child.get(_XML_LANG) in _XML_LANGS_OF_CODE_SWITCHES)
+    return walk(body, None, False)
 
 
 _MARK_CHARACTERS = '“”‘’"\''
@@ -1717,8 +1863,9 @@ def _expected_blocks(root: ET.Element) -> List[_ExpectedBlock]:
     beside = _lost_passages_beside_blocks(body)
     blocks: List[_ExpectedBlock] = []
     holder_of_the_last_block: ET.Element | None = None
-    for element, div_id, holder in _blocks_outside_notes(body):
-        items = [*[_ExpectedLostPassage()] * beside.at_the_start.get(id(element), 0), *_expected_items(element, chains),
+    for element, div_id, holder, in_a_code_switch in _blocks_outside_notes(body):
+        items = [*[_ExpectedLostPassage()] * beside.at_the_start.get(id(element), 0),
+                 *_expected_items(element, chains, in_a_code_switch),
                  *[_ExpectedLostPassage()] * beside.at_the_end.get(id(element), 0)]
         follows_a_heading = holder is holder_of_the_last_block and blocks[-1].element.tag == f'{_TEI}head'
         if element.tag == f'{_TEI}head' and follows_a_heading:
@@ -1756,7 +1903,7 @@ def _expected_block_texts(blocks: List[_ExpectedBlock],
 def _expected_item_text(item: _ExpectedItem, place: _MarkPlace, mark_characters: Dict[_MarkPlace, str]) -> str:
     if isinstance(item, _ExpectedLostPassage):
         return _EXPECTED_LOST_PASSAGE_IN_A_NAME
-    if isinstance(item, _ExpectedAddedMark):
+    if isinstance(item, (_ExpectedAddedMark, _ExpectedApostropheInAnotherLanguage)):
         return mark_characters[place]
     return mark_characters.get(place, item)
 
@@ -1781,8 +1928,8 @@ def _mark_positions(items: List[_ExpectedItem]) -> List[int]:
     """Leaves out the apostrophe of an abbreviation such as M', which is in its token"""
     in_abbreviations = _positions_of_apostrophes_in_abbreviations(items)
     return [position for position, item in enumerate(items)
-            if isinstance(item, _ExpectedAddedMark) or isinstance(item, str) and item in _MARK_CHARACTERS
-            and position not in in_abbreviations]
+            if isinstance(item, (_ExpectedAddedMark, _ExpectedApostropheInAnotherLanguage))
+            or isinstance(item, str) and item in _MARK_CHARACTERS and position not in in_abbreviations]
 
 
 def _expected_mark_characters(blocks: List[_ExpectedBlock], mark_places: List[_MarkPlace],
@@ -1871,7 +2018,8 @@ def _reading_of_printed_mark(items: List[_ExpectedItem], position: int, answer: 
 def _character_at(items: List[_ExpectedItem], position: int) -> str:
     """Returns '“' for an added mark, which is punctuation, and '' for a lost passage or past an edge"""
     item = items[position] if 0 <= position < len(items) else None
-    return item if isinstance(item, str) else '“' if isinstance(item, _ExpectedAddedMark) else ''
+    return item if isinstance(item, str) else item.character if isinstance(item, _ExpectedApostropheInAnotherLanguage) \
+        else '“' if isinstance(item, _ExpectedAddedMark) else ''
 
 
 def validate_gap_tags(errors, xml_string, subdivisions, contents, supp_entries):

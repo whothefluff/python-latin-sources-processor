@@ -7,7 +7,7 @@ import pytest
 
 from scripts.library.util.tei_edition import (AddedQuotationMark, Division, EditorialMark, Expansion, LemmaMatch,
                                               LostPassage, Misprint, Note, NoteToCheckAgainstThePage, Numeral,
-                                              RegularizedSpelling, TextBlock, read_edition)
+                                              RegularizedSpelling, CodeSwitch, TextBlock, read_edition)
 
 _BOOKS_AND_POEMS = ('book', 'poem')
 _POEMS = ('poem',)
@@ -55,15 +55,16 @@ def _notes(notes) -> tuple:
 
 def _verse(n: str, reference: str, *pieces, deleted=False, notes=(), marks=(), expansions=(),
            added_quotation_marks=(), regularized_spellings=(), notes_to_check_against_the_page=(),
-           misprints=()) -> TextBlock:
+           misprints=(), code_switches=()) -> TextBlock:
     return TextBlock('VERS', n, reference, pieces, deleted, _notes(notes), marks, (), expansions,
-                     added_quotation_marks, regularized_spellings, notes_to_check_against_the_page, misprints)
+                     added_quotation_marks, regularized_spellings, notes_to_check_against_the_page, misprints,
+                     code_switches)
 
 
 def _paragraph(reference: str, *pieces, notes=(), marks=(), numerals=(), added_quotation_marks=(),
-               notes_to_check_against_the_page=(), misprints=()) -> TextBlock:
+               notes_to_check_against_the_page=(), misprints=(), code_switches=()) -> TextBlock:
     return TextBlock('PARA', None, reference, pieces, False, _notes(notes), marks, numerals, (),
-                     added_quotation_marks, (), notes_to_check_against_the_page, misprints)
+                     added_quotation_marks, (), notes_to_check_against_the_page, misprints, code_switches)
 
 
 def _title(reference: str, text: str) -> TextBlock:
@@ -168,6 +169,123 @@ def test_a_quotation_in_a_heading_in_another_language_is_in_no_chain():
     with pytest.raises(ValueError, match='the edition > poem 62 > lg > l 1 holds a <q rend="merge"> that continues no '
                                          'quotation before it'):
         read_edition(edition, _POEMS, {}, {})
+
+
+@pytest.mark.parametrize("verse, block", [
+    ('<l n="1">ille <foreign xml:lang="grc">Πείπλον</foreign>, hic</l>',
+     _verse('1', '1.1', 'ille Πείπλον, hic', code_switches=(CodeSwitch('grc', 0, 5, 0, 12),))),
+    ('<l n="1">ut <foreign xml:lang="greek">αἰσχροσεμνίαν</foreign> dicam</l>',
+     _verse('1', '1.1', 'ut αἰσχροσεμνίαν dicam', code_switches=(CodeSwitch('grc', 0, 3, 0, 16),))),
+    ('<l n="1" xml:lang="grc">ναὶ γάρ.</l>',
+     _verse('1', '1.1', 'ναὶ γάρ.', code_switches=(CodeSwitch('grc', 0, 0, 0, 8),))),
+    ('<l n="1"><foreign xml:lang="grc">μὰ τὸν <gap reason="lost"/> ʼαπόλλω</foreign>, sed minis.</l>',
+     _verse('1', '1.1', 'μὰ τὸν ', LostPassage('lost'), ' ʼαπόλλω, sed minis.',
+            code_switches=(CodeSwitch('grc', 0, 0, 2, 8),))),
+    ('<l n="1">et <foreign xml:lang="grc">ἡ <num type="point" xml:lang="grc">ᾱ</num> καὶ</foreign> et</l>',
+     _verse('1', '1.1', 'et ἡ ᾱ καὶ et', code_switches=(CodeSwitch('grc', 0, 3, 0, 10),))),
+    ('<l n="1">hoc <q rend="single" xml:lang="grc">σύν τε δύ’ ἐρχομένω</q>, et</l>',
+     _verse('1', '1.1', 'hoc “σύν τε δύ’ ἐρχομένω”, et',
+            added_quotation_marks=(AddedQuotationMark(True, 'single', 0, 4, 5),
+                                   AddedQuotationMark(False, None, 0, 24, 25)),
+            code_switches=(CodeSwitch('grc', 0, 4, 0, 25),))),
+    ('<l n="1"><foreign xml:lang="grc">Πλού- των</foreign> et <foreign xml:lang="grc">ὁδο\u0301ν</foreign></l>',
+     _verse('1', '1.1', 'Πλού- των et ὁδο\u0301ν', code_switches=(CodeSwitch('grc', 0, 0, 0, 9),
+                                                                  CodeSwitch('grc', 0, 13, 0, 18)))),
+], ids=["a Greek foreign", "Greek named greek", "a verse in Greek", "across a lost passage",
+        "a Greek numeral in it, plain text", "a quotation, with its marks", "a hyphen and a combining mark in it"])
+def test_an_element_in_greek_or_punic_is_a_code_switch_with_all_that_it_holds(verse, block):
+    assert read_edition(_edition(_poem('1', verse)), _POEMS, {}, {}) == (Division('POEM', '1', (block,), ()),)
+
+
+def test_a_line_group_in_punic_is_in_that_language_whatever_its_verses_hold():
+    edition = _edition(_poem('1', '<lg type="stanza" xml:lang="latpunic"><l n="930">Yth alonim ualonuth</l>'
+                                  '<l n="931">chy mlachthi ych-ibarcu</l></lg>'))
+
+    assert read_edition(edition, _POEMS, {}, {}) == (Division('POEM', '1', (
+        Division('LGRP', None, (_verse('930', '1.930', 'Yth alonim ualonuth'),
+                                _verse('931', '1.931', 'chy mlachthi ych-ibarcu')), (), (), 'xpu-Latn'),), ()),)
+
+
+@pytest.mark.parametrize("body, error", [
+    (_poem('1', '<lg xml:lang="grc"><l n="1">ναὶ γάρ</l></lg>'),
+     "the edition > poem 1 > lg is a division in Greek, which isn't read yet."),
+    (_poem('1', '<lg xml:lang="greek"><l n="1">nai\\ ga/r</l></lg>'),
+     "the edition > poem 1 > lg is a division in Greek, which isn't read yet."),
+    (_poem('1', '<lg xml:lang="latpunic"><l n="1">ys <foreign xml:lang="grc">nai\\</foreign> chon</l></lg>'),
+     'the edition > poem 1 > lg holds an element in another language than its code-switch\'s, in <lg '
+     'xml:lang="latpunic">, which isn\'t read yet.'),
+    (_poem('1', '<l n="1">ait <foreign xml:lang="latpunic">ys <foreign xml:lang="grc">ναὶ</foreign> chon</foreign>'
+                '</l>'),
+     'the edition > poem 1 > l 1 holds an element in another language than its code-switch\'s, in <foreign '
+     'xml:lang="latpunic">, which isn\'t read yet.'),
+    (_poem('1', '<l n="1">ait <foreign xml:lang="grc">nai\\ <foreign xml:lang="latpunic">ys chon</foreign> ga/r'
+                '</foreign></l>'),
+     'the edition > poem 1 > l 1 holds an element in another language than its code-switch\'s, in <foreign '
+     'xml:lang="grc">, which isn\'t read yet.'),
+    (_poem('1', '<l n="1" xml:lang="grc">ναὶ <foreign xml:lang="latpunic">ys</foreign> γάρ</l>'),
+     'the edition > poem 1 > l 1 holds an element in another language than its code-switch\'s, in <l xml:lang="grc">, '
+     'which isn\'t read yet.'),
+], ids=["a line group in Greek", "a line group in Greek named greek, in beta code", "Greek in a Punic line group",
+        "Greek inside Punic", "Punic inside Greek in beta code", "Punic in a Greek verse"])
+def test_a_division_in_greek_and_greek_or_punic_inside_the_other_raise(body, error):
+    with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
+        read_edition(_edition(body), _POEMS, {}, {})
+
+
+@pytest.mark.parametrize("body, error", [
+    (_poem('1', '<l n="1">ait <foreign xml:lang="grc">nai\\ <q xml:lang="lat">sic</q> ga/r</foreign></l>'),
+     'the edition > poem 1 > l 1 holds an element in another language than its code-switch\'s, in <foreign '
+     'xml:lang="grc">, which isn\'t read yet.'),
+    (_poem('1', '<lg xml:lang="latpunic"><l n="1">ys chon</l><l n="2" xml:lang="lat">illi sunt</l></lg>'),
+     'the edition > poem 1 > lg holds an element in another language than its code-switch\'s, in <lg '
+     'xml:lang="latpunic">, which isn\'t read yet.'),
+], ids=["a Latin quotation inside Greek in beta code", "a Latin verse in a Punic line group"])
+def test_an_element_in_latin_inside_a_code_switch_raises(body, error):
+    with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
+        read_edition(_edition(body), _POEMS, {}, {})
+
+
+def test_a_note_in_a_code_switch_is_read_with_an_element_in_another_language_in_it():
+    edition = _edition(_poem('1', '<l n="1">Hanno <foreign xml:lang="latpunic">yth<note>ex <foreign xml:lang="grc">'
+                                  'ναὶ</foreign></note> alonim</foreign></l>'))
+
+    assert read_edition(edition, _POEMS, {}, {}) == (Division('POEM', '1', (
+        _verse('1', '1.1', 'Hanno yth alonim', notes=('ex ναὶ',),
+               code_switches=(CodeSwitch('xpu-Latn', 0, 6, 0, 16),)),), ()),)
+
+
+def test_a_speaker_in_greek_is_a_title_in_that_language():
+    edition = _edition(_poem('1', '<sp><speaker xml:lang="grc">Ω</speaker><l n="1">Roma</l></sp>'))
+
+    assert read_edition(edition, _POEMS, {}, {}) == (Division('POEM', '1', (Division('SPCH', None, (
+        TextBlock('TITL', None, '1.1', ('Ω',), False, (),
+                  code_switches=(CodeSwitch('grc', 0, 0, 0, 1),)),
+        _verse('1', '1.1', 'Roma')), ()),), ()),)
+
+
+def test_a_note_in_another_language_is_read_in_a_verse_and_outside_any_block():
+    edition = _edition(_poem('1', '<l n="1">Roma<note xml:lang="eng">Rome.</note></l>'
+                                  '<note xml:lang="eng">On the poem.</note>'))
+
+    assert read_edition(edition, _POEMS, {}, {}) == (Division('POEM', '1', (
+        _verse('1', '1.1', 'Roma', notes=('Rome.',)),), ('On the poem.',),
+        (NoteToCheckAgainstThePage('1', 'On the poem.', ('outside any block',)),)),)
+
+
+@pytest.mark.parametrize("body, error", [
+    (_poem('1', '<l n="1">Roma <foreign xml:lang="lat">est</foreign></l>'),
+     "the edition > poem 1 > l 1 holds <foreign>, which isn't read there."),
+    (_poem('1', '<l n="1" xml:lang="eng">Rome is</l>'),
+     'the edition > poem 1 holds <l xml:lang="eng">, but besides Latin only grc, greek and latpunic are read.'),
+    (_poem('1', '<l n="1">Roma <quote xml:lang="eng">is</quote></l>'),
+     'the edition > poem 1 > l 1 holds <quote xml:lang="eng">, but besides Latin only grc, greek and latpunic are '
+     'read.'),
+    (_poem('1', '<lg xml:lang="eng"><l n="1">Rome is</l></lg>'),
+     'the edition > poem 1 holds <lg xml:lang="eng">, but besides Latin only grc, greek and latpunic are read.'),
+], ids=["a foreign in Latin", "a verse in English", "a quote in English", "a line group in English"])
+def test_an_element_in_a_language_that_isn_t_read_raises_outside_a_note_and_a_heading(body, error):
+    with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
+        read_edition(_edition(body), _POEMS, {}, {})
 
 
 def test_a_lost_passage_is_where_the_edition_marks_it():

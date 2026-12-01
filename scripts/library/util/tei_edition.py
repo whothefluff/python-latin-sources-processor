@@ -9,6 +9,7 @@ from typing import Dict, Iterable, Iterator, List, NamedTuple, Sequence, Set, Tu
 TEI_NAMESPACE = 'http://www.tei-c.org/ns/1.0'
 _TEI = f'{{{TEI_NAMESPACE}}}'
 _XML_LANG = '{http://www.w3.org/XML/1998/namespace}lang'
+_LANGUAGE_CODES_BY_XML_LANG = {'grc': 'grc', 'greek': 'grc', 'latpunic': 'xpu-Latn'}
 
 #: The kinds of division that the edition and each kind of division can hold, one kind at a time
 _DIVISION_KINDS_BY_HOLDER: Dict[str, Tuple[str, ...]] = {
@@ -54,14 +55,20 @@ _NAME_TAGS = ('persName', 'placeName', 'name', 'forename', 'surname', 'addName',
 #: A <quote> isn't always a quotation, so it gets no marks yet. A <reg> outside a <choice> has no other spelling
 #: beside it to keep
 _READ_AS_PLAIN_TEXT_TAGS = ('quote', 'reg', *_NAME_TAGS, 'unclear', 'w')
+_CODE_SWITCH_FOREIGN_TAGS = ('foreign',)
 _TYPOGRAPHY_TAGS = ('hi', 'emph')
 _TYPOGRAPHY_RENDS_READ_AS_TEXT = ('uppercase', 'smallcaps')
 _EDITORIAL_MARKS_BY_TAG = {'add': 'addition', 'del': 'deletion', 'corr': 'correction', 'sic': 'sic'}
 _READ_AS_MARKED_TEXT_TAGS = (*_EDITORIAL_MARKS_BY_TAG, 'num')
-_READ_AS_TEXT_TAGS = (*_READ_AS_PLAIN_TEXT_TAGS, *_TYPOGRAPHY_TAGS, *_READ_AS_MARKED_TEXT_TAGS)
+#: Without <num>, since a numeral follows Latin's rules
+_READ_AS_MARKED_TEXT_IN_A_CODE_SWITCH_TAGS = tuple(_EDITORIAL_MARKS_BY_TAG)
+_READ_AS_TEXT_TAGS = (*_READ_AS_PLAIN_TEXT_TAGS, *_CODE_SWITCH_FOREIGN_TAGS, *_TYPOGRAPHY_TAGS,
+                      *_READ_AS_MARKED_TEXT_TAGS)
 _QUOTATION_TAGS = ('q',)
 _READ_EACH_IN_ITS_OWN_WAY_TAGS = ('choice', 'abbr', 'lb', 'gap', 'note')
 _LEFT_OUT_TAGS = ('milestone', 'pb', 'space')
+#: A note may be in any language, and a heading in another language than Latin becomes a note
+_READ_IN_ANY_LANGUAGE_TAGS = ('head', 'note')
 #: Read only where it prints another numbering, which is left out like the milestone beside it
 _LABEL_TAGS = ('label',)
 _INLINE_TAGS = (*_READ_AS_TEXT_TAGS, *_QUOTATION_TAGS, *_READ_EACH_IN_ITS_OWN_WAY_TAGS, *_LEFT_OUT_TAGS, *_LABEL_TAGS)
@@ -131,6 +138,15 @@ class Misprint(NamedTuple):
     end: int
 
 
+class CodeSwitch(NamedTuple):
+    """A passage of a block's text in another language than Latin"""
+    language: str
+    first_piece: int
+    start: int
+    last_piece: int
+    end: int
+
+
 class AddedQuotationMark(NamedTuple):
     """Where the producer adds a mark to a tagged quotation, before its chain's first element or after its last: a
     character in one of its block's pieces"""
@@ -186,6 +202,7 @@ class TextBlock(NamedTuple):
     regularized_spellings: Tuple[RegularizedSpelling, ...] = ()
     notes_to_check_against_the_page: Tuple[NoteToCheckAgainstThePage, ...] = ()
     misprints: Tuple[Misprint, ...] = ()
+    code_switches: Tuple[CodeSwitch, ...] = ()
 
     @property
     def name(self) -> str:
@@ -223,6 +240,7 @@ class Division(NamedTuple):
     #: Its notes, and its headings in a language other than Latin
     notes: Tuple[str, ...]
     notes_to_check_against_the_page: Tuple[NoteToCheckAgainstThePage, ...] = ()
+    code_switch_language: str | None = None
 
     @property
     def title(self) -> TextBlock | None:
@@ -241,6 +259,7 @@ class _MarkedText(NamedTuple):
     text: str
     marking: Tuple[ET.Element, ...] = ()
     holds_the_place_of: _QuotationMarkToAdd | None = None
+    element_of_its_code_switch: ET.Element | None = None
 
 
 class _QuotationChains(NamedTuple):
@@ -276,6 +295,7 @@ class _JoinedText(NamedTuple):
     notes: Tuple[Note, ...]
     added_quotation_marks: Tuple[AddedQuotationMark, ...]
     texts_and_shapes_of_notes_to_check_against_the_page: Tuple[Tuple[str, Tuple[str, ...]], ...]
+    ranges_of_the_code_switches: Tuple[_MarkedRange, ...]
 
 
 def read_edition(root: ET.Element, cited_division_subtypes: Tuple[str, ...], types_by_n: Dict[str, str],
@@ -292,7 +312,7 @@ def read_edition(root: ET.Element, cited_division_subtypes: Tuple[str, ...], typ
         raise ValueError('The body must hold one <div type="edition"> and nothing else.')
     children = _without_the_title_page(_without_printed_volumes(_children(editions[0], 'the edition')))
     parts, _, _ = _parts_and_notes(children, 'edition', 'the edition', (), cited_division_subtypes, types_by_n,
-                                types_by_subtype, _quotation_chains(body))
+                                types_by_subtype, _quotation_chains(body), False)
     return parts
 
 
@@ -402,7 +422,7 @@ def _with_its_article(name: str) -> str:
 
 def _division(element: ET.Element, kind: str, where: str, cited: Tuple[str, ...],
               cited_division_subtypes: Tuple[str, ...], types_by_n: Dict[str, str], types_by_subtype: Dict[str, str],
-              chains: _QuotationChains) -> Division:
+              chains: _QuotationChains, in_a_code_switch: bool) -> Division:
     """Returns the division, read as one of the kind given. The edition cites it, and an error finds it, by its own
     subtype"""
     n = element.get('n')
@@ -416,15 +436,47 @@ def _division(element: ET.Element, kind: str, where: str, cited: Tuple[str, ...]
         where = f"{where} > {kind}"
     typ = ((types_by_n.get(n or '') if kind in _DIVISION_KINDS_TYPED_BY_N else None)
            or _POEM_TYPES_BY_FOLDED_SUBTYPE.get(subtype) or _DIVISION_TYPES_BY_KIND[kind])
+    language = _language_of_a_code_switch(element, in_a_code_switch, where)
+    if language == 'grc':
+        raise ValueError(f"{where} is a division in Greek, which isn't read yet.")
     parts, notes, notes_to_check_against_the_page = _parts_and_notes(
-        _children(element, where), kind, where, cited, cited_division_subtypes, types_by_n, types_by_subtype, chains)
+        _children(element, where), kind, where, cited, cited_division_subtypes, types_by_n, types_by_subtype, chains,
+        in_a_code_switch or language is not None)
     return Division(typ, n if kind in _NUMBERED_DIVISION_KINDS else None, parts, notes,
-                    notes_to_check_against_the_page)
+                    notes_to_check_against_the_page, language)
+
+
+def _language_of_a_code_switch(element: ET.Element, in_a_code_switch: bool, where: str) -> str | None:
+    """Returns the language of the code-switch that the element starts, if it starts one, and raises on an element in
+    another language inside it, notes aside"""
+    language = None if in_a_code_switch else _LANGUAGE_CODES_BY_XML_LANG.get(element.get(_XML_LANG, ''))
+    if language is not None and any(_LANGUAGE_CODES_BY_XML_LANG.get(inner.get(_XML_LANG, ''), language) != language
+                                    or inner.get(_XML_LANG) == 'lat' for inner in _elements_outside_notes(element)):
+        raise ValueError(f"{where} holds an element in another language than its code-switch's, in <{_tag(element)} "
+                         f"xml:lang=\"{element.get(_XML_LANG)}\">, which isn't read yet.")
+    return language
+
+
+def _elements_outside_notes(element: ET.Element) -> Iterator[ET.Element]:
+    for child in element:
+        if _tag(child) != 'note':
+            yield child
+            yield from _elements_outside_notes(child)
+
+
+def _in_a_language_not_read(element: ET.Element, where: str) -> ValueError:
+    *codes, last = _LANGUAGE_CODES_BY_XML_LANG
+    return ValueError(f"{where} holds <{_tag(element)} xml:lang=\"{element.get(_XML_LANG)}\">, but besides Latin only "
+                      f"{', '.join(codes)} and {last} are read.")
+
+
+def _is_in_a_language_not_read(element: ET.Element) -> bool:
+    return element.get(_XML_LANG) not in (None, 'lat', *_LANGUAGE_CODES_BY_XML_LANG)
 
 
 def _parts_and_notes(children: List[ET.Element], holder: str, where: str, cited: Tuple[str, ...],
                      cited_division_subtypes: Tuple[str, ...], types_by_n: Dict[str, str],
-                     types_by_subtype: Dict[str, str], chains: _QuotationChains
+                     types_by_subtype: Dict[str, str], chains: _QuotationChains, in_a_code_switch: bool
                      ) -> Tuple[Tuple[Union[Division, TextBlock], ...], Tuple[str, ...],
                                 Tuple[NoteToCheckAgainstThePage, ...]]:
     """Returns the divisions and blocks that the children of the edition or of a division are, its title first, its
@@ -432,6 +484,8 @@ def _parts_and_notes(children: List[ET.Element], holder: str, where: str, cited:
     for child in children:
         if _tag(child) not in _PARTS_BY_DIVISION_KIND[holder]:
             raise _not_read(child, where, f"in {_with_its_article(_DIVISION_KIND_NAMES[holder])}")
+        if _is_in_a_language_not_read(child) and _tag(child) not in _READ_IN_ANY_LANGUAGE_TAGS:
+            raise _in_a_language_not_read(child, where)
     division_kind = _division_kind_held(children, holder, where, types_by_subtype)
     text_of_its_own = next((child for child in children if _tag(child) in _TEXT_OF_ITS_OWN_TAGS), None)
     if division_kind is not None and text_of_its_own is not None:
@@ -472,12 +526,12 @@ def _parts_and_notes(children: List[ET.Element], holder: str, where: str, cited:
             raise _lost_passage_of_no_block(where)
         elif tag == 'div':
             parts.append(_division(child, cast(str, division_kind), where, cited, cited_division_subtypes,
-                                   types_by_n, types_by_subtype, chains))
+                                   types_by_n, types_by_subtype, chains, in_a_code_switch))
         elif tag in ('lg', 'sp'):
             parts.append(_division(child, tag, where, cited, cited_division_subtypes, types_by_n, types_by_subtype,
-                                   chains))
+                                   chains, in_a_code_switch))
         elif tag in ('l', 'p'):
-            parts.append(_block((child,), _BLOCK_TYPES_BY_TAG[tag], where, cited, chains,
+            parts.append(_block((child,), _BLOCK_TYPES_BY_TAG[tag], where, cited, chains, in_a_code_switch,
                                 lost_passages_before=tuple(lost_passages_before_the_first_block)))
             lost_passages_before_the_first_block.clear()
     if lost_passages_before_the_first_block:
@@ -488,7 +542,7 @@ def _parts_and_notes(children: List[ET.Element], holder: str, where: str, cited:
     if first_said is None and (is_placed_by_its_text or not parts and not title_elements):
         raise ValueError(f"{where} has no text.")
     if title_elements:
-        parts.insert(0, _block(title_elements, 'TITL', where, cited, chains,
+        parts.insert(0, _block(title_elements, 'TITL', where, cited, chains, in_a_code_switch,
                                cast(TextBlock, first_said).reference if is_placed_by_its_text else None))
     return tuple(parts), tuple(notes), tuple(notes_to_check_against_the_page)
 
@@ -515,7 +569,8 @@ def _blocks_said(parts: Sequence[Union[Division, TextBlock]]) -> Iterator[TextBl
 
 
 def _block(elements: Sequence[ET.Element], typ: str, where: str, cited: Tuple[str, ...], chains: _QuotationChains,
-           reference: str | None = None, lost_passages_before: Tuple[LostPassage, ...] = ()) -> TextBlock:
+           in_a_code_switch: bool, reference: str | None = None,
+           lost_passages_before: Tuple[LostPassage, ...] = ()) -> TextBlock:
     """Returns the block of the element, or of a title's headings in a row with a space between each two, with the
     reference given, or else one made of what's cited and a verse's n, and with the lost passages given at its start"""
     element = elements[0]
@@ -530,7 +585,7 @@ def _block(elements: Sequence[ET.Element], typ: str, where: str, cited: Tuple[st
     deletions = [_whole_deletion(each) for each in elements]
     is_deleted = all(deletion is not None for deletion in deletions)
     joined = _joined([*lost_passages_before, *_with_a_space_between(
-        _inline(cast(ET.Element, deletion) if is_deleted else each, where, _INLINE_TAGS, chains)
+        _inline_of_a_block(each, cast(ET.Element, deletion) if is_deleted else each, where, chains, in_a_code_switch)
         for each, deletion in zip(elements, deletions))])
     own_pieces = joined.pieces[len(lost_passages_before):]
     if not any(isinstance(piece, LostPassage) or piece.strip() for piece in own_pieces):
@@ -540,11 +595,13 @@ def _block(elements: Sequence[ET.Element], typ: str, where: str, cited: Tuple[st
     if typ in _BLOCK_TYPES_NO_EDITION_PRINTS_A_DIGIT_IN and digit is not None:
         raise ValueError(f"{where} has a digit in its text, in {digit.group()!r}, which can only be the edition's "
                          f"mistake.")
-    hyphen = _first_printed_line_s_hyphen(texts, typ)
+    code_switches = _code_switches(joined.ranges_of_the_code_switches)
+    pieces_of_latin = () if in_a_code_switch else joined.pieces
+    hyphen = _first_printed_line_s_hyphen(pieces_of_latin, code_switches, typ)
     if hyphen is not None:
         raise ValueError(f"{where} has a hyphen after a letter in its text, in {_words_around(hyphen)!r}, which can "
                          f"only be the edition's mistake.")
-    combining_mark = _first_combining_mark(texts)
+    combining_mark = _first_combining_mark(pieces_of_latin, code_switches)
     if combining_mark is not None:
         raise ValueError(f"{where} has a combining mark in its text, in {_words_around(combining_mark)!r}, which "
                          f"isn't read yet.")
@@ -565,7 +622,32 @@ def _block(elements: Sequence[ET.Element], typ: str, where: str, cited: Tuple[st
         NoteToCheckAgainstThePage(reference, ' '.join(text.split()), shapes)
         for text, shapes in joined.texts_and_shapes_of_notes_to_check_against_the_page)
     return TextBlock(typ, n, reference, joined.pieces, is_deleted, joined.notes, marks, numerals, expansions,
-                     joined.added_quotation_marks, regularized_spellings, notes_to_check_against_the_page, misprints)
+                     joined.added_quotation_marks, regularized_spellings, notes_to_check_against_the_page, misprints,
+                     code_switches)
+
+
+def _inline_of_a_block(element: ET.Element, read: ET.Element, where: str, chains: _QuotationChains,
+                       in_a_code_switch: bool) -> _InlinePieces:
+    """Returns the pieces of a block's element, marked with the code-switch that the element starts, if it starts one"""
+    is_a_code_switch = _language_of_a_code_switch(element, in_a_code_switch, where) is not None
+    pieces = _inline(read, where, _INLINE_TAGS, chains, in_a_code_switch or is_a_code_switch)
+    return _in_the_code_switch_of(element, pieces) if is_a_code_switch else pieces
+
+
+def _in_the_code_switch_of(element: ET.Element, pieces: _InlinePieces) -> _InlinePieces:
+    return [piece._replace(element_of_its_code_switch=element) if isinstance(piece, _MarkedText)
+            else piece for piece in pieces]
+
+
+def _code_switches(ranges: Tuple[_MarkedRange, ...]) -> Tuple[CodeSwitch, ...]:
+    """Returns each element's code-switch, from the start of its first range to the end of its last"""
+    ranges_by_element: Dict[int, List[_MarkedRange]] = {}
+    for marked_range in ranges:
+        ranges_by_element.setdefault(id(marked_range.marking), []).append(marked_range)
+    return tuple(CodeSwitch(_LANGUAGE_CODES_BY_XML_LANG[cast(str, first.marking.get(_XML_LANG))],
+                            first.piece, first.start, last.piece, last.end)
+                 for first, last in ((ranges_of_one[0], ranges_of_one[-1])
+                                     for ranges_of_one in ranges_by_element.values()))
 
 
 def _with_a_space_between(pieces_of_each: Iterable[_InlinePieces]) -> _InlinePieces:
@@ -578,15 +660,24 @@ class _CharacterOfAText(NamedTuple):
     place: int
 
 
-def _first_printed_line_s_hyphen(texts: Tuple[str, ...], typ: str) -> _CharacterOfAText | None:
+def _first_printed_line_s_hyphen(pieces: Tuple[Union[str, LostPassage], ...],
+                                 code_switches: Tuple[CodeSwitch, ...], typ: str) -> _CharacterOfAText | None:
     pattern = _PRINTED_LINE_S_HYPHEN_BY_BLOCK_TYPE.get(typ)
     return None if pattern is None else next(
-        (_CharacterOfAText(text, hyphen.start()) for text in texts for hyphen in pattern.finditer(text)), None)
+        (_CharacterOfAText(piece, hyphen.start()) for index, piece in enumerate(pieces) if isinstance(piece, str)
+         for hyphen in pattern.finditer(piece) if _is_latin(index, hyphen.start(), code_switches)), None)
 
 
-def _first_combining_mark(texts: Tuple[str, ...]) -> _CharacterOfAText | None:
-    return next((_CharacterOfAText(text, place) for text in texts for place, character in enumerate(text)
-                 if unicodedata.category(character).startswith('M')), None)
+def _first_combining_mark(pieces: Tuple[Union[str, LostPassage], ...],
+                          code_switches: Tuple[CodeSwitch, ...]) -> _CharacterOfAText | None:
+    return next((_CharacterOfAText(piece, place) for index, piece in enumerate(pieces) if isinstance(piece, str)
+                 for place, character in enumerate(piece)
+                 if unicodedata.category(character).startswith('M') and _is_latin(index, place, code_switches)), None)
+
+
+def _is_latin(piece: int, place: int, code_switches: Tuple[CodeSwitch, ...]) -> bool:
+    return not any((code_switch.first_piece, code_switch.start) <= (piece, place)
+                   < (code_switch.last_piece, code_switch.end) for code_switch in code_switches)
 
 
 def _first_correction_against_a_letter(pieces: Tuple[Union[str, LostPassage], ...],
@@ -614,44 +705,58 @@ def _whole_deletion(element: ET.Element) -> ET.Element | None:
     return children[0] if whole else None
 
 
-def _inline(element: ET.Element, where: str, tags: Tuple[str, ...], chains: _QuotationChains) -> _InlinePieces:
-    """Returns the element's text, with its lost passages and its notes where they are and the elements that mark
-    its parts. Raises on any element that isn't one of tags, and on typography whose rend isn't read.
+def _inline(element: ET.Element, where: str, tags: Tuple[str, ...], chains: _QuotationChains,
+            in_a_code_switch: bool) -> _InlinePieces:
+    """Returns the element's text, with its lost passages and its notes where they are, the elements that mark its
+    parts and the code-switches that hold them. Raises on any element that isn't one of tags, on typography whose
+    rend isn't read, and on an element in a language that isn't read yet.
     A line break separates two words, a page break joins the text around it, an abbreviation is read as printed,
     without its expansion, and so is a word without the regularized spelling beside it, a misprint is read as its
     correction, and a quotation has the places of the marks that open and close its chain."""
     pieces: _InlinePieces = [_MarkedText(element.text or '')]
     for child in element:
         tag = _tag(child)
-        if tag not in tags or tag in _LABEL_TAGS and not _is_a_label_of_another_numbering(child):
+        if tag not in tags or tag in _LABEL_TAGS and not _is_a_label_of_another_numbering(child) \
+                or tag in _CODE_SWITCH_FOREIGN_TAGS and child.get(_XML_LANG) not in _LANGUAGE_CODES_BY_XML_LANG:
             raise _not_read(child, where, 'there')
+        if _is_in_a_language_not_read(child) and tag not in _READ_IN_ANY_LANGUAGE_TAGS:
+            raise _in_a_language_not_read(child, where)
         if tag in _TYPOGRAPHY_TAGS and child.get('rend') not in _TYPOGRAPHY_RENDS_READ_AS_TEXT:
             raise ValueError(f"{where} holds <{tag} rend=\"{child.get('rend', '')}\">, but only "
                              f"{' and '.join(_TYPOGRAPHY_RENDS_READ_AS_TEXT)} typography is read there.")
+        is_a_code_switch = _language_of_a_code_switch(child, in_a_code_switch, where) is not None
+        read_in_a_code_switch = in_a_code_switch or is_a_code_switch
+        read: _InlinePieces
         if tag in _READ_AS_TEXT_TAGS:
-            pieces.extend(_marked_by(piece, child) if tag in _READ_AS_MARKED_TEXT_TAGS else piece
-                          for piece in _inline(child, where, tags, chains))
+            marking_tags = _READ_AS_MARKED_TEXT_IN_A_CODE_SWITCH_TAGS if read_in_a_code_switch \
+                else _READ_AS_MARKED_TEXT_TAGS
+            read = [_marked_by(piece, child) if tag in marking_tags else piece
+                    for piece in _inline(child, where, tags, chains, read_in_a_code_switch)]
         elif tag in _QUOTATION_TAGS:
-            pieces.extend(_quoted(child, where, tags, chains))
+            read = _quoted(child, where, tags, chains, read_in_a_code_switch)
         elif tag == 'choice':
             reading = _reading_in_the_text_of(child, where)
             tags_read_in_the_reading = _READ_IN_A_CORRECTION_BESIDE_ITS_MISPRINT_TAGS if _tag(reading) == 'corr' else ()
-            pieces.extend(_marked_by(piece, child)
-                          for piece in _inline(reading, where, tags_read_in_the_reading, chains))
+            read = [_marked_by(piece, child)
+                    for piece in _inline(reading, where, tags_read_in_the_reading, chains, read_in_a_code_switch)]
         elif tag == 'abbr':
             # TODO(whothefluff): Amphitruo, Curculio and Menaechmi put the <expan> inside its <abbr>, where TEI has the
             #  two side by side in a <choice>. Read as a <choice> until their editions are fixed
             if child.find(f'{_TEI}expan') is None:
                 raise ValueError(f"{where} holds an <abbr> without an <expan>, which isn't read there.")
-            pieces.extend(_marked_by(piece, child)
-                          for piece in _inline(child, where, _LEFT_OUT_OF_AN_ABBREVIATION_TAGS, chains))
+            read = [_marked_by(piece, child)
+                    for piece in _inline(child, where, _LEFT_OUT_OF_AN_ABBREVIATION_TAGS, chains,
+                                         read_in_a_code_switch)]
         elif tag == 'lb':
-            pieces.append(_MarkedText(' '))
+            read = [_MarkedText(' ')]
         elif tag == 'gap':
-            pieces.append(_lost_passage(child, where))
+            read = [_lost_passage(child, where)]
         elif tag == 'note':
-            pieces.append(_InlineNote(_note_text(child, where), _lemma(child, where),
-                                      _shapes_to_check_against_the_page(child)))
+            read = [_InlineNote(_note_text(child, where), _lemma(child, where),
+                                _shapes_to_check_against_the_page(child))]
+        else:
+            read = []
+        pieces.extend(_in_the_code_switch_of(child, read) if is_a_code_switch else read)
         pieces.append(_MarkedText(child.tail or ''))
     return pieces
 
@@ -677,7 +782,8 @@ def _not_read(element: ET.Element, where: str, place: str) -> ValueError:
     return ValueError(f"{where} holds <{_tag(element)}>, which isn't read {place}.")
 
 
-def _quoted(element: ET.Element, where: str, tags: Tuple[str, ...], chains: _QuotationChains) -> _InlinePieces:
+def _quoted(element: ET.Element, where: str, tags: Tuple[str, ...], chains: _QuotationChains,
+            in_a_code_switch: bool) -> _InlinePieces:
     """Returns the quotation's text between the places of its chain's marks, where it opens or closes the chain.
     Raises on a merge with no chain to continue"""
     if id(element) in chains.continuing_nothing:
@@ -689,7 +795,7 @@ def _quoted(element: ET.Element, where: str, tags: Tuple[str, ...], chains: _Quo
         if id(element) in chains.opening else []
     closing = [_MarkedText(_CLOSING_MARK_PLACEHOLDER, holds_the_place_of=closing_mark)] \
         if id(element) in chains.closing else []
-    return [*opening, *_inline(element, where, tags, chains), *closing]
+    return [*opening, *_inline(element, where, tags, chains, in_a_code_switch), *closing]
 
 
 def _marked_by(piece: _InlinePiece, element: ET.Element) -> _InlinePiece:
@@ -720,6 +826,7 @@ def _kept_readings(joined: _JoinedText, tag: str) -> Iterator[Tuple[str, int, in
 def _joined(inline_pieces: _InlinePieces) -> _JoinedText:
     joined: List[Union[str, LostPassage]] = []
     ranges_by_element_id_and_piece: Dict[Tuple[int, int], Tuple[ET.Element, int, int]] = {}
+    ranges_by_code_switch_id_and_piece: Dict[Tuple[int, int], Tuple[ET.Element, int, int]] = {}
     notes: List[Note] = []
     texts_and_shapes_of_notes_to_check_against_the_page: List[Tuple[str, Tuple[str, ...]]] = []
     added_quotation_marks: List[AddedQuotationMark] = []
@@ -743,17 +850,32 @@ def _joined(inline_pieces: _InlinePieces) -> _JoinedText:
         if isinstance(inline_piece, _MarkedText) and inline_piece.text:
             index, end = len(joined) - 1, len(cast(str, joined[-1]))
             for element in inline_piece.marking:
-                start = ranges_by_element_id_and_piece.get((id(element), index),
-                                                           (element, end - len(inline_piece.text), end))[1]
-                ranges_by_element_id_and_piece[(id(element), index)] = (element, start, end)
+                _extend_the_range(ranges_by_element_id_and_piece, element, index, end - len(inline_piece.text), end)
+            code_switch = inline_piece.element_of_its_code_switch
+            if code_switch is not None:
+                _extend_the_range(ranges_by_code_switch_id_and_piece, code_switch, index,
+                                  end - len(inline_piece.text), end)
             quotation_mark_to_add = inline_piece.holds_the_place_of
             if quotation_mark_to_add is not None:
                 added_quotation_marks.append(AddedQuotationMark(
                     quotation_mark_to_add.opens, quotation_mark_to_add.pair_by_rend, index, end - 1, end))
-    marked_ranges = tuple(_MarkedRange(element, index, start, end)
-                          for (_, index), (element, start, end) in ranges_by_element_id_and_piece.items())
-    return _JoinedText(tuple(joined), marked_ranges, tuple(notes), tuple(added_quotation_marks),
-                       tuple(texts_and_shapes_of_notes_to_check_against_the_page))
+    return _JoinedText(tuple(joined), _ranges(ranges_by_element_id_and_piece), tuple(notes),
+                       tuple(added_quotation_marks), tuple(texts_and_shapes_of_notes_to_check_against_the_page),
+                       _ranges(ranges_by_code_switch_id_and_piece))
+
+
+def _extend_the_range(ranges_by_element_id_and_piece: Dict[Tuple[int, int], Tuple[ET.Element, int, int]],
+                      element: ET.Element, index: int, start: int, end: int):
+    """Extends the element's range in the piece to end, or starts a range from start to end if the element has none
+    there"""
+    first = ranges_by_element_id_and_piece.get((id(element), index), (element, start, end))[1]
+    ranges_by_element_id_and_piece[(id(element), index)] = (element, first, end)
+
+
+def _ranges(ranges_by_element_id_and_piece: Dict[Tuple[int, int], Tuple[ET.Element, int, int]]
+            ) -> Tuple[_MarkedRange, ...]:
+    return tuple(_MarkedRange(element, index, start, end)
+                 for (_, index), (element, start, end) in ranges_by_element_id_and_piece.items())
 
 
 def _text_joined_after(inline_pieces: _InlinePieces, position: int) -> str:
