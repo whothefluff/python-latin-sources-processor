@@ -245,6 +245,81 @@ def test_greek_in_both_scripts_or_beta_code_that_no_rule_of_its_table_reads_rais
         read_edition(_edition(_poem('1', verse)), _POEMS, {}, {})
 
 
+@pytest.mark.parametrize("body, error", [
+    (_chapter('1', '<p>rem gere, <foreign xml:lang="grc">ἐμοὶ καὶ</foreign> †<foreign xml:lang="grc">'
+                   'μουισ3ασ3αισ3τ στρατηγῶν</foreign>.</p>'),
+     "the edition > chapter 1 > p has a digit in its Greek, in 'καὶ †μουισ3ασ3αισ3τ στρατηγῶν.', which can only be "
+     "the edition's mistake."),
+    (_chapter('1', '<head>Liber <foreign xml:lang="grc">β2</foreign></head><p>Roma</p>'),
+     "the edition > chapter 1 > head has a digit in its Greek, in 'Liber β2', which can only be the edition's "
+     "mistake."),
+    (_poem('1', '<l n="345">sed nοn inultam: si quid ex nostro Hercule </l>'),
+     "the edition > poem 1 > l 345 has a Greek letter outside a Greek element, in 'sed nοn inultam:', which can only "
+     "be the edition's mistake."),
+    (_chapter('1', '<p>ex <foreign xml:lang="grc">μελισσῶνεσ</foreign> καὶ <foreign xml:lang="grc">χηνοτροφεῖα'
+                   '</foreign> fructus</p>'),
+     "the edition > chapter 1 > p has a Greek letter outside a Greek element, in 'μελισσῶνεσ καὶ χηνοτροφεῖα', which "
+     "can only be the edition's mistake."),
+    (_poem('1', '<l n="1">Hanno <foreign xml:lang="latpunic">yth αlonim</foreign></l>'),
+     "the edition > poem 1 > l 1 has a Greek letter outside a Greek element, in 'yth αlonim', which can only be the "
+     "edition's mistake."),
+    (_poem('1', '<lg xml:lang="latpunic"><l n="930">Yth αlonim</l></lg>'),
+     "the edition > poem 1 > lg > l 930 has a Greek letter outside a Greek element, in 'Yth αlonim', which can only "
+     "be the edition's mistake."),
+    (_chapter('1', '<head>Liber α</head><p>Roma</p>'),
+     "the edition > chapter 1 > head has a Greek letter outside a Greek element, in 'Liber α', which can only be the "
+     "edition's mistake."),
+    (_chapter('1', '<p>uenarum (<foreign xml:lang="grc">ΑΙΜΟ</foreign><add><foreign xml:lang="grc">Ρ</foreign></add>'
+                   '<foreign xml:lang="grc">ΡΟΙΔΑΣ</foreign> profusio.</p>'),
+     "the edition > chapter 1 > p has a code-switch against a letter outside it, in "
+     "'uenarum (ΑΙΜΟΡΡΟΙΔΑΣ profusio.', which isn't read yet."),
+    (_chapter('1', '<p><foreign xml:lang="grc">ἀποστήματα</foreign>Graeci nominant</p>'),
+     "the edition > chapter 1 > p has a code-switch against a letter outside it, in "
+     "'ἀποστήματαGraeci nominant', which isn't read yet."),
+    (_chapter('1', '<p>quam Graeci<foreign xml:lang="grc">mono/ knhmon</foreign> appellant</p>'),
+     "the edition > chapter 1 > p has a code-switch against a letter outside it, in "
+     "'quam Graeciμονό κνημον', which isn't read yet."),
+    (_chapter('1', '<p>nam <foreign xml:lang="grc">διὸς βαλάνου</foreign><note>A note.</note>nomen postea</p>'),
+     "the edition > chapter 1 > p has a code-switch against a letter outside it, in "
+     "'διὸς βαλάνουnomen postea', which isn't read yet."),
+    (_poem('1', '<l n="1">Hanno <foreign xml:lang="latpunic">yth</foreign>que</l>'),
+     "the edition > poem 1 > l 1 has a code-switch against a letter outside it, in 'Hanno ythque', "
+     "which isn't read yet."),
+    (_chapter('1', '<head>Liber <foreign xml:lang="grc">πρῶτος</foreign>que</head><p>Roma</p>'),
+     "the edition > chapter 1 > head has a code-switch against a letter outside it, in "
+     "'Liber πρῶτοςque', which isn't read yet."),
+    (_chapter('1', '<p>verba <foreign xml:lang="grc">ὑγρα\u0323</foreign>que</p>'),
+     "the edition > chapter 1 > p has a code-switch against a letter outside it, in "
+     "'verba ὑγρα\u0323que', which isn't read yet."),
+    (_chapter('1', '<p>uerba <foreign xml:lang="grc">παρ᾽</foreign>que</p>'),
+     "the edition > chapter 1 > p has a code-switch against a letter outside it, in "
+     "'uerba παρ᾽que', which isn't read yet."),
+    (_chapter('1', '<p>quam Graeci<foreign xml:lang="grc">\u0301ολοι</foreign> appellant</p>'),
+     "the edition > chapter 1 > p has a code-switch against a letter outside it, in "
+     "'quam Graeci\u0301ολοι appellant', which isn't read yet."),
+], ids=["a digit in Greek", "a digit in Greek in a heading", "a Greek letter in a Latin word", "an untagged Greek word",
+        "a Greek letter in Punic", "a Greek letter in a Punic line group", "a Greek letter in a heading",
+        "Greek against Greek", "Greek before a Latin letter", "a Latin letter before Greek",
+        "Greek and a Latin letter through a note", "Punic before a Latin letter",
+        "Greek before a Latin letter in a heading", "a combining mark at Greek's end before a Latin letter",
+        "an elision sign at Greek's end before a Latin letter",
+        "a Latin letter before a combining mark at Greek's start"])
+def test_a_digit_in_greek_a_greek_letter_outside_it_and_a_code_switch_against_a_letter_outside_it_raise(body, error):
+    with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
+        read_edition(_edition(body), _POEMS if body.startswith('<div type="textpart" subtype="poem"') else _CHAPTERS,
+                     {}, {})
+
+
+def test_a_code_switch_with_a_sign_or_a_space_between_it_and_a_letter_outside_it_is_read():
+    edition = _edition(_chapter('1', '<p>ait: <foreign xml:lang="grc">ναὶ γάρ.</foreign>Et (<foreign xml:lang="grc">'
+                                     'ΑΙΜΟ</foreign>) uel</p>'))
+
+    assert read_edition(edition, _CHAPTERS, {}, {}) == (Division('CHAP', '1', (
+        _paragraph('1', 'ait: ναὶ γάρ.Et (ΑΙΜΟ) uel', code_switches=(CodeSwitch('grc', 0, 5, 0, 13),
+                                                                     CodeSwitch('grc', 0, 17, 0, 21))),),
+        ()),)
+
+
 def test_a_line_group_in_punic_is_in_that_language_whatever_its_verses_hold():
     edition = _edition(_poem('1', '<lg type="stanza" xml:lang="latpunic"><l n="930">Yth alonim ualonuth</l>'
                                   '<l n="931">chy mlachthi ych-ibarcu</l></lg>'))

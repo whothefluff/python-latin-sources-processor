@@ -3,7 +3,7 @@ Raises on any structure that it doesn't read, rather than guessing what the stru
 import re
 import unicodedata
 import xml.etree.ElementTree as ET
-from typing import Dict, Iterable, Iterator, List, NamedTuple, Sequence, Set, Tuple, Union, cast
+from typing import Callable, Dict, Iterable, Iterator, List, NamedTuple, Sequence, Set, Tuple, Union, cast
 
 from scripts.library.util.beta_code import in_greek_script
 
@@ -90,6 +90,8 @@ _PRINTED_LINE_S_HYPHEN_BY_BLOCK_TYPE = {'PARA': re.compile(r'(?<=[^\W\d_])-'),
                                         'VERS': re.compile(r'(?<=[^\W\d_])-(?=\s*[^\W\d_])')}
 _WORD = re.compile(r'\w+')
 _LEMMA_ELLIPSIS = re.compile(r'\.\s*\.')
+#: It stands for an elided vowel, so it's part of its word
+_ELISION_SIGN = '᾽'
 
 
 class LostPassage(NamedTuple):
@@ -592,12 +594,24 @@ def _block(elements: Sequence[ET.Element], typ: str, where: str, cited: Tuple[st
     own_pieces = joined.pieces[len(lost_passages_before):]
     if not any(isinstance(piece, LostPassage) or piece.strip() for piece in own_pieces):
         raise ValueError(f"{where} has no text.")
+    code_switches = _code_switches(joined.ranges_of_the_code_switches)
+    digit_in_greek = _first_character_in_greek(joined.pieces, code_switches, str.isdecimal)
+    if digit_in_greek is not None:
+        raise ValueError(f"{where} has a digit in its Greek, in {_words_around(digit_in_greek)!r}, which can only be "
+                         f"the edition's mistake.")
+    greek_letter = _first_greek_letter_outside_greek(joined.pieces, code_switches)
+    if greek_letter is not None:
+        raise ValueError(f"{where} has a Greek letter outside a Greek element, in {_words_around(greek_letter)!r}, "
+                         f"which can only be the edition's mistake.")
+    letter_against_a_code_switch = _first_letter_against_a_code_switch(joined.pieces, code_switches)
+    if letter_against_a_code_switch is not None:
+        raise ValueError(f"{where} has a code-switch against a letter outside it, in "
+                         f"{_words_around(letter_against_a_code_switch)!r}, which isn't read yet.")
     texts = tuple(piece for piece in joined.pieces if isinstance(piece, str))
     digit = _DIGIT_WITH_THE_WORDS_AROUND_IT.search(' '.join(texts))
     if typ in _BLOCK_TYPES_NO_EDITION_PRINTS_A_DIGIT_IN and digit is not None:
         raise ValueError(f"{where} has a digit in its text, in {digit.group()!r}, which can only be the edition's "
                          f"mistake.")
-    code_switches = _code_switches(joined.ranges_of_the_code_switches)
     pieces_of_latin = () if in_a_code_switch else joined.pieces
     hyphen = _first_printed_line_s_hyphen(pieces_of_latin, code_switches, typ)
     if hyphen is not None:
@@ -686,8 +700,60 @@ def _first_combining_mark(pieces: Tuple[Union[str, LostPassage], ...],
 
 
 def _is_latin(piece: int, place: int, code_switches: Tuple[CodeSwitch, ...]) -> bool:
-    return not any((code_switch.first_piece, code_switch.start) <= (piece, place)
-                   < (code_switch.last_piece, code_switch.end) for code_switch in code_switches)
+    return _code_switch_at(piece, place, code_switches) is None
+
+
+def _code_switch_at(piece: int, place: int, code_switches: Tuple[CodeSwitch, ...]) -> CodeSwitch | None:
+    return next((code_switch for code_switch in code_switches
+                 if (code_switch.first_piece, code_switch.start) <= (piece, place)
+                 < (code_switch.last_piece, code_switch.end)), None)
+
+
+def _is_in_greek(piece: int, place: int, code_switches: Tuple[CodeSwitch, ...]) -> bool:
+    code_switch = _code_switch_at(piece, place, code_switches)
+    return code_switch is not None and code_switch.language == 'grc'
+
+
+def _first_character_in_greek(pieces: Tuple[Union[str, LostPassage], ...],
+                              code_switches: Tuple[CodeSwitch, ...],
+                              is_one: Callable[[str], bool]) -> _CharacterOfAText | None:
+    return next((_CharacterOfAText(piece, place) for index, piece in enumerate(pieces) if isinstance(piece, str)
+                 for place, character in enumerate(piece)
+                 if is_one(character) and _is_in_greek(index, place, code_switches)), None)
+
+
+def _first_greek_letter_outside_greek(pieces: Tuple[Union[str, LostPassage], ...],
+                                      code_switches: Tuple[CodeSwitch, ...]) -> _CharacterOfAText | None:
+    # A block of a division in another language has no code-switch of its own, so a Greek letter in it is outside
+    # Greek: right for a division in Punic, and one in Greek raises earlier
+    return next((_CharacterOfAText(piece, place) for index, piece in enumerate(pieces) if isinstance(piece, str)
+                 for place, character in enumerate(piece)
+                 if _is_a_greek_letter(character) and not _is_in_greek(index, place, code_switches)), None)
+
+
+def _is_a_greek_letter(character: str) -> bool:
+    return character.isalpha() and unicodedata.name(character, '').startswith('GREEK')
+
+
+def _first_letter_against_a_code_switch(pieces: Tuple[Union[str, LostPassage], ...],
+                                        code_switches: Tuple[CodeSwitch, ...]) -> _CharacterOfAText | None:
+    """Returns the first letter outside a code-switch that touches the code-switch's first or last letter, notes
+    aside"""
+    return next((letter for code_switch in code_switches for letter in _letters_against(pieces, code_switch)), None)
+
+
+def _letters_against(pieces: Tuple[Union[str, LostPassage], ...],
+                     code_switch: CodeSwitch) -> Iterator[_CharacterOfAText]:
+    first, last = pieces[code_switch.first_piece], pieces[code_switch.last_piece]
+    start, end = code_switch.start, code_switch.end
+    if start > 0 and first[start - 1].isalpha() and _is_part_of_a_letter(first[start]):
+        yield _CharacterOfAText(first, start - 1)
+    if end < len(last) and _is_part_of_a_letter(last[end - 1]) and last[end].isalpha():
+        yield _CharacterOfAText(last, end)
+
+
+def _is_part_of_a_letter(character: str) -> bool:
+    return character.isalpha() or unicodedata.category(character).startswith('M') or character == _ELISION_SIGN
 
 
 def _first_correction_against_a_letter(pieces: Tuple[Union[str, LostPassage], ...],

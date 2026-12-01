@@ -53,7 +53,7 @@ The script performs the following key functions:
     and raises anywhere else.
     A digit in the text of a verse or of a paragraph raises:
     no edition prints one there, so it can only be the edition's mistake.
-    A title can have one.
+    A title can have a digit, but one inside a Greek element raises, since it can only be the edition's mistake.
     Outside a code-switch, a hyphen right after a letter in a paragraph raises too,
     and in a verse one with a letter after it, white space aside:
     the hyphen of a printed line that cuts a word in two, since a poet can divide a word at a verse's end alone.
@@ -87,6 +87,10 @@ The script performs the following key functions:
     beta code is an edition's mistake, which code converts since its scope is tiny.
     Greek in both scripts in one element raises,
     and so does beta code with a character outside the rules of its table.
+    So does a Greek letter outside a Greek element, which can only be the edition's mistake,
+    and so does a code-switch whose first or last letter touches a letter outside it, notes aside:
+    most often a space that the edition misses, and otherwise a word across the element's edge,
+    which no rule reads yet.
     An element in any other language than Latin, Greek or Punic raises, unless it's a note or a heading.
     A heading in another language than Latin is a supplementary note over what holds it, and takes no tokens.
     So is a note, unless it has a lemma (`<lem>`, `<w type="lemma">`) that matches the last words before it,
