@@ -58,6 +58,9 @@ The script performs the following key functions:
     and in a verse one with a letter after it, white space aside:
     the hyphen of a printed line that cuts a word in two, since a poet can divide a word at a verse's end alone.
     A combining mark outside a code-switch raises in any verse, title or paragraph, since no rule reads one yet.
+    A closing sign (`.`, `!`, `?`, `:`, `,`, `;`, `)` or `]`) straight before a letter raises in the text of any block,
+    through a note, a page break or a milestone too (`mihi?crede`):
+    most often a space that the edition misses, and otherwise a sign inside a word that no rule reads yet.
     A page break (`<pb>`) is left out wherever it is, so that a page that starts inside a word doesn't split it,
     and so is the edition's title page, which its header gives:
     each heading and author's name (`<docAuthor>`) before the edition's first part.

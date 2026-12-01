@@ -93,6 +93,8 @@ _LEMMA_ELLIPSIS = re.compile(r'\.\s*\.')
 _SQUARE_BRACKETS_TAKEN_OUT = str.maketrans('', '', '[]')
 #: It stands for an elided vowel, so it's part of its word
 _ELISION_SIGN = '᾽'
+#: The reader prints a space after each of these signs, and none before
+_CLOSING_SIGN_BEFORE_A_LETTER = re.compile(r'[.!?:,;)\]](?=[^\W\d_])')
 
 
 class LostPassage(NamedTuple):
@@ -633,6 +635,10 @@ def _block(elements: Sequence[ET.Element], typ: str, where: str, cited: Tuple[st
     if bracket_taken_out is not None:
         raise ValueError(f"{where} has a correction that only takes a square bracket out of its misprint, in "
                          f"{_words_around(bracket_taken_out)!r}, which can only be a deletion without its <del>.")
+    sign_before_a_letter = _first_closing_sign_before_a_letter(joined.pieces)
+    if sign_before_a_letter is not None:
+        raise ValueError(f"{where} has a closing sign straight before a letter, in "
+                         f"{_words_around(sign_before_a_letter)!r}, which isn't read yet.")
     numerals = tuple(Numeral(piece, start, end)
                      for marking, piece, start, end in joined.marked_ranges if _tag(marking) == 'num')
     expansions = tuple(Expansion(text, piece, start, end)
@@ -791,6 +797,11 @@ def _is_without_its_square_brackets(correction: str, misprint: str) -> bool:
 
 def _holds(deletion: EditorialMark, misprint: Misprint) -> bool:
     return deletion.piece == misprint.piece and deletion.start <= misprint.start and misprint.end <= deletion.end
+
+
+def _first_closing_sign_before_a_letter(pieces: Tuple[Union[str, LostPassage], ...]) -> _CharacterOfAText | None:
+    return next((_CharacterOfAText(piece, sign.start()) for piece in pieces if isinstance(piece, str)
+                 for sign in _CLOSING_SIGN_BEFORE_A_LETTER.finditer(piece)), None)
 
 
 def _words_around(character: _CharacterOfAText) -> str:

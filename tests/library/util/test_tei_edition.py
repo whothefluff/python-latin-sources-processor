@@ -311,11 +311,11 @@ def test_a_digit_in_greek_a_greek_letter_outside_it_and_a_code_switch_against_a_
 
 
 def test_a_code_switch_with_a_sign_or_a_space_between_it_and_a_letter_outside_it_is_read():
-    edition = _edition(_chapter('1', '<p>ait: <foreign xml:lang="grc">ναὶ γάρ.</foreign>Et (<foreign xml:lang="grc">'
+    edition = _edition(_chapter('1', '<p>ait: <foreign xml:lang="grc">ναὶ γάρ</foreign>—et (<foreign xml:lang="grc">'
                                      'ΑΙΜΟ</foreign>) uel</p>'))
 
     assert read_edition(edition, _CHAPTERS, {}, {}) == (Division('CHAP', '1', (
-        _paragraph('1', 'ait: ναὶ γάρ.Et (ΑΙΜΟ) uel', code_switches=(CodeSwitch('grc', 0, 5, 0, 13),
+        _paragraph('1', 'ait: ναὶ γάρ—et (ΑΙΜΟ) uel', code_switches=(CodeSwitch('grc', 0, 5, 0, 12),
                                                                      CodeSwitch('grc', 0, 17, 0, 21))),),
         ()),)
 
@@ -1060,7 +1060,7 @@ def test_a_block_s_note_that_is_marginal_or_holds_a_verse_or_a_paragraph_is_one_
      (NoteToCheckAgainstThePage('1.1', '6', ('marginal', 'between two letters')),)),
     ('tradit Iuba<note>Iuba om. D</note> praetermissa<note>praetermissa R</note>, ait<note>ait E</note>',
      'tradit Iuba praetermissa, ait', ()),
-    ('<note>Ait A</note>Ait <note>Roma B</note>Roma,<note>est C</note>est', 'Ait Roma,est', ()),
+    ('<note>Ait A</note>Ait <note>Roma B</note>Roma—<note>est C</note>est', 'Ait Roma—est', ()),
 ], ids=["inside a word, before an addition", "two in a row", "before a page break", "a marginal one",
         "before a space, before a sign and at its block's end", "at its block's start, after a space and after a sign"])
 def test_a_note_between_two_letters_of_its_block_is_one_to_check_against_the_page(
@@ -1566,11 +1566,11 @@ def test_a_correction_that_touches_a_letter_outside_its_choice_raises(body, cite
 
 def test_a_correction_whose_sign_touches_a_letter_outside_its_choice_is_read():
     edition = _edition(_book('4', '<p>quas quantasque res C. Canuleium <choice><sic>adgressum!</sic>'
-                                  '<corr>adgressum.</corr></choice><choice><sic>conluvionem</sic>'
+                                  '<corr>adgressum—</corr></choice><choice><sic>conluvionem</sic>'
                                   '<corr>conluuionem</corr></choice> gentium</p>'))
 
     assert read_edition(edition, _BOOKS, {}, {}) == (
-        Division('BOOK', '4', (_paragraph('4', 'quas quantasque res C. Canuleium adgressum.conluuionem gentium',
+        Division('BOOK', '4', (_paragraph('4', 'quas quantasque res C. Canuleium adgressum—conluuionem gentium',
                                           misprints=(Misprint('adgressum!', 0, 33, 43),
                                                      Misprint('conluvionem', 0, 43, 54))),), ()),)
 
@@ -1645,6 +1645,63 @@ def test_a_correction_that_only_takes_a_square_bracket_out_raises_in_a_block_tha
             "the edition > book 4 > p has a correction that only takes a square bracket out of its misprint, in "
             "'forte rem dicitis', which can only be a deletion without its <del>.") + "$"):
         read_edition(edition, _BOOKS, {}, {})
+
+
+@pytest.mark.parametrize("body, cited, error", [
+    (_poem('12', '<l n="6">non credis mihi?crede Pollioni</l>'), _POEMS,
+     "the edition > poem 12 > l 6 has a closing sign straight before a letter, in 'credis mihi?crede Pollioni', which "
+     "isn't read yet."),
+    (_section('103', '<p>tu quoque, domine Maxime,reum apud te</p>'), _SECTIONS,
+     "the edition > section 103 > p has a closing sign straight before a letter, in 'domine Maxime,reum apud', which "
+     "isn't read yet."),
+    (_poem('1', '<head>Liber.Secundus</head><l n="1">Roma</l>'), _POEMS,
+     "the edition > poem 1 > head has a closing sign straight before a letter, in 'Liber.Secundus', which isn't read "
+     "yet."),
+    (_poem('1', '<lg type="stanza" xml:lang="latpunic"><l n="945">donobun.huneccilthumucommucroluful</l></lg>'),
+     _POEMS,
+     "the edition > poem 1 > lg > l 945 has a closing sign straight before a letter, in "
+     "'donobun.huneccilthumucommucroluful', which isn't read yet."),
+    (_book('4', '<p>quas quantasque res C. Canuleium <choice><sic>adgressum!</sic><corr>adgressum.</corr></choice>'
+                '<choice><sic>conluvionem</sic><corr>conluuionem</corr></choice> gentium</p>'), _BOOKS,
+     "the edition > book 4 > p has a closing sign straight before a letter, in 'Canuleium adgressum.conluuionem "
+     "gentium', which isn't read yet."),
+    (_book('1', '<p>praestitisse, non sibi.<milestone unit="section" n="17"/>XX rerum dignarum</p>'), _BOOKS,
+     "the edition > book 1 > p has a closing sign straight before a letter, in 'non sibi.XX rerum', which isn't read "
+     "yet."),
+    (_section('21', '<p>Cn. Iulius L.F. et Q. Flavius</p>'), _SECTIONS,
+     "the edition > section 21 > p has a closing sign straight before a letter, in 'Iulius L.F. et', which isn't read "
+     "yet."),
+    (_book('13', '<l n="502">quam metuendus Achilles!rsquo; nunc</l>'), _BOOKS,
+     "the edition > book 13 > l 502 has a closing sign straight before a letter, in 'metuendus Achilles!rsquo; nunc', "
+     "which isn't read yet."),
+    (_section('3', '<p>verba haec sunt:<foreign xml:lang="grc">Τὴν δὲ</foreign> dixit</p>'), _SECTIONS,
+     "the edition > section 3 > p has a closing sign straight before a letter, in 'haec sunt:Τὴν δὲ', which isn't "
+     "read yet."),
+    (_section('24', '<p>quoniam me vocat, venio;populum Romanum</p>'), _SECTIONS,
+     "the edition > section 24 > p has a closing sign straight before a letter, in 'vocat, venio;populum Romanum', "
+     "which isn't read yet."),
+    (_chapter('4', '<p>et quidem sub Nerone. Nec(??)tepidior vis</p>'), _CHAPTERS,
+     "the edition > chapter 4 > p has a closing sign straight before a letter, in 'Nerone. Nec(??)tepidior vis', "
+     "which isn't read yet."),
+    (_book('9', '<p>Romanos ex Lautulis fugisse[n]t.</p>'), _BOOKS,
+     "the edition > book 9 > p has a closing sign straight before a letter, in 'Lautulis fugisse[n]t.', which isn't "
+     "read yet."),
+], ids=["a question mark in a verse", "a comma in a paragraph", "a period in a heading",
+        "a period in a code-switch", "a period at a correction's end", "a period through a milestone",
+        "a period inside an abbreviation of two words", "an exclamation mark", "a colon before a Greek letter",
+        "a semicolon", "a closing parenthesis", "a closing square bracket inside a word"])
+def test_a_closing_sign_straight_before_a_letter_in_the_text_of_any_block_raises(body, cited, error):
+    with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
+        read_edition(_edition(body), cited, {}, {})
+
+
+def test_a_closing_sign_before_a_lost_passage_and_a_closing_quotation_mark_before_a_letter_are_read():
+    edition = _edition(_poem('4', '<l n="79">dixere <q>vale</q>partique.<gap reason="lost"/>dedere</l>'))
+
+    assert read_edition(edition, _POEMS, {}, {}) == (
+        Division('POEM', '4', (_verse('79', '4.79', 'dixere “vale”partique.', LostPassage('lost'), 'dedere',
+                                      added_quotation_marks=(AddedQuotationMark(True, None, 0, 7, 8),
+                                                             AddedQuotationMark(False, None, 0, 12, 13))),), ()),)
 
 
 def test_a_digit_in_a_heading_or_in_a_note_is_read():

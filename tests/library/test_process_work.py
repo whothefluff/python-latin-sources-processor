@@ -728,7 +728,7 @@ _COMMENTARIUS = """<TEI xmlns="http://www.tei-c.org/ns/1.0">
   <text><body><div type="edition"><div type="textpart" subtype="book" n="1">
     <head>Liber</head>
     <div type="textpart" subtype="chapter" n="1">
-      <div type="textpart" subtype="section" n="1"><p>Levis,<add>et</add> iace<add>re</add> est.</p></div>
+      <div type="textpart" subtype="section" n="1"><p>Levis, <add>et</add> iace<add>re</add> est.</p></div>
       <div type="textpart" subtype="section" n="2"><p><add>Et</add> iam <gap reason="lost"/> est.</p></div>
     </div>
   </div></div></body></text>
