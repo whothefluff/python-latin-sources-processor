@@ -1575,6 +1575,78 @@ def test_a_correction_whose_sign_touches_a_letter_outside_its_choice_is_read():
                                                      Misprint('conluvionem', 0, 43, 54))),), ()),)
 
 
+@pytest.mark.parametrize("misprint, correction", [
+    ('[rem', 'rem'), ('intermissam]', 'intermissam'), ('[turbarum', 'turbarum'), ('seditionum]', 'seditionum'),
+    ('[consulum', 'consulum'), ('horum].', 'horum.'), ('[iam', 'iam'), ('propinquum]', 'propinquum'),
+    ('hoste]', 'hoste'), ('creatus.]', 'creatus.'), ('[rem', 'rem ')])
+def test_a_correction_that_only_takes_a_square_bracket_out_of_its_misprint_raises(misprint, correction):
+    edition = _edition(_book('4', f'<p>nisi forte <choice><sic>{misprint}</sic> <corr>{correction}</corr></choice> '
+                                  f'dicitis</p>'))
+
+    with pytest.raises(ValueError, match="^" + re.escape(
+            f"the edition > book 4 > p has a correction that only takes a square bracket out of its misprint, in "
+            f"'forte {correction.strip()} dicitis', which can only be a deletion without its <del>.") + "$"):
+        read_edition(edition, _BOOKS, {}, {})
+
+
+@pytest.mark.parametrize("reading, text, marks, misprint", [
+    ('<choice><sic>tum</sic> <corr>tum</corr></choice>', 'tum', (), Misprint('tum', 0, 11, 14)),
+    ('<choice><sic>[prae]</sic> <corr>publice</corr></choice>', 'publice', (), Misprint('[prae]', 0, 11, 18)),
+    ('<choice><sic>[cilius</sic> <corr>Icilius</corr></choice>', 'Icilius', (), Misprint('[cilius', 0, 11, 18)),
+    ('<choice><sic>[numquam</sic> <corr>nunquam</corr></choice>', 'nunquam', (), Misprint('[numquam', 0, 11, 18)),
+    ('<choice><sic>[Valerius</sic> <corr>Ualerius</corr></choice>', 'Ualerius', (),
+     Misprint('[Valerius', 0, 11, 19)),
+    ('<choice><sic>[dies]</sic> <corr>dies.</corr></choice>', 'dies.', (), Misprint('[dies]', 0, 11, 16)),
+    ('<choice><sic>a]ienarum</sic> <corr>alienarum</corr></choice>', 'alienarum', (),
+     Misprint('a]ienarum', 0, 11, 20)),
+    ('<del><choice><sic>[Veientium</sic> <corr>Ueientium</corr></choice> regem</del>', 'Ueientium regem',
+     (EditorialMark('deletion', 0, 11, 26),), Misprint('[Veientium', 0, 11, 20)),
+    ('<del>hoc <choice><sic>dicitis]</sic> <corr>dicitis:</corr></choice></del>', 'hoc dicitis:',
+     (EditorialMark('deletion', 0, 11, 23),), Misprint('dicitis]', 0, 15, 23)),
+    ('<del><choice><sic>[ventum</sic> <corr>uentum</corr></choice> sit</del>', 'uentum sit',
+     (EditorialMark('deletion', 0, 11, 21),), Misprint('[ventum', 0, 11, 17)),
+    ('<del><choice><sic>[interiecta</sic> <corr>interiecta</corr></choice> inter Romam et Arpos</del>',
+     'interiecta inter Romam et Arpos', (EditorialMark('deletion', 0, 11, 42),), Misprint('[interiecta', 0, 11, 21)),
+    ('<del><choice><sic>in]ZZZ</sic> <corr>parte</corr></choice></del>', 'parte',
+     (EditorialMark('deletion', 0, 11, 16),), Misprint('in]ZZZ', 0, 11, 16)),
+    ('<del><choice><sic>[rem]</sic> <corr>rem</corr></choice></del>', 'rem',
+     (EditorialMark('deletion', 0, 11, 14),), Misprint('[rem]', 0, 11, 14)),
+], ids=["no bracket at all", "another word", "a letter for the bracket", "another letter too", "a u for the v too",
+        "a period for one", "a letter for the bracket inside the word", "in a deletion, a u for the v too",
+        "in a deletion, a colon for it", "in a deletion, a u for the v", "in a deletion", "in a deletion, another word",
+        "in a deletion of its own"])
+def test_a_correction_that_does_more_than_take_a_square_bracket_out_or_that_a_deletion_holds_is_read(
+        reading, text, marks, misprint):
+    edition = _edition(_book('4', f'<p>nisi forte {reading} dicitis</p>'))
+
+    assert read_edition(edition, _BOOKS, {}, {}) == (
+        Division('BOOK', '4', (_paragraph('4', f'nisi forte {text} dicitis', marks=marks, misprints=(misprint,)),),
+                 ()),)
+
+
+@pytest.mark.parametrize("paragraph, words", [
+    ('<p>nisi forte <add><choice><sic>[rem</sic> <corr>rem</corr></choice></add> dicitis</p>', 'forte rem dicitis'),
+    ('<p><del>nisi forte hoc</del> <gap reason="lost"/> <choice><sic>[rem</sic> <corr>rem</corr></choice> dicitis</p>',
+     'rem dicitis'),
+], ids=["in an addition", "after a lost passage, past a deletion before it"])
+def test_a_correction_that_only_takes_a_square_bracket_out_raises_where_no_deletion_of_its_own_piece_holds_it(
+        paragraph, words):
+    with pytest.raises(ValueError, match="^" + re.escape(
+            f"the edition > book 4 > p has a correction that only takes a square bracket out of its misprint, in "
+            f"{words!r}, which can only be a deletion without its <del>.") + "$"):
+        read_edition(_edition(_book('4', paragraph)), _BOOKS, {}, {})
+
+
+def test_a_correction_that_only_takes_a_square_bracket_out_raises_in_a_block_that_is_all_one_deletion_too():
+    edition = _edition(_book('4', '<p><del>nisi forte <choice><sic>[rem</sic> <corr>rem</corr></choice> '
+                                  'dicitis</del></p>'))
+
+    with pytest.raises(ValueError, match="^" + re.escape(
+            "the edition > book 4 > p has a correction that only takes a square bracket out of its misprint, in "
+            "'forte rem dicitis', which can only be a deletion without its <del>.") + "$"):
+        read_edition(edition, _BOOKS, {}, {})
+
+
 def test_a_digit_in_a_heading_or_in_a_note_is_read():
     edition = _edition(_poem('10', '<head>Sancti Romani Martyris contra Gentiles Dicta.1</head>'
                                    '<l n="1">Romane, Christi fortis<note>v. 12</note> adsertor Dei,</l>'))

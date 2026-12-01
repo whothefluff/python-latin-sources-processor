@@ -90,6 +90,7 @@ _PRINTED_LINE_S_HYPHEN_BY_BLOCK_TYPE = {'PARA': re.compile(r'(?<=[^\W\d_])-'),
                                         'VERS': re.compile(r'(?<=[^\W\d_])-(?=\s*[^\W\d_])')}
 _WORD = re.compile(r'\w+')
 _LEMMA_ELLIPSIS = re.compile(r'\.\s*\.')
+_SQUARE_BRACKETS_TAKEN_OUT = str.maketrans('', '', '[]')
 #: It stands for an elided vowel, so it's part of its word
 _ELISION_SIGN = '᾽'
 
@@ -628,6 +629,10 @@ def _block(elements: Sequence[ET.Element], typ: str, where: str, cited: Tuple[st
                          f"{_words_around(correction_against_a_letter)!r}, which can only be the edition's mistake.")
     marks = tuple(EditorialMark(_EDITORIAL_MARKS_BY_TAG[_tag(marking)], piece, start, end)
                   for marking, piece, start, end in joined.marked_ranges if _tag(marking) in _EDITORIAL_MARKS_BY_TAG)
+    bracket_taken_out = _first_correction_that_only_takes_out_a_bracket(joined.pieces, misprints, marks)
+    if bracket_taken_out is not None:
+        raise ValueError(f"{where} has a correction that only takes a square bracket out of its misprint, in "
+                         f"{_words_around(bracket_taken_out)!r}, which can only be a deletion without its <del>.")
     numerals = tuple(Numeral(piece, start, end)
                      for marking, piece, start, end in joined.marked_ranges if _tag(marking) == 'num')
     expansions = tuple(Expansion(text, piece, start, end)
@@ -764,6 +769,28 @@ def _first_correction_against_a_letter(pieces: Tuple[Union[str, LostPassage], ..
     return next((_CharacterOfAText(text, place_inside) for text, place_inside, place_outside in ends
                  if text[place_inside:place_inside + 1].isalpha() and text[place_outside:place_outside + 1].isalpha()),
                 None)
+
+
+def _first_correction_that_only_takes_out_a_bracket(pieces: Tuple[Union[str, LostPassage], ...],
+                                                    misprints: Tuple[Misprint, ...],
+                                                    marks: Tuple[EditorialMark, ...]) -> _CharacterOfAText | None:
+    """Returns the first character of the first correction that only takes square brackets out of its misprint, outside
+    the block's deletions"""
+    # The print's square brackets mark a deletion, so a correction inside a <del> keeps it
+    deletions = tuple(mark for mark in marks if mark.kind == 'deletion')
+    corrections = ((misprint, pieces[misprint.piece]) for misprint in misprints)
+    return next((_CharacterOfAText(text, misprint.start) for misprint, text in corrections
+                 if _is_without_its_square_brackets(text[misprint.start:misprint.end], misprint.text)
+                 and not any(_holds(deletion, misprint) for deletion in deletions)), None)
+
+
+def _is_without_its_square_brackets(correction: str, misprint: str) -> bool:
+    without_brackets = misprint.translate(_SQUARE_BRACKETS_TAKEN_OUT)
+    return without_brackets != misprint and without_brackets.split() == correction.split()
+
+
+def _holds(deletion: EditorialMark, misprint: Misprint) -> bool:
+    return deletion.piece == misprint.piece and deletion.start <= misprint.start and misprint.end <= deletion.end
 
 
 def _words_around(character: _CharacterOfAText) -> str:

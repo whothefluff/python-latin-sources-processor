@@ -75,6 +75,8 @@ The script performs the following key functions:
     A misprint with its correction beside it, `<choice><sic>Exempium</sic> <corr>exemplum</corr></choice>`,
     is read as corrected,
     and gets a supplementary note over its tokens with the printed spelling ("printed as Exempium").
+    A correction that only takes a square bracket out of its misprint raises, unless a deletion holds it:
+    the bracket is the print's sign of a deletion, and the edition has no `<del>` for it.
     A division's headings in a row, before its first part, are its one title, with a space between each two,
     and a Greek heading is a code-switch in the title.
     An element in Greek (`xml:lang="grc"` or `greek`) or in Punic in Latin letters (`latpunic`) is a code-switch,
