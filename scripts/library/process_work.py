@@ -1733,6 +1733,10 @@ def _in_greek_script(items: List[_ExpectedItem], element: ET.Element) -> List[_E
     return [read for item, text in zip(items, texts) for read in (list(text) if isinstance(item, str) else [item])]
 
 
+def _is_in_a_language_read(element: ET.Element) -> bool:
+    return element.get(_XML_LANG, 'lat') in ('lat', *_XML_LANGS_OF_CODE_SWITCHES)
+
+
 def _expected_characters(text: str, in_a_code_switch: bool) -> List[_ExpectedItem]:
     return [_expected_character(character, in_a_code_switch) for character in text]
 
@@ -1766,7 +1770,7 @@ def _quotation_chains(body: ET.Element) -> _QuotationChains:
                 last_elements[chain] = id(child)
                 visit(child, chain)
             elif child.tag not in _TAGS_LEFT_OUT_OF_THE_TEXT \
-                    and not (child.tag == f'{_TEI}head' and child.get(_XML_LANG, 'lat') != 'lat'):
+                    and not (child.tag == f'{_TEI}head' and not _is_in_a_language_read(child)):
                 visit(child, holder)
 
     visit(body, None)
@@ -1774,21 +1778,21 @@ def _quotation_chains(body: ET.Element) -> _QuotationChains:
 
 
 class _ExpectedBlock(NamedTuple):
-    """A verse, paragraph, Latin title or speaker, as the checks read it"""
+    """A verse, paragraph, title or speaker in the checks' own reading"""
     element: ET.Element
     div_id: int | None
     items: List[_ExpectedItem]
 
 
 def _blocks_outside_notes(body: ET.Element) -> Iterator[Tuple[ET.Element, int | None, ET.Element, bool]]:
-    """Yields each verse, paragraph, Latin title and speaker with the id of the <div> that holds it, the element that it
-    stands in, and whether that element is in a code-switch"""
+    """Yields each verse, paragraph, title and speaker with the id of the <div> that holds it, the element that it
+    stands in, and whether that element is in a code-switch. A heading in a language that isn't read is no title"""
     def walk(element: ET.Element, div_id: int | None,
              in_a_code_switch: bool) -> Iterator[Tuple[ET.Element, int | None, ET.Element, bool]]:
         for child in element:
             is_heading = child.tag == f'{_TEI}head'
             is_block = child.tag in (f'{_TEI}l', f'{_TEI}p', f'{_TEI}speaker') and not _is_a_lost_line(child) \
-                or is_heading and child.get(_XML_LANG, 'lat') == 'lat' and element.get('type') != 'edition'
+                or is_heading and _is_in_a_language_read(child) and element.get('type') != 'edition'
             if is_block:
                 yield child, div_id, element, in_a_code_switch
             elif child.tag != f'{_TEI}note' and not is_heading:
@@ -1868,8 +1872,8 @@ def _lost_passages_beside_blocks(body: ET.Element) -> _LostPassagesBesideBlocks:
 
 
 def _expected_blocks(root: ET.Element) -> List[_ExpectedBlock]:
-    """Returns the blocks of the body outside notes, where a division's Latin headings in a row are one title, with a
-    space between each two"""
+    """Returns the blocks of the body outside notes, where a division's headings in a row are one title, with a space
+    between each two"""
     body = _body_of(root)
     chains = _quotation_chains(body)
     beside = _lost_passages_beside_blocks(body)

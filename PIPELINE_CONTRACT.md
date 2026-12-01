@@ -188,7 +188,7 @@ In `work_content_supplementary.csv`, a row covers the tokens from its `fromIndex
 and its `val` holds, by its `typ`, one of these:
 
 * `NOTE`: a note's text, over the words of its lemma or else over its block;
-  a division's note, or its heading in another language than Latin, over the division;
+  a division's note, or its heading in English or another language that isn't read, over the division;
   and the producer's words for what the editor marks, over its tokens:
   `added by the editor`, `marked for deletion`, `corrected by the editor`, `sic`,
   `regularized as …` and `printed as …`.

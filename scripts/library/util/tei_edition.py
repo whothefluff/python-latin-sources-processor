@@ -69,7 +69,7 @@ _READ_AS_TEXT_TAGS = (*_READ_AS_PLAIN_TEXT_TAGS, *_CODE_SWITCH_FOREIGN_TAGS, *_T
 _QUOTATION_TAGS = ('q',)
 _READ_EACH_IN_ITS_OWN_WAY_TAGS = ('choice', 'abbr', 'lb', 'gap', 'note')
 _LEFT_OUT_TAGS = ('milestone', 'pb', 'space')
-#: A note may be in any language, and a heading in another language than Latin becomes a note
+#: A note may be in any language, and a heading in a language that isn't read becomes a note
 _READ_IN_ANY_LANGUAGE_TAGS = ('head', 'note')
 #: Read only where it prints another numbering, which is left out like the milestone beside it
 _LABEL_TAGS = ('label',)
@@ -241,7 +241,7 @@ class Division(NamedTuple):
     edition_label: str | None
     #: Its title first, when it has one, then its divisions and blocks in reading order
     parts: Tuple[Union['Division', TextBlock], ...]
-    #: Its notes, and its headings in a language other than Latin
+    #: Its notes, and its headings in a language that isn't read
     notes: Tuple[str, ...]
     notes_to_check_against_the_page: Tuple[NoteToCheckAgainstThePage, ...] = ()
     code_switch_language: str | None = None
@@ -368,7 +368,7 @@ def _quotation_chains(body: ET.Element) -> _QuotationChains:
                 last_chain_in[holder] = chain
                 last_element_of[chain] = id(child)
                 visit(child, chain)
-            elif tag not in ('note', 'expan') and not (tag == 'head' and child.get(_XML_LANG, 'lat') != 'lat'):
+            elif tag not in ('note', 'expan') and not (tag == 'head' and _is_in_a_language_not_read(child)):
                 visit(child, holder)
 
     visit(body, None)
@@ -498,7 +498,7 @@ def _parts_and_notes(children: List[ET.Element], holder: str, where: str, cited:
     parts: List[Union[Division, TextBlock]] = []
     notes: List[str] = []
     notes_to_check_against_the_page: List[NoteToCheckAgainstThePage] = []
-    # A speaker, or the Latin headings in a row before the first part
+    # A speaker, or the headings in a row before the first part, but not the ones that become notes
     title_elements: List[ET.Element] = []
     lost_passages_before_the_first_block: List[LostPassage] = []
     for child in children:
@@ -520,7 +520,7 @@ def _parts_and_notes(children: List[ET.Element], holder: str, where: str, cited:
             notes.append(text)
             notes_to_check_against_the_page.append(
                 NoteToCheckAgainstThePage('.'.join(cited), ' '.join(text.split()), ('outside any block',)))
-        elif tag == 'head' and child.get(_XML_LANG, 'lat') != 'lat':
+        elif tag == 'head' and _is_in_a_language_not_read(child):
             notes.append(''.join(child.itertext()).strip())
         elif tag in ('head', 'speaker'):
             if parts or lost_passages_before_the_first_block or tag == 'speaker' and title_elements:

@@ -696,6 +696,32 @@ def test_a_block_s_name_splits_each_run_after_a_lost_passage_by_the_pattern_of_i
     process_work.validate_csv_files(_LACUNA, tmp_path, work)
 
 
+_PARADOXA = """<TEI xmlns="http://www.tei-c.org/ns/1.0">
+  <teiHeader><fileDesc><titleStmt><title xml:lang="lat">Paradoxa</title><author>Fictor</author></titleStmt>
+  </fileDesc></teiHeader>
+  <text><body><div type="edition"><div type="textpart" subtype="book" n="2">
+    <head rend="align(center)">Paradoxon secundum</head> <head type="subhead" xml:lang="grc" rend="align(indent)">ὅτι
+      <q>αὐτάρκης</q> ἡ ἀρετὴ</head> <head type="subhead" rend="align(indent)"> <del>In quo virtus sit.</del> </head>
+    <div type="textpart" subtype="section" n="16"><p>nec vero ego Regulum aerumnosum putavi;</p></div>
+  </div></div></body></text>
+</TEI>"""
+
+
+def test_a_greek_heading_in_a_row_is_part_of_its_division_s_title_under_its_lang_row(monkeypatch, tmp_path):
+    work = _CARMEN_WORK._replace(cited_division_subtypes=('book', 'section'))
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+    process_work.process_verse(_PARADOXA, tmp_path, work)
+
+    subdivisions = pd.read_csv(tmp_path / "work_content_subdivisions.csv")
+    assert list(zip(subdivisions["typ"], subdivisions["name"], subdivisions["fromIndex"], subdivisions["toIndex"]))[
+           :2] == [("BOOK", "Paradoxon secundum ὅτι “αὐτάρκης” ἡ ἀρετὴ In quo virtus sit.", 0, 19),
+                   ("TITL", "Paradoxon secundum ὅτι “αὐτάρκης” ἡ ἀρετὴ In quo virtus sit.", 0, 12)]
+    assert pd.read_csv(tmp_path / "work_content_supplementary.csv").drop(columns="workId").values.tolist() == [
+        ["NOTE", 0, 8, 12, "marked for deletion"], ["LANG", 0, 2, 7, "grc"]]
+    process_work.validate_csv_files(_PARADOXA, tmp_path, work)
+
+
 _COMMENTARIUS = """<TEI xmlns="http://www.tei-c.org/ns/1.0">
   <teiHeader><fileDesc><titleStmt><title xml:lang="lat">Commentarius</title><author>Fictor</author></titleStmt>
   </fileDesc></teiHeader>

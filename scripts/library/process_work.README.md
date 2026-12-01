@@ -75,7 +75,8 @@ The script performs the following key functions:
     A misprint with its correction beside it, `<choice><sic>Exempium</sic> <corr>exemplum</corr></choice>`,
     is read as corrected,
     and gets a supplementary note over its tokens with the printed spelling ("printed as Exempium").
-    A division's Latin headings in a row, before its first part, are its one title, with a space between each two.
+    A division's headings in a row, before its first part, are its one title, with a space between each two,
+    and a Greek heading is a code-switch in the title.
     An element in Greek (`xml:lang="grc"` or `greek`) or in Punic in Latin letters (`latpunic`) is a code-switch,
     with everything inside it, verses and quotations too, unless it's inside one already.
     A `<foreign>` is read only in one of these languages.
@@ -92,7 +93,8 @@ The script performs the following key functions:
     most often a space that the edition misses, and otherwise a word across the element's edge,
     which no rule reads yet.
     An element in any other language than Latin, Greek or Punic raises, unless it's a note or a heading.
-    A heading in another language than Latin is a supplementary note over what holds it, and takes no tokens.
+    A heading in English or another language that isn't read is a supplementary note over what holds it,
+    and takes no tokens.
     So is a note, unless it has a lemma (`<lem>`, `<w type="lemma">`) that matches the last words before it,
     without punctuation or case, with two dots or more, spaced or not (`...`, `. .`), for the words between:
     then it's a note over those words.
@@ -274,9 +276,10 @@ The script performs the following key functions:
     -   Edition labels: books, poems, prologues, epilogues and verses have one, and other subdivisions none.
     -   Subdivision parent-child range containment.
     -   The edition's text against the CSVs, by the checks' own reading and not the walker's.
-        The verses, paragraphs, Latin titles and speakers of the body outside notes
+        The verses, paragraphs, titles and speakers of the body outside notes
         are compared with their rows, one to one and in order, and the error names the first that differs.
-        The checks join a division's Latin headings in a row into one title by their own code.
+        The checks join a division's headings in a row into one title by their own code,
+        without the headings that become notes.
         A verse, a paragraph or a title is named after its text,
         without notes, expansions, regularized spellings, misprints beside their corrections
         and labels of another numbering,

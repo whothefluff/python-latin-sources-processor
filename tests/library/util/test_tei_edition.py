@@ -117,7 +117,7 @@ def test_line_groups_and_speeches_hold_their_verses_without_an_edition_label_and
                                     Division('LGRP', None, (_verse('4', '8.4', 'Incipe'),), ())), ())), ()),)
 
 
-def test_a_heading_in_another_language_than_latin_is_a_note_of_its_division():
+def test_a_heading_in_a_language_that_isn_t_read_is_a_note_of_its_division():
     edition = _edition(_poem('62', '<lg><head xml:lang="eng" resp="perseus">Youths</head><l n="1">Vesper adest</l>'
                                    '</lg>'))
 
@@ -828,19 +828,27 @@ def test_a_verse_with_nothing_but_the_lost_passage_before_it_has_no_text():
            + _section('16', '<p>nec vero ego M. Regulum aerumnosum nec infelicem putavi;</p>')),
      ('book', 'section'),
      (Division('BOOK', '2', (
-         TextBlock('TITL', None, '2', ('Paradoxon II  In quo virtus sit, ei nihil deesse ad beate vivendum. ',), False,
-                   (), (EditorialMark('deletion', 0, 14, 67),)),
+         TextBlock('TITL', None, '2', ('Paradoxon II ὅτι αὐτάρκης ἡ ἀρετὴ πρὸς εὐδαιμονίαν  In quo virtus sit, ei '
+                                       'nihil deesse ad beate vivendum. ',), False, (),
+                   (EditorialMark('deletion', 0, 52, 105),),
+                   code_switches=(CodeSwitch('grc', 0, 13, 0, 50),)),
          Division('SECT', '16', (_paragraph('2.16', 'nec vero ego M. Regulum aerumnosum nec infelicem putavi;'),), ())),
-               ('ὅτι αὐτάρκης ἡ ἀρετὴ πρὸς εὐδαιμονίαν',)),)),
+               ()),)),
     (_book('2', '<head><del>Liber</del></head> <head>Secundus</head>' + _chapter('1', '<p>Mundum</p>')),
      ('book', 'chapter'),
      (Division('BOOK', '2', (
          TextBlock('TITL', None, '2', ('Liber Secundus',), False, (), (EditorialMark('deletion', 0, 0, 5),)),
          Division('CHAP', '1', (_paragraph('2.1', 'Mundum'),), ())), ()),)),
+    (_book('2', '<head xml:lang="grc">ὅτι αὐτάρκης ἡ ἀρετὴ</head>' + _section('16', '<p>nec vero ego</p>')),
+     ('book', 'section'),
+     (Division('BOOK', '2', (
+         TextBlock('TITL', None, '2', ('ὅτι αὐτάρκης ἡ ἀρετὴ',), False, (),
+                   code_switches=(CodeSwitch('grc', 0, 0, 0, 20),)),
+         Division('SECT', '16', (_paragraph('2.16', 'nec vero ego'),), ())), ()),)),
 ], ids=["three headings, then a note", "headings with a page break between them",
-        "a Latin heading after one in another language, marked for deletion",
-        "a first heading marked for deletion and one that isn't"])
-def test_the_latin_headings_in_a_row_at_a_division_s_top_are_one_title_with_a_space_between_each_two(
+        "a Greek heading in the row, and a Latin one marked for deletion",
+        "a first heading marked for deletion and one that isn't", "a Greek heading alone"])
+def test_the_headings_in_a_row_at_a_division_s_top_in_latin_or_greek_are_one_title_with_a_space_between_each_two(
         body, cited, divisions):
     assert read_edition(_edition(body), cited, {}, {}) == divisions
 
