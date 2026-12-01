@@ -630,6 +630,29 @@ def test_validation_refuses_two_lang_rows_that_overlap(graeca):
         process_work.validate_csv_files(_GRAECA, graeca.output_dir, _GRAECA_WORK)
 
 
+_BETA_CODE = _GRAECA.replace(
+    '<p>Scribit <q rend="single" xml:lang="grc">σύν τε δύ’ ἐρχομένω</q>',
+    '<p>Scribit <foreign xml:lang="grc">e)gw\\ d\' e)sko/phs\' a)\\n</foreign>, et '
+    '<foreign xml:lang="grc">sa/rkes<add>e)k</add> <foreign xml:lang="grc">th=s</foreign></foreign> '
+    '<q xml:lang="grc">*)/olumpon</q>')
+
+
+def test_the_producer_and_its_checks_convert_greek_in_beta_code_to_greek_script(monkeypatch, tmp_path):
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+    process_work.process_verse(_BETA_CODE, tmp_path, _GRAECA_WORK)
+    supplementary = pd.read_csv(tmp_path / "work_content_supplementary.csv").drop(columns="workId").values.tolist()
+
+    assert [token[:3] for token in _tokens(tmp_path)[19:37]] == [
+        (19, "Scribit", 1), (20, "ἐγὼ", 6), (21, "δ", 6), (22, "'", 4), (23, "ἐσκόπησ", 6), (24, "'", 4), (25, "ἂν", 6),
+        (26, ",", 4), (27, "et", 1), (28, "σάρκεσἐκ", 6), (29, "τῆς", 6), (30, "“", 4), (31, "Ὄλυμπον", 6),
+        (32, "”", 4), (33, "et", 1), (34, "ἡ", 6), (35, "ᾱ", 6), (36, "mihi", 1)]
+    assert [row for row in supplementary if row[2] in range(19, 37)] == [
+        ["NOTE", 0, 28, 28, "added by the editor"], ["LANG", 4, 20, 25, "grc"], ["LANG", 5, 28, 29, "grc"],
+        ["LANG", 6, 30, 32, "grc"], ["LANG", 7, 34, 35, "grc"]]
+    process_work.validate_csv_files(_BETA_CODE, tmp_path, _GRAECA_WORK)
+
+
 _STANZAS = """<TEI xmlns="http://www.tei-c.org/ns/1.0">
   <teiHeader><fileDesc><titleStmt><title xml:lang="lat">Stanzae</title><author>Fictor</author></titleStmt>
   </fileDesc></teiHeader>

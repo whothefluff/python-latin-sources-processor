@@ -197,6 +197,54 @@ def test_an_element_in_greek_or_punic_is_a_code_switch_with_all_that_it_holds(ve
     assert read_edition(_edition(_poem('1', verse)), _POEMS, {}, {}) == (Division('POEM', '1', (block,), ()),)
 
 
+@pytest.mark.parametrize("verse, block", [
+    ('<l n="1">ut <foreign xml:lang="grc">e)mfatikw/teron</foreign> dicam</l>',
+     _verse('1', '1.1', 'ut ἐμφατικώτερον dicam', code_switches=(CodeSwitch('grc', 0, 3, 0, 16),))),
+    ('<l n="1"><foreign xml:lang="greek">ei) de\\ xari/essai sa/rkes<add>e)k</add> th=s</foreign></l>',
+     _verse('1', '1.1', 'εἰ δὲ χαρίεσσαι σάρκεσἐκ τῆς', marks=(EditorialMark('addition', 0, 22, 24),),
+            code_switches=(CodeSwitch('grc', 0, 0, 0, 28),))),
+    ('<l n="1"><q xml:lang="grc">me/gan d\' e)le/licen<lb/>*)/olumpon.</q> ait</l>',
+     _verse('1', '1.1', '“μέγαν δ\' ἐλέλιξεν Ὄλυμπον.” ait',
+            added_quotation_marks=(AddedQuotationMark(True, None, 0, 0, 1), AddedQuotationMark(False, None, 0, 27, 28)),
+            code_switches=(CodeSwitch('grc', 0, 0, 0, 28),))),
+    ('<l n="1">litus <foreign xml:lang="latpunic">ys chon</foreign></l>',
+     _verse('1', '1.1', 'litus ys chon', code_switches=(CodeSwitch('xpu-Latn', 0, 6, 0, 13),))),
+    ('<l n="1">dixit: <quote xml:lang="grc">ou)k a)\\n ei)=pen: <quote xml:lang="greek">ti/s nu/ moi</quote> '
+     'ui(o/s</quote> et</l>',
+     _verse('1', '1.1', 'dixit: οὐκ ἂν εἶπεν· τίς νύ μοι υἱός et',
+            code_switches=(CodeSwitch('grc', 0, 7, 0, 36),))),
+], ids=["a word", "an addition in it", "a quotation with a line break and a capital", "Punic, which isn't Greek",
+        "a Greek element inside another, named greek"])
+def test_greek_in_beta_code_is_converted_to_greek_script_all_at_once_with_its_elements_ranges_in_it(verse, block):
+    assert read_edition(_edition(_poem('1', verse)), _POEMS, {}, {}) == (Division('POEM', '1', (block,), ()),)
+
+
+def test_greek_in_beta_code_in_a_note_is_converted_to_greek_script():
+    edition = _edition(_poem('1', '<l n="13">cognomine litus,<note>litus <app><lem xml:lang="grc">s</lem></app> '
+                                  'tellus</note></l><l n="14">et <note n="n24.68.1">et '
+                                  '<foreign xml:lang="grc">*s</foreign> ; ex P. </note> terra</l>'))
+
+    assert read_edition(edition, _POEMS, {}, {}) == (Division('POEM', '1', (
+        _verse('13', '1.13', 'cognomine litus,', notes=(Note('litus ς tellus', 'ς'),)),
+        _verse('14', '1.14', 'et  terra', notes=('et Σ ; ex P.',))), ()),)
+
+
+@pytest.mark.parametrize("verse, error", [
+    ('<l n="1">ait <foreign xml:lang="grc">τὰ περὶ τοῦ καθήκοντος q</foreign></l>',
+     "the edition > poem 1 > l 1 has Greek both in Greek script and in beta code, in 'καθήκοντος q', which can only be "
+     "the edition's mistake."),
+    ('<l n="1">ait <foreign xml:lang="grc">DAMAS SCOMBRVS: CTHTH</foreign></l>',
+     "the edition > poem 1 > l 1 has 'V' in beta code, in 'DAMAS SCOMBRVS: CTHTH', which no rule of beta code reads, "
+     "so it can only be the edition's mistake."),
+    ('<l n="1">ait<note>in <foreign xml:lang="grc">)/Agrippan;</foreign></note></l>',
+     "the edition > poem 1 > l 1 has ')' in beta code, in ')/Agrippan;', which no rule of beta code reads, so it can "
+     "only be the edition's mistake."),
+], ids=["both scripts", "a letter outside its table", "a mark before a letter in a note"])
+def test_greek_in_both_scripts_or_beta_code_that_no_rule_of_its_table_reads_raises(verse, error):
+    with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
+        read_edition(_edition(_poem('1', verse)), _POEMS, {}, {})
+
+
 def test_a_line_group_in_punic_is_in_that_language_whatever_its_verses_hold():
     edition = _edition(_poem('1', '<lg type="stanza" xml:lang="latpunic"><l n="930">Yth alonim ualonuth</l>'
                                   '<l n="931">chy mlachthi ych-ibarcu</l></lg>'))

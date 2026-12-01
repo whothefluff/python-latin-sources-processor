@@ -5,6 +5,8 @@ import unicodedata
 import xml.etree.ElementTree as ET
 from typing import Dict, Iterable, Iterator, List, NamedTuple, Sequence, Set, Tuple, Union, cast
 
+from scripts.library.util.beta_code import in_greek_script
+
 # noinspection HttpUrlsUsage
 TEI_NAMESPACE = 'http://www.tei-c.org/ns/1.0'
 _TEI = f'{{{TEI_NAMESPACE}}}'
@@ -631,12 +633,20 @@ def _inline_of_a_block(element: ET.Element, read: ET.Element, where: str, chains
     """Returns the pieces of a block's element, marked with the code-switch that the element starts, if it starts one"""
     is_a_code_switch = _language_of_a_code_switch(element, in_a_code_switch, where) is not None
     pieces = _inline(read, where, _INLINE_TAGS, chains, in_a_code_switch or is_a_code_switch)
-    return _in_the_code_switch_of(element, pieces) if is_a_code_switch else pieces
+    return _in_the_code_switch_of(element, pieces, where) if is_a_code_switch else pieces
 
 
-def _in_the_code_switch_of(element: ET.Element, pieces: _InlinePieces) -> _InlinePieces:
-    return [piece._replace(element_of_its_code_switch=element) if isinstance(piece, _MarkedText)
-            else piece for piece in pieces]
+def _in_the_code_switch_of(element: ET.Element, pieces: _InlinePieces, where: str) -> _InlinePieces:
+    """Returns the pieces with their text in the element's code-switch, and a Greek code-switch's text in Greek
+    script"""
+    texts = [piece.text for piece in pieces if isinstance(piece, _MarkedText)]
+    read = iter(in_greek_script(texts, where) if _is_greek(element) else texts)
+    return [piece._replace(text=next(read), element_of_its_code_switch=element)
+            if isinstance(piece, _MarkedText) else piece for piece in pieces]
+
+
+def _is_greek(element: ET.Element) -> bool:
+    return _LANGUAGE_CODES_BY_XML_LANG.get(element.get(_XML_LANG, '')) == 'grc'
 
 
 def _code_switches(ranges: Tuple[_MarkedRange, ...]) -> Tuple[CodeSwitch, ...]:
@@ -756,7 +766,7 @@ def _inline(element: ET.Element, where: str, tags: Tuple[str, ...], chains: _Quo
                                 _shapes_to_check_against_the_page(child))]
         else:
             read = []
-        pieces.extend(_in_the_code_switch_of(child, read) if is_a_code_switch else read)
+        pieces.extend(_in_the_code_switch_of(child, read, where) if is_a_code_switch else read)
         pieces.append(_MarkedText(child.tail or ''))
     return pieces
 
@@ -892,7 +902,7 @@ def _lemma(note: ET.Element, where: str) -> str | None:
     lemmas = [*note.iterfind(f'.//{_TEI}app/{_TEI}lem'), *note.iterfind(f'.//{_TEI}w[@type="lemma"]')]
     if len(lemmas) > 1:
         raise ValueError(f"{where} holds a note with {len(lemmas)} lemmas, but only one is read.")
-    return ''.join(lemmas[0].itertext()) if lemmas else None
+    return ''.join(_texts_in_greek_script(lemmas[0], where)) if lemmas else None
 
 
 def _note(note: _InlineNote, text_before: str, piece_index: int) -> Note:
@@ -934,7 +944,18 @@ def _shapes_to_check_against_the_page(note: ET.Element) -> Tuple[str, ...]:
 
 
 def _note_text(note: ET.Element, where: str) -> str:
-    text = ''.join(note.itertext()).strip()
+    text = ''.join(_texts_in_greek_script(note, where)).strip()
     if not text:
         raise ValueError(f"{where} holds an empty note, which the edition should fill or leave out.")
     return text
+
+
+def _texts_in_greek_script(element: ET.Element, where: str) -> Iterator[str]:
+    """Yields the element's texts in order, with each Greek element's whole text converted to Greek script"""
+    if _is_greek(element):
+        yield from in_greek_script([''.join(element.itertext())], where)
+    else:
+        yield element.text or ''
+        for child in element:
+            yield from _texts_in_greek_script(child, where)
+            yield child.tail or ''

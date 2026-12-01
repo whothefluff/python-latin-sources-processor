@@ -89,6 +89,8 @@ A quotation that the edition tags gets marks of the work's pair, and of the othe
 
 **Code-Switches:** A code-switch is a passage in Greek, or in Punic in Latin letters, inside the Latin text,
 and none of Latin's rules applies to it.
+Greek is stored in Greek script, even where the edition types it in beta code (`e)mfatikw/teron` is `ἐμφατικώτερον`),
+in a note's text too.
 A word in a code-switch is a run of letters that keeps their combining marks, Greek's elision sign `᾽`
 and any hyphen between two of them (`παρ᾽`, `ych-ibarcu`).
 It's a token of type 6, spelled exactly the way that the edition prints it,

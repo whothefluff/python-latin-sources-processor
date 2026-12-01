@@ -82,6 +82,11 @@ The script performs the following key functions:
     A division in Greek raises,
     and so does an element in a different language inside a code-switch, Latin too, unless it's in a note:
     no edition has either.
+    Greek typed in beta code, a Latin letter for each Greek one and a sign for each of its marks (`e)mfatikw/teron`),
+    is converted to Greek script (`ἐμφατικώτερον`) one whole element at a time, in a note too:
+    beta code is an edition's mistake, which code converts since its scope is tiny.
+    Greek in both scripts in one element raises,
+    and so does beta code with a character outside the rules of its table.
     An element in any other language than Latin, Greek or Punic raises, unless it's a note or a heading.
     A heading in another language than Latin is a supplementary note over what holds it, and takes no tokens.
     So is a note, unless it has a lemma (`<lem>`, `<w type="lemma">`) that matches the last words before it,
@@ -283,7 +288,8 @@ The script performs the following key functions:
         and the checks place one straight in a division by their own code.
         The checks add the quotation marks and write the printed ones by their own code,
         from the configuration's same answers, so a mark lost, added, moved or of the wrong pair fails them.
-        They take a ’ or a ' in a code-switch for an apostrophe, by their own code too.
+        They take a ’ or a ' in a code-switch for an apostrophe, by their own code too,
+        and convert beta code with the walker's own function, whose tests pin every such element of the corpus.
     -   Languages: no two `LANG` rows of a work share a token, since the reader gives each the language of its row.
     -   Proper noun states: its abbreviation's for every abbreviation, 0 for every numeral,
         none for punctuation, editorial marks and other tokens.

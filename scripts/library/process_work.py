@@ -24,6 +24,7 @@ from scripts.common.macrons import strip_macrons
 from scripts.common.publishing import publish
 from scripts.common.services import MACRONIZER_URL, MORPHEUS_URL
 from scripts.library.util.abbreviations import KNOWN_ABBREVIATIONS, PROPER_NOUN_STATE_BY_ABBREVIATION
+from scripts.library.util.beta_code import in_greek_script
 from scripts.library.util.csv_reading import read_csv_with_only_empty_fields_as_missing
 from scripts.library.util.proper_noun import (
     is_proper_noun_lemma, compute_inherent_state, compute_context_aware_state, ProperNounState,
@@ -1691,7 +1692,8 @@ class _QuotationChains(NamedTuple):
 
 _ExpectedItem = Union[str, _ExpectedAddedMark, _ExpectedLostPassage, _ExpectedApostropheInAnotherLanguage]
 # Repeated from the walker, since the checks read the edition with code of their own
-_XML_LANGS_OF_CODE_SWITCHES = ('grc', 'greek', 'latpunic')
+_GREEK_XML_LANGS = ('grc', 'greek')
+_XML_LANGS_OF_CODE_SWITCHES = (*_GREEK_XML_LANGS, 'latpunic')
 
 
 def _expected_items(element: ET.Element, chains: _QuotationChains, in_a_code_switch: bool) -> List[_ExpectedItem]:
@@ -1699,13 +1701,14 @@ def _expected_items(element: ET.Element, chains: _QuotationChains, in_a_code_swi
     a character at a time, with the marks around each chain of <q>s. A line break separates two words, and a label of
     another numbering is left out like its milestone. A <choice> holds only its readings, so the whitespace between
     them isn't text, and neither is the regularized spelling beside a printed one or the misprint beside its
-    correction"""
+    correction. Only Greek typed in beta code goes through the walker's own function"""
     if element.tag in _TAGS_LEFT_OUT_OF_THE_TEXT or _is_a_label_of_another_numbering(element):
         return []
     if element.tag == f'{_TEI}gap':
         return [_ExpectedLostPassage()]
     if element.tag == f'{_TEI}lb':
         return [' ']
+    starts_a_greek_code_switch = not in_a_code_switch and element.get(_XML_LANG) in _GREEK_XML_LANGS
     in_a_code_switch = in_a_code_switch or element.get(_XML_LANG) in _XML_LANGS_OF_CODE_SWITCHES
     if element.tag == f'{_TEI}choice':
         return [item for reading in element if reading.tag not in (f'{_TEI}reg', f'{_TEI}sic')
@@ -1718,7 +1721,16 @@ def _expected_items(element: ET.Element, chains: _QuotationChains, in_a_code_swi
         opening = [_ExpectedAddedMark(True, chains.opening[id(element)])] if id(element) in chains.opening else []
         closing = [_ExpectedAddedMark(False, None)] if id(element) in chains.closing else []
         items = [*opening, *items, *closing]
-    return items
+    return _in_greek_script(items, element) if starts_a_greek_code_switch else items
+
+
+def _in_greek_script(items: List[_ExpectedItem], element: ET.Element) -> List[_ExpectedItem]:
+    """Returns a Greek code-switch's items with their text in Greek script, converted all at once"""
+    # The tests of the function pin every element of the corpus in beta code to its Greek script,
+    # so a second converter in the checks would catch nothing more
+    texts = in_greek_script([_character_at(items, position) for position in range(len(items))],
+                            f"the <{element.tag.removeprefix(_TEI)}>")
+    return [read for item, text in zip(items, texts) for read in (list(text) if isinstance(item, str) else [item])]
 
 
 def _expected_characters(text: str, in_a_code_switch: bool) -> List[_ExpectedItem]:
