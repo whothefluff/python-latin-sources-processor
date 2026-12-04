@@ -184,6 +184,8 @@ def test_a_quotation_in_a_heading_in_another_language_is_in_no_chain():
             code_switches=(CodeSwitch('grc', 0, 0, 2, 8),))),
     ('<l n="1">et <foreign xml:lang="grc">ἡ <num type="point" xml:lang="grc">ᾱ</num> καὶ</foreign> et</l>',
      _verse('1', '1.1', 'et ἡ ᾱ καὶ et', code_switches=(CodeSwitch('grc', 0, 3, 0, 10),))),
+    ('<l n="1">et <foreign xml:lang="grc">ἡ <num xml:lang="grc">α\u0305</num> καὶ</foreign> et</l>',
+     _verse('1', '1.1', 'et ἡ α\u0305 καὶ et', code_switches=(CodeSwitch('grc', 0, 3, 0, 11),))),
     ('<l n="1">hoc <q rend="single" xml:lang="grc">σύν τε δύ’ ἐρχομένω</q>, et</l>',
      _verse('1', '1.1', 'hoc “σύν τε δύ’ ἐρχομένω”, et',
             added_quotation_marks=(AddedQuotationMark(True, 'single', 0, 4, 5),
@@ -193,7 +195,8 @@ def test_a_quotation_in_a_heading_in_another_language_is_in_no_chain():
      _verse('1', '1.1', 'Πλού- των et ὁδο\u0301ν', code_switches=(CodeSwitch('grc', 0, 0, 0, 9),
                                                                   CodeSwitch('grc', 0, 13, 0, 18)))),
 ], ids=["a Greek foreign", "Greek named greek", "a verse in Greek", "across a lost passage",
-        "a Greek numeral in it, plain text", "a quotation, with its marks", "a hyphen and a combining mark in it"])
+        "a Greek numeral in it, plain text", "a Greek numeral with an overline after a letter, which it keeps",
+        "a quotation, with its marks", "a hyphen and a combining mark in it"])
 def test_an_element_in_greek_or_punic_is_a_code_switch_with_all_that_it_holds(verse, block):
     assert read_edition(_edition(_poem('1', verse)), _POEMS, {}, {}) == (Division('POEM', '1', (block,), ()),)
 
@@ -1349,15 +1352,89 @@ def test_italics_inside_italics_are_two_ranges():
             Rendition('italic', 0, 0, 20), Rendition('italic', 0, 10, 16))),), ()),)
 
 
+def test_an_overline_or_a_box_around_a_numeral_s_letters_and_an_overline_in_a_numeral_s_rend_are_read_in_their_ranges():
+    edition = _edition(_chapter('1', '<p>ut Mucianus tradit, <hi rend="overline">CCCCL</hi> de HS '
+                                     '<num rend="smallcaps; overline">dc</num>, eique <emph rend="box"><num>cccc</num>'
+                                     '</emph> in singulos annos</p>'))
+
+    assert read_edition(edition, _CHAPTERS, {}, {}) == (
+        Division('CHAP', '1', (_paragraph(
+            '1', 'ut Mucianus tradit, CCCCL de HS dc, eique cccc in singulos annos',
+            numerals=(Numeral(0, 32, 34), Numeral(0, 42, 46)),
+            renditions=(Rendition('overline', 0, 20, 25), Rendition('overline', 0, 32, 34),
+                        Rendition('box', 0, 42, 46))),), ()),)
+
+
+def test_a_numeral_s_typed_overlines_and_frame_are_renditions_of_its_letters_and_its_numeral_characters_letters():
+    edition = _edition(_chapter('1', '<p>domum <num n="35,000" rend="smallcaps">x̅x̅x̅v̅</num> emit HS '
+                                     '<num n="13,400,000" rend="smallcaps">|ⅽ̅ⅹ̅ⅹ̅ⅹ̅ⅰ̅ⅰ̅ⅰ̅ⅰ̅|</num>, solutione HS '
+                                     '<num n="20,600" rend="smallcaps">ⅹ̅ⅹ̅dc</num> equites '
+                                     '<num rend="smallcaps">∞ ⅰↄ ⅽⅽⅽ</num></p>'))
+
+    assert read_edition(edition, _CHAPTERS, {}, {}) == (
+        Division('CHAP', '1', (_paragraph(
+            '1', 'domum xxxv emit HS cxxxiiii, solutione HS xxdc equites ∞ iↄ ccc',
+            numerals=(Numeral(0, 6, 10), Numeral(0, 19, 27), Numeral(0, 42, 46), Numeral(0, 55, 63)),
+            renditions=(Rendition('overline', 0, 6, 10), Rendition('box', 0, 19, 27),
+                        Rendition('overline', 0, 42, 44))),), ()),)
+
+
+@pytest.mark.parametrize("typography, error", [
+    ('latam <hi rend="overline">CCCXXV.</hi>',
+     "the edition > chapter 1 > p holds <hi rend=\"overline\"> around 'CCCXXV.', but only a numeral's letters are "
+     "read under an overline or in a box."),
+    ('eique <emph rend="box">quadringenta</emph> in annos',
+     "the edition > chapter 1 > p holds <emph rend=\"box\"> around 'quadringenta', but only a numeral's letters are "
+     "read under an overline or in a box."),
+], ids=["an overline", "a box"])
+def test_an_overline_or_a_box_around_anything_but_a_numeral_s_letters_raises(typography, error):
+    with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
+        read_edition(_edition(_chapter('1', f'<p>{typography}</p>')), _CHAPTERS, {}, {})
+
+
+def test_a_word_of_a_numeral_s_rend_but_overline_and_smallcaps_raises():
+    with pytest.raises(ValueError, match="^" + re.escape(
+            "the edition > chapter 1 > p holds <num rend=\"smallcaps; italic\">, but only overline and smallcaps are "
+            "read in a numeral's rend.") + "$"):
+        read_edition(_edition(_chapter('1', '<p>de HS <num rend="smallcaps; italic">dc</num></p>')), _CHAPTERS, {}, {})
+
+
+def test_a_roman_numeral_character_outside_a_numeral_raises():
+    with pytest.raises(ValueError, match="^" + re.escape(
+            "the edition > chapter 1 > p has a Roman numeral character outside a <num>, in 'equites ⅽⅽⅽ fecit', which "
+            "isn't read yet.") + "$"):
+        read_edition(_edition(_chapter('1', '<p>additis equites ⅽⅽⅽ fecit</p>')), _CHAPTERS, {}, {})
+
+
+@pytest.mark.parametrize("paragraph, words", [
+    ('a Gadibus |<hi rend="overline">XIII</hi>|. Lusitania', 'Gadibus |XIII|. Lusitania'),
+    ('templum HS |<hi rend="overline">CCCC</hi><note>CCCC J.</note>| manibus', 'HS |CCCC| manibus'),
+], ids=["straight", "through a note"])
+def test_two_bars_around_an_overline_outside_a_numeral_raise(paragraph, words):
+    with pytest.raises(ValueError, match="^" + re.escape(
+            f"the edition > chapter 1 > p has two bars around an overline outside a <num>, in {words!r}, which isn't "
+            f"read yet.") + "$"):
+        read_edition(_edition(_chapter('1', f'<p>{paragraph}</p>')), _CHAPTERS, {}, {})
+
+
+@pytest.mark.parametrize("paragraph, text, start", [
+    ('|<hi rend="overline">XIII</hi> passuum', '|XIII passuum', 1),
+    ('<hi rend="overline">XIII</hi>| passuum', 'XIII| passuum', 0),
+], ids=["a bar before it", "a bar after it"])
+def test_an_overline_with_a_bar_on_one_side_alone_is_read(paragraph, text, start):
+    assert read_edition(_edition(_chapter('1', f'<p>{paragraph}</p>')), _CHAPTERS, {}, {}) == (
+        Division('CHAP', '1', (_paragraph('1', text, renditions=(Rendition('overline', 0, start, start + 4),)),), ()),)
+
+
 @pytest.mark.parametrize("typography, opening_tag", [
-    ('<hi rend="overline">MM</hi>', '<hi rend="overline">'),
+    ('<hi rend="sup">2</hi>', '<hi rend="sup">'),
     ('<hi rend="7">milia</hi>', '<hi rend="7">'),
     ('<hi>milia</hi>', '<hi rend="">'),
-], ids=["an overline", "a 7", "no rend"])
+], ids=["a superscript", "a 7", "no rend"])
 def test_typography_of_another_rend_raises(typography, opening_tag):
     with pytest.raises(ValueError, match=re.escape(
-            f"the edition > poem 1 > l 1 holds {opening_tag}, but only uppercase, smallcaps, italic, italics, ital and "
-            f"bold typography is read there.")):
+            f"the edition > poem 1 > l 1 holds {opening_tag}, but only uppercase, smallcaps, italic, italics, ital, "
+            f"bold, overline and box typography is read there.")):
         read_edition(_edition(_poem('1', f'<l n="1">sunt {typography} passuum</l>')), _POEMS, {}, {})
 
 
@@ -1562,7 +1639,9 @@ def test_a_hyphen_at_the_end_of_a_verse_or_before_a_sign_in_it_and_one_in_a_head
      "the edition > poem 1 > head has a combining mark in its text, in 'LIBER X̅', which isn't read yet."),
     (_poem('1', '<sp><speaker>ME̅NAECHMVS</speaker><l n="1">Roma</l></sp>'), _POEMS,
      "the edition > poem 1 > sp > speaker has a combining mark in its text, in 'ME̅NAECHMVS', which isn't read yet."),
-], ids=["in a paragraph", "in a verse", "in a heading", "in a speaker"])
+    (_chapter('1', '<p>tradit HS <num>∞\u0305</num></p>'), _CHAPTERS,
+     "the edition > chapter 1 > p has a combining mark in its text, in 'HS ∞\u0305', which isn't read yet."),
+], ids=["in a paragraph", "in a verse", "in a heading", "in a speaker", "in a numeral, an overline after no letter"])
 def test_a_combining_mark_in_the_text_of_any_block_raises(body, cited, error):
     with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
         read_edition(_edition(body), cited, {}, {})

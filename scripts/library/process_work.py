@@ -8,6 +8,7 @@ import logging
 import os
 import re
 import tempfile
+import unicodedata
 import uuid
 import xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
@@ -473,6 +474,11 @@ def _process_text_segments(
             )
             t_type = TokenType.NUMERAL if fragment_index in tagged_numerals else get_token_type(segment, inherent_state)
         t_type = work.token_overrides.get(fragment_index, t_type)
+        if (masks.overline or masks.box) and t_type != TokenType.NUMERAL:
+            rendition = 'overline' if masks.overline else 'box'
+            raise ValueError(f"{work.edition_urn}: the {rendition} rendition at {source_ref} covers '{segment}' (idx "
+                             f"{fragment_index}), a token of type {int(t_type)}, but only a numeral takes an overline "
+                             f"or a box.")
 
         if t_type == TokenType.ABBREVIATION:
             context_dependent_state = PROPER_NOUN_STATE_BY_ABBREVIATION[segment.removesuffix(".")]
@@ -743,6 +749,10 @@ def _mask_of_a_rendition(kind: str, places: List[int], renditions: Sequence[Rend
                if any(rendition.kind == kind and rendition.start <= place < rendition.end for rendition in renditions))
 
 
+def _has_every_letter_overlined_or_in_a_box(word: str, masks: _CharacterMasks) -> bool:
+    return (masks.overline | masks.box) == (1 << len(word)) - 1
+
+
 def _with_a_straight_apostrophe_in_each_abbreviation(name: str) -> str:
     in_abbreviations = {place for segment in _segments_of(name) if len(segment.text) > 1
                         for place in range(segment.start, segment.end)}
@@ -947,6 +957,9 @@ class _Numbering:
                     place_in_name_by_mark[idx] = block.place_in_name_of_the_mark_at(index, segment.start)
             texts_and_masks = [_text_and_masks(segment, piece, renditions_of_the_piece,
                                                self.work.spellings_by_printed_word) for segment in piece_segments]
+            tagged_numeral_positions.update(len(segments) + position for position, (text, masks)
+                                            in enumerate(texts_and_masks)
+                                            if _has_every_letter_overlined_or_in_a_box(text, masks))
             segments.extend(text for text, _ in texts_and_masks)
             masks_of_the_tokens.extend(masks for _, masks in texts_and_masks)
         first, last = self.next_index, self.next_index + len(segments) - 1
@@ -1755,6 +1768,8 @@ def _expected_items(element: ET.Element, chains: _QuotationChains, in_a_code_swi
     for child in element:
         items += [*_expected_items(child, chains, in_a_code_switch),
                   *_expected_characters(child.tail or '', in_a_code_switch)]
+    if element.tag == f'{_TEI}num' and not in_a_code_switch:
+        items = _expected_numeral_items(items)
     if element.tag == f'{_TEI}q':
         opening = [_ExpectedAddedMark(True, chains.opening[id(element)])] if id(element) in chains.opening else []
         closing = [_ExpectedAddedMark(False, None)] if id(element) in chains.closing else []
@@ -1782,6 +1797,20 @@ def _expected_characters(text: str, in_a_code_switch: bool) -> List[_ExpectedIte
 def _expected_character(character: str, in_a_code_switch: bool) -> _ExpectedItem:
     return _ExpectedApostropheInAnotherLanguage(character) if in_a_code_switch and character in ("'", '’') \
         else character
+
+
+_COMBINING_OVERLINE = '\u0305'
+_FRAME_BAR = '|'
+
+
+def _expected_numeral_items(items: List[_ExpectedItem]) -> List[_ExpectedItem]:
+    """Reads a numeral's characters in Unicode's compatibility form, which gives its Roman numeral characters their
+    letters, without the overlines that the edition types after its letters, or the two bars of a frame around them"""
+    read = [character for item in items
+            for character in (unicodedata.normalize('NFKC', item) if isinstance(item, str) else [item])
+            if character != _COMBINING_OVERLINE]
+    is_framed = len(read) > 2 and read[0] == read[-1] == _FRAME_BAR
+    return read[1:-1] if is_framed else read
 
 
 def _is_a_label_of_another_numbering(element: ET.Element) -> bool:

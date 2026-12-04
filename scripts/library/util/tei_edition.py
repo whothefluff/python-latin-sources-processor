@@ -1,5 +1,6 @@
 """Reads the text of a TEI edition, as Perseus encodes its poetry, prose and plays, into divisions and blocks of text.
 Raises on any structure that it doesn't read, rather than guessing what the structure means."""
+import itertools
 import re
 import unicodedata
 import xml.etree.ElementTree as ET
@@ -60,8 +61,15 @@ _READ_AS_PLAIN_TEXT_TAGS = ('quote', 'reg', *_NAME_TAGS, 'unclear', 'w')
 _CODE_SWITCH_FOREIGN_TAGS = ('foreign',)
 _TYPOGRAPHY_TAGS = ('hi', 'emph')
 _TYPOGRAPHY_RENDS_READ_AS_TEXT = ('uppercase', 'smallcaps')
-_RENDITIONS_BY_REND = {'italic': 'italic', 'italics': 'italic', 'ital': 'italic', 'bold': 'bold'}
+_RENDITIONS_BY_REND = {'italic': 'italic', 'italics': 'italic', 'ital': 'italic', 'bold': 'bold',
+                       'overline': 'overline', 'box': 'box'}
 _TYPOGRAPHY_RENDS_READ = (*_TYPOGRAPHY_RENDS_READ_AS_TEXT, *_RENDITIONS_BY_REND)
+_RENDITIONS_OF_A_NUMERAL = ('overline', 'box')
+_NUMERAL_S_LETTERS = re.compile('[IVXLCDMivxlcdm]+')
+_NUMERAL_REND_WORDS_READ = ('overline', 'smallcaps')
+_COMBINING_OVERLINE = '\u0305'
+_FRAMED_NUMERAL = re.compile(r'\|([^|]+)\|')
+_FRAME_BAR = '|'
 _EDITORIAL_MARKS_BY_TAG = {'add': 'addition', 'del': 'deletion', 'corr': 'correction', 'sic': 'sic'}
 _READ_AS_MARKED_TEXT_TAGS = (*_EDITORIAL_MARKS_BY_TAG, 'num')
 #: Without <num>, since a numeral follows Latin's rules
@@ -69,7 +77,7 @@ _READ_AS_MARKED_TEXT_IN_A_CODE_SWITCH_TAGS = tuple(_EDITORIAL_MARKS_BY_TAG)
 _READ_AS_TEXT_TAGS = (*_READ_AS_PLAIN_TEXT_TAGS, *_CODE_SWITCH_FOREIGN_TAGS, *_TYPOGRAPHY_TAGS,
                       *_READ_AS_MARKED_TEXT_TAGS)
 _QUOTATION_TAGS = ('q',)
-_TAGS_RENDERED_BY_THEIR_REND = (*_TYPOGRAPHY_TAGS, *_QUOTATION_TAGS, 'quote')
+_TAGS_RENDERED_BY_THEIR_REND = (*_TYPOGRAPHY_TAGS, *_QUOTATION_TAGS, 'quote', 'num')
 _READ_EACH_IN_ITS_OWN_WAY_TAGS = ('choice', 'abbr', 'lb', 'gap', 'note')
 _LEFT_OUT_TAGS = ('milestone', 'pb', 'space')
 #: A note may be in any language, and a heading in a language that isn't read becomes a note
@@ -149,8 +157,8 @@ class Misprint(NamedTuple):
 
 
 class Rendition(NamedTuple):
-    """Part of a block's text that the edition prints in italics or in bold: a range of characters in one of its
-    pieces"""
+    """Part of a block's text that the edition prints in italics or in bold, overlined or in a box: a range of
+    characters in one of its pieces"""
     kind: str
     piece: int
     start: int
@@ -280,6 +288,7 @@ class _MarkedText(NamedTuple):
     marking: Tuple[ET.Element, ...] = ()
     holds_the_place_of: _QuotationMarkToAdd | None = None
     element_of_its_code_switch: ET.Element | None = None
+    rendition_typed_with_characters: str | None = None
 
 
 class _QuotationChains(NamedTuple):
@@ -316,6 +325,7 @@ class _JoinedText(NamedTuple):
     added_quotation_marks: Tuple[AddedQuotationMark, ...]
     texts_and_shapes_of_notes_to_check_against_the_page: Tuple[Tuple[str, Tuple[str, ...]], ...]
     ranges_of_the_code_switches: Tuple[_MarkedRange, ...]
+    renditions_typed_with_characters: Tuple[Rendition, ...]
 
 
 def read_edition(root: ET.Element, cited_division_subtypes: Tuple[str, ...], types_by_n: Dict[str, str],
@@ -654,6 +664,11 @@ def _block(elements: Sequence[ET.Element], typ: str, where: str, cited: Tuple[st
                          f"{_words_around(sign_before_a_letter)!r}, which isn't read yet.")
     numerals = tuple(Numeral(piece, start, end)
                      for marking, piece, start, end in joined.marked_ranges if _tag(marking) == 'num')
+    # A <num>'s Roman numeral characters are letters by now, so any left stands outside one
+    numeral_character = _first_roman_numeral_character(joined.pieces)
+    if numeral_character is not None:
+        raise ValueError(f"{where} has a Roman numeral character outside a <num>, in "
+                         f"{_words_around(numeral_character)!r}, which isn't read yet.")
     expansions = tuple(Expansion(text, piece, start, end)
                        for text, piece, start, end in _kept_readings(joined, 'expan'))
     regularized_spellings = tuple(RegularizedSpelling(text, piece, start, end)
@@ -661,8 +676,13 @@ def _block(elements: Sequence[ET.Element], typ: str, where: str, cited: Tuple[st
     notes_to_check_against_the_page = tuple(
         NoteToCheckAgainstThePage(reference, ' '.join(text.split()), shapes)
         for text, shapes in joined.texts_and_shapes_of_notes_to_check_against_the_page)
-    renditions = tuple(Rendition(rendition, piece, start, end) for marking, piece, start, end in joined.marked_ranges
-                       if (rendition := _rendition_of(marking)) is not None)
+    renditions = (*(Rendition(rendition, piece, start, end) for marking, piece, start, end in joined.marked_ranges
+                    if (rendition := _rendition_of(marking)) is not None),
+                  *joined.renditions_typed_with_characters)
+    overline_between_two_bars = _first_overline_between_two_bars(joined.pieces, renditions)
+    if overline_between_two_bars is not None:
+        raise ValueError(f"{where} has two bars around an overline outside a <num>, in "
+                         f"{_words_around(overline_between_two_bars)!r}, which isn't read yet.")
     return TextBlock(typ, n, reference, joined.pieces, is_deleted, joined.notes, marks, numerals, expansions,
                      joined.added_quotation_marks, regularized_spellings, notes_to_check_against_the_page, misprints,
                      code_switches, renditions)
@@ -819,6 +839,23 @@ def _first_closing_sign_before_a_letter(pieces: Tuple[Union[str, LostPassage], .
                  for sign in _CLOSING_SIGN_BEFORE_A_LETTER.finditer(piece)), None)
 
 
+def _first_roman_numeral_character(pieces: Tuple[Union[str, LostPassage], ...]) -> _CharacterOfAText | None:
+    return next((_CharacterOfAText(piece, place) for piece in pieces if isinstance(piece, str)
+                 for place, character in enumerate(piece) if _is_a_roman_numeral_character(character)), None)
+
+
+def _first_overline_between_two_bars(pieces: Tuple[Union[str, LostPassage], ...],
+                                     renditions: Tuple[Rendition, ...]) -> _CharacterOfAText | None:
+    return next((_CharacterOfAText(piece, rendition.start)
+                 for index, piece in enumerate(pieces) if isinstance(piece, str)
+                 for rendition in renditions if (rendition.kind, rendition.piece) == ('overline', index)
+                 and _is_between_two_bars(piece, rendition.start, rendition.end)), None)
+
+
+def _is_between_two_bars(text: str, start: int, end: int) -> bool:
+    return text[start - 1:start] == _FRAME_BAR == text[end:end + 1]
+
+
 def _words_around(character: _CharacterOfAText) -> str:
     """Returns the word that holds the character, with the word before it and the word after it"""
     before = cast(re.Match[str], re.search(r'(?:\S+\s+)?\S*\Z', character.text[:character.place])).group()
@@ -854,6 +891,9 @@ def _inline(element: ET.Element, where: str, tags: Tuple[str, ...], chains: _Quo
             *rends, last = _TYPOGRAPHY_RENDS_READ
             raise ValueError(f"{where} holds <{tag} rend=\"{child.get('rend', '')}\">, but only {', '.join(rends)} "
                              f"and {last} typography is read there.")
+        if tag == 'num' and not set(_rend_words(child)) <= set(_NUMERAL_REND_WORDS_READ):
+            raise ValueError(f"{where} holds <num rend=\"{child.get('rend')}\">, but only "
+                             f"{' and '.join(_NUMERAL_REND_WORDS_READ)} are read in a numeral's rend.")
         is_a_code_switch = _language_of_a_code_switch(child, in_a_code_switch, where) is not None
         read_in_a_code_switch = in_a_code_switch or is_a_code_switch
         is_rendered = _rendition_of(child) is not None
@@ -861,8 +901,15 @@ def _inline(element: ET.Element, where: str, tags: Tuple[str, ...], chains: _Quo
         if tag in _READ_AS_TEXT_TAGS:
             marking_tags = _READ_AS_MARKED_TEXT_IN_A_CODE_SWITCH_TAGS if read_in_a_code_switch \
                 else _READ_AS_MARKED_TEXT_TAGS
-            read = [_marked_by(piece, child) if tag in marking_tags or is_rendered else piece
-                    for piece in _inline(child, where, tags, chains, read_in_a_code_switch)]
+            is_a_numeral = tag == 'num' and not read_in_a_code_switch
+            read = [_marked_by(read_piece, child) if tag in marking_tags or is_rendered else read_piece
+                    for piece in _inline(child, where, tags, chains, read_in_a_code_switch)
+                    for read_piece in (_numeral_s_characters_read(piece) if is_a_numeral else [piece])]
+            text_read = ''.join(piece.text for piece in read if isinstance(piece, _MarkedText))
+            if tag in _TYPOGRAPHY_TAGS and _rendition_of(child) in _RENDITIONS_OF_A_NUMERAL \
+                    and not _NUMERAL_S_LETTERS.fullmatch(text_read):
+                raise ValueError(f"{where} holds <{tag} rend=\"{child.get('rend')}\"> around {text_read!r}, but only "
+                                 f"a numeral's letters are read under an overline or in a box.")
         elif tag in _QUOTATION_TAGS:
             read = [_marked_by(piece, child) if is_rendered else piece
                     for piece in _quoted(child, where, tags, chains, read_in_a_code_switch)]
@@ -937,9 +984,55 @@ def _marked_by(piece: _InlinePiece, element: ET.Element) -> _InlinePiece:
 
 def _rendition_of(element: ET.Element) -> str | None:
     """Returns the dataset's name for the rendition that a word of the element's rend gives its letters"""
-    words = (element.get('rend') or '').replace(';', ' ').split() if _tag(element) in _TAGS_RENDERED_BY_THEIR_REND \
-        else []
+    words = _rend_words(element) if _tag(element) in _TAGS_RENDERED_BY_THEIR_REND else []
     return next((_RENDITIONS_BY_REND[word] for word in words if word in _RENDITIONS_BY_REND), None)
+
+
+def _rend_words(element: ET.Element) -> Sequence[str]:
+    return (element.get('rend') or '').replace(';', ' ').split()
+
+
+class _RenderedCharacter(NamedTuple):
+    character: str
+    rendition: str | None
+
+
+def _numeral_s_characters_read(piece: _InlinePiece) -> _InlinePieces:
+    """Returns a numeral's text with Unicode's Roman numeral characters read as their letters, and with the overlines
+    and the frames that the edition types as characters read as the renditions of the letters under them"""
+    if not isinstance(piece, _MarkedText):
+        return [piece]
+    text = ''.join(unicodedata.normalize('NFKC', character) if _is_a_roman_numeral_character(character)
+                   else character for character in piece.text)
+    return [_numeral_s_piece_of_one_rendition(piece, rendition, run)
+            for rendition, run in itertools.groupby(_rendered_characters(text), key=lambda each: each.rendition)]
+
+
+def _numeral_s_piece_of_one_rendition(piece: _MarkedText, rendition: str | None,
+                                      run: Iterable[_RenderedCharacter]) -> _InlinePiece:
+    return piece._replace(text=''.join(each.character for each in run), rendition_typed_with_characters=rendition)
+
+
+def _is_a_roman_numeral_character(character: str) -> bool:
+    return 'ROMAN NUMERAL' in unicodedata.name(character, '')
+
+
+def _rendered_characters(numeral: str) -> List[_RenderedCharacter]:
+    """Returns a numeral's characters, each with the rendition that the characters typed around it give, which leave
+    the text: an overline after a letter, and two bars around all of them for a box, with the overlines for its top"""
+    frame = _FRAMED_NUMERAL.fullmatch(numeral)
+    framed = frame.group(1) if frame is not None else numeral
+    overlined = [_RenderedCharacter(character, 'overline' if _is_overlined(framed, place) else None)
+                 for place, character in enumerate(framed) if not _is_an_overline_after_a_letter(framed, place)]
+    return [character._replace(rendition='box') for character in overlined] if frame is not None else overlined
+
+
+def _is_overlined(text: str, place: int) -> bool:
+    return text[place + 1:place + 2] == _COMBINING_OVERLINE
+
+
+def _is_an_overline_after_a_letter(text: str, place: int) -> bool:
+    return text[place] == _COMBINING_OVERLINE and text[place - 1:place].isalpha()
 
 
 def _reading_in_the_text_of(choice: ET.Element, where: str) -> ET.Element:
@@ -969,6 +1062,7 @@ def _joined(inline_pieces: _InlinePieces) -> _JoinedText:
     notes: List[Note] = []
     texts_and_shapes_of_notes_to_check_against_the_page: List[Tuple[str, Tuple[str, ...]]] = []
     added_quotation_marks: List[AddedQuotationMark] = []
+    renditions_typed_with_characters: List[Rendition] = []
     for position, inline_piece in enumerate(inline_pieces):
         last = joined[-1] if joined else None
         if isinstance(inline_piece, _InlineNote):
@@ -998,9 +1092,13 @@ def _joined(inline_pieces: _InlinePieces) -> _JoinedText:
             if quotation_mark_to_add is not None:
                 added_quotation_marks.append(AddedQuotationMark(
                     quotation_mark_to_add.opens, quotation_mark_to_add.pair_by_rend, index, end - 1, end))
+            rendition = inline_piece.rendition_typed_with_characters
+            if rendition is not None:
+                renditions_typed_with_characters.append(
+                    Rendition(rendition, index, end - len(inline_piece.text), end))
     return _JoinedText(tuple(joined), _ranges(ranges_by_element_id_and_piece), tuple(notes),
                        tuple(added_quotation_marks), tuple(texts_and_shapes_of_notes_to_check_against_the_page),
-                       _ranges(ranges_by_code_switch_id_and_piece))
+                       _ranges(ranges_by_code_switch_id_and_piece), tuple(renditions_typed_with_characters))
 
 
 def _extend_the_range(ranges_by_element_id_and_piece: Dict[Tuple[int, int], Tuple[ET.Element, int, int]],

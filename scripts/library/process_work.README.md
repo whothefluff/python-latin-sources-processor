@@ -37,7 +37,8 @@ The script performs the following key functions:
     words set in italics or in bold
     (`<hi rend="italic">`, `"italics"`, `"ital"` or `"bold"`, and `<emph>` with the same `rend`,
     and a `<q>` or a `<quote>` with one of those words in its `rend`),
-    numerals (`<num>`),
+    numerals (`<num>`, whose `rend` can have `overline` and `smallcaps`),
+    numerals overlined or in a box (`<hi rend="overline">` or `"box"`, and `<emph>` with the same `rend`),
     regularized words that have no other spelling beside them (`<reg>` outside a `<choice>`),
     names and their parts (`<persName>`, `<placeName>`, `<name>`, `<forename>`, `<surname>`, `<addName>`, `<genName>`),
     unclear letters (`<unclear>`) and words tagged as words (`<w>`),
@@ -61,7 +62,15 @@ The script performs the following key functions:
     Outside a code-switch, a hyphen right after a letter in a paragraph raises too,
     and in a verse one with a letter after it, white space aside:
     the hyphen of a printed line that cuts a word in two, since a poet can divide a word at a verse's end alone.
-    A combining mark outside a code-switch raises in any verse, title or paragraph, since no rule reads one yet.
+    A combining mark outside a code-switch raises in any verse, title or paragraph, since no rule reads one yet,
+    but for an overline typed after a letter inside a `<num>`:
+    that letter is overlined, and the overline leaves the text.
+    Two bars typed around all of a `<num>`'s letters put them in a box, and leave the text too,
+    with the overlines that make the box's top (`|ⅽ̅ⅹ̅|`).
+    Two bars around an overline outside a `<num>` raise, through a note, a page break or a milestone too
+    (`|<hi rend="overline">XIII</hi>|`), since no rule reads them there yet.
+    Inside a `<num>`, Unicode's Roman numeral characters are their letters (`ⅹ` is `x`),
+    and one outside a `<num>` raises, since no rule reads one there.
     A closing sign (`.`, `!`, `?`, `:`, `,`, `;`, `)` or `]`) straight before a letter raises in the text of any block,
     through a note, a page break or a milestone too (`mihi?crede`):
     most often a space that the edition misses, and otherwise a sign inside a word that no rule reads yet.
@@ -131,14 +140,17 @@ The script performs the following key functions:
     so with `{'section': 'POEM'}` its sections are poems, which hold verses and are prologues where their `n` says so.
     Only the subtypes that are read can be configured (book, poem, chapter, section, act, scene).
     Any other structure raises, rather than being guessed at,
-    and so does typography of any other `rend`, which can change what the text says:
-    an overline multiplies a numeral by a thousand.
+    and so do typography of any other `rend`, an overline or a box around anything but a numeral's letters,
+    and a `<num>` with another word in its `rend`, since each can change the text's meaning:
+    an overline multiplies a numeral by a thousand, and a box by a hundred thousand.
 2.  **Segments** the text into individual tokens (words, punctuation, etc.)
     and normalizes digraphs (`æ` → `ae`, `œ` → `oe`)
     and takes out the acutes that mark the ictus (`audácior` → `audacior`, kept in `ictusBitMask`)
     to maintain skeleton identity with macronized forms.
-    Each character that the edition prints in italics or in bold, punctuation and a quotation's marks included,
-    has its bit in its token's `italicBitMask` or `boldBitMask` (`PIPELINE_CONTRACT.md`, section 1).
+    Each character that the edition prints in italics, in bold, overlined or in a box,
+    punctuation and a quotation's marks included,
+    has its bit in its token's `italicBitMask`, `boldBitMask`, `overlineBitMask` or `boxBitMask`
+    (`PIPELINE_CONTRACT.md`, section 1).
     A rendition that covers only part of a token raises, since it isn't read yet.
     None of Latin's rules applies in a code-switch (`PIPELINE_CONTRACT.md`, section 4):
     a word there is a run of letters that keeps their combining marks, Greek's elision sign `᾽`
@@ -178,8 +190,12 @@ The script performs the following key functions:
     A token inside a `<num>` is a numeral, as the edition says, whatever its shape;
     a `<num>` at the start of a word (`<num>x</num>viri`) leaves it a word, printed short (step 6),
     and one that holds any other part of a token (`HS<num>x</num>`) raises.
+    A token with every letter overlined or in a box is a numeral too, even one that Morpheus reads as a word
+    (`<hi rend="overline">vi</hi>`).
     Work-specific overrides can reclassify individual tokens via the work's `token_overrides`
     (`WORK_SPECIFIC_TOKEN_OVERRIDES` in Phaedrus's script).
+    An overline or a box on a token of any other type than a numeral raises, the overrides applied,
+    since only a numeral takes one.
 4.  **Determines Proper Noun State**: For each word, it queries a local Morpheus API
     to determine if the word is a common noun (0), a proper noun (1), or could be either (2),
     based on both its dictionary form and its context in the text.

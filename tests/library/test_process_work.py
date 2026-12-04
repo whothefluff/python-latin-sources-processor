@@ -1249,6 +1249,78 @@ def test_a_rendition_that_covers_only_part_of_a_token_raises(monkeypatch, tmp_pa
                                    _CARMEN_WORK)
 
 
+_NUMERI_NOTATI = re.sub(
+    r'<p>.*</p>', '<p>tradit <hi rend="overline">CCCCL</hi>, de HS <num rend="smallcaps; overline">dc</num>, eique '
+                  '<emph rend="box"><num>cccc</num></emph>, domum <num n="35,000" rend="smallcaps">x̅x̅x̅v̅</num> et '
+                  '<num n="13,400,000" rend="smallcaps">|ⅽ̅ⅹ̅ⅹ̅ⅹ̅ⅰ̅ⅰ̅ⅰ̅ⅰ̅|</num>, equites '
+                  '<num rend="smallcaps">ⅽⅽⅽ</num> <hi rend="overline">vi</hi>.</p>', _NUMERI)
+_NUMERI_NOTATI_WORK = _COMMENTARIUS_WORK._replace(
+    expansions={2: 'quadringenta quīnquāgintā mīlia', 6: 'sescenta mīlia', 9: 'quadringentiēs',
+                12: 'trīgintā quīnque mīlia', 14: 'centiēs trīciēs quater', 17: 'trecentōs', 18: 'sex mīlia'})
+
+
+def test_each_letter_of_a_numeral_that_the_edition_overlines_or_puts_in_a_box_has_its_bit_in_the_mask_of_its_token(
+        monkeypatch, tmp_path):
+    _morpheus(monkeypatch, {"vi": _entry("vis", "vi")})
+    _macronizer_echoes(monkeypatch)
+
+    process_work.process_verse(_NUMERI_NOTATI, tmp_path, _NUMERI_NOTATI_WORK)
+    process_work.validate_csv_files(_NUMERI_NOTATI, tmp_path, _NUMERI_NOTATI_WORK)
+
+    assert _masks(tmp_path)[1:] == [
+        ("tradit", 0, 0, 0, 0), ("CCCCL", 0, 0, 0b11111, 0), (",", 0, 0, 0, 0), ("de", 0, 0, 0, 0),
+        ("HS", 0, 0, 0, 0), ("dc", 0, 0, 0b11, 0), (",", 0, 0, 0, 0), ("eique", 0, 0, 0, 0), ("cccc", 0, 0, 0, 0b1111),
+        (",", 0, 0, 0, 0), ("domum", 0, 0, 0, 0), ("xxxv", 0, 0, 0b1111, 0), ("et", 0, 0, 0, 0),
+        ("cxxxiiii", 0, 0, 0, 0b11111111), (",", 0, 0, 0, 0), ("equites", 0, 0, 0, 0), ("ccc", 0, 0, 0, 0),
+        ("vi", 0, 0, 0b11, 0), (".", 0, 0, 0, 0)]
+
+
+@pytest.mark.parametrize("rendered, expansion", [
+    ('<hi rend="overline">vi</hi>', 'sex mīlia'),
+    ('<emph rend="box">vi</emph>', 'sescenta mīlia'),
+], ids=["overlined", "in a box"])
+def test_a_token_with_every_letter_overlined_or_in_a_box_is_a_numeral_even_one_that_morpheus_reads_as_a_word(
+        monkeypatch, tmp_path, rendered, expansion):
+    _morpheus(monkeypatch, {"vi": _entry("vis", "vi")})
+    _macronizer_echoes(monkeypatch)
+    numerus = re.sub(r'<p>.*</p>', f'<p>equites {rendered}.</p>', _NUMERI)
+    work = _COMMENTARIUS_WORK._replace(expansions={2: expansion})
+
+    process_work.process_verse(numerus, tmp_path, work)
+    process_work.validate_csv_files(numerus, tmp_path, work)
+
+    contents = pd.read_csv(tmp_path / "work_contents.csv")
+    assert list(zip(contents["word"], contents["tokenType"]))[1:] == [("equites", 1), ("vi", 3), (".", 4)]
+
+
+@pytest.mark.parametrize("paragraph, token_overrides, token, rendition", [
+    ('equites <hi rend="overline">vi</hi>.', {2: TokenType.WORD}, 'vi', 'overline'),
+    ('equites <emph rend="box">vi</emph>.', {2: TokenType.WORD}, 'vi', 'box'),
+], ids=["an overline on a word by the overrides", "a box on a word by the overrides"])
+def test_an_overline_or_a_box_on_a_token_that_isn_t_a_numeral_by_its_type_raises(
+        monkeypatch, tmp_path, paragraph, token_overrides, token, rendition):
+    _morpheus(monkeypatch, {"vi": _entry("vis", "vi")})
+    _macronizer_echoes(monkeypatch)
+
+    with pytest.raises(ValueError, match="^" + re.escape(
+            f"{_COMMENTARIUS_WORK.edition_urn}: the {rendition} rendition at 1.1.1 covers '{token}' (idx 2), a token "
+            f"of type 1, but only a numeral takes an overline or a box.") + "$"):
+        process_work.process_verse(re.sub(r'<p>.*</p>', f'<p>{paragraph}</p>', _NUMERI), tmp_path,
+                                   _COMMENTARIUS_WORK._replace(token_overrides=token_overrides))
+
+
+def test_a_numeral_in_greek_keeps_an_overline_typed_after_its_letter_in_its_word_and_in_the_checks(monkeypatch,
+                                                                                                   tmp_path):
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+    graeca = _GRAECA.replace('ᾱ</num>', 'α\u0305</num>')
+
+    process_work.process_verse(graeca, tmp_path, _GRAECA_WORK)
+    process_work.validate_csv_files(graeca, tmp_path, _GRAECA_WORK)
+
+    assert _masks(tmp_path)[28:30] == [("ἡ", 0, 0, 0, 0), ("α\u0305", 0, 0, 0, 0)]
+
+
 def _carmina(book: str) -> str:
     """Returns a TEI file of Carmen with the book given"""
     return f"""<TEI xmlns="http://www.tei-c.org/ns/1.0">
