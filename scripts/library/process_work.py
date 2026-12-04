@@ -756,6 +756,19 @@ def _has_every_letter_overlined_or_in_a_box(word: str, masks: _CharacterMasks) -
     return (masks.overline | masks.box) == (1 << len(word)) - 1
 
 
+def _positions_from_to(places_of_segments: List[Tuple[int, int] | None], start: Tuple[int, int],
+                       end: Tuple[int, int]) -> List[int]:
+    """Returns the positions of the tokens that start between the two places of a block's pieces, lost passages aside"""
+    return [position for position, place in enumerate(places_of_segments) if place is not None and start <= place < end]
+
+
+def _position_of_the_token_after(places_of_segments: List[Tuple[int, int] | None], place: Tuple[int, int]) -> int:
+    """Returns the position of the first token at the place of a block's pieces or after it, or of the block's last
+    token where none is after it, lost passages aside"""
+    tokens = [(position, each) for position, each in enumerate(places_of_segments) if each is not None]
+    return next((position for position, each in tokens if each >= place), tokens[-1][0])
+
+
 def _with_a_straight_apostrophe_in_each_abbreviation(name: str) -> str:
     in_abbreviations = {place for segment in _segments_of(name) if len(segment.text) > 1
                         for place in range(segment.start, segment.end)}
@@ -820,7 +833,7 @@ class _Numbering:
     next_block_starts_sentence: bool = False
     configuration_problems: List[str] = field(default_factory=list)
     supplementary_counts: Dict[str, int] = field(
-        default_factory=lambda: {"NOTE": 0, "GAP": 0, "ABBR": 0, "LANG": 0, "WORK": 0, "DATE": 0})
+        default_factory=lambda: {"NOTE": 0, "GAP": 0, "ABBR": 0, "LANG": 0, "WORK": 0, "DATE": 0, "BIBL": 0})
     idxs_in_another_language: Set[int] = field(default_factory=set)
 
     def __post_init__(self):
@@ -977,9 +990,8 @@ class _Numbering:
         for note, from_position, to_position in marked:
             self.add_supplementary("NOTE", first + from_position, first + to_position, note)
         for code_switch in block.code_switches:
-            covered = [position for position, place in enumerate(places_of_segments) if place is not None
-                       and (code_switch.first_piece, code_switch.start) <= place
-                       < (code_switch.last_piece, code_switch.end)]
+            covered = _positions_from_to(places_of_segments, (code_switch.first_piece, code_switch.start),
+                                         (code_switch.last_piece, code_switch.end))
             if covered:
                 self.add_supplementary("LANG", first + covered[0], first + covered[-1], code_switch.language)
         for words, covered in work_titles:
@@ -992,6 +1004,13 @@ class _Numbering:
                     f"needs the URN of its edition, or None where the corpus lacks the work")
         for when, covered in whens_of_the_dates:
             self.add_supplementary("DATE", first + covered[0], first + covered[-1], when)
+        for citation in block.citations:
+            covered = _positions_from_to(places_of_segments, (citation.first_piece, citation.start),
+                                         (citation.last_piece, citation.end))
+            self.add_supplementary("BIBL", first + covered[0], first + covered[-1], citation.source)
+        for source in block.sources_of_the_words_after:
+            position = _position_of_the_token_after(places_of_segments, (source.piece, source.place))
+            self.add_supplementary("BIBL", first + position, first + position, source.source)
         self.idxs_in_another_language.update(first + position for position in positions_in_another_language)
         row = [self.work_id, self.node_of(path), block.typ, cnt,
                _with_a_straight_apostrophe_in_each_abbreviation(block.name), self.node_of(parent_path),
@@ -1715,7 +1734,7 @@ def check_contents_not_empty_when_supp_not_empty(errors, work_contents_df, work_
 
 _TEI = '{' + TEI_NAMESPACE + '}'
 _XML_LANG = '{http://www.w3.org/XML/1998/namespace}lang'
-_TAGS_LEFT_OUT_OF_THE_TEXT = (f'{_TEI}note', f'{_TEI}expan')
+_TAGS_LEFT_OUT_OF_THE_TEXT = (f'{_TEI}note', f'{_TEI}expan', f'{_TEI}bibl')
 
 
 def _elements_outside_notes(element: ET.Element) -> Iterator[ET.Element]:
@@ -1764,10 +1783,10 @@ _XML_LANGS_OF_CODE_SWITCHES = (*_GREEK_XML_LANGS, 'latpunic')
 
 def _expected_items(element: ET.Element, chains: _QuotationChains, in_a_code_switch: bool) -> List[_ExpectedItem]:
     """Reads the element by the checks' own rules, not by the walker's code, so that they don't share its mistakes,
-    a character at a time, with the marks around each chain of <q>s. A line break separates two words, and a label of
-    another numbering is left out like its milestone. A <choice> holds only its readings, so the whitespace between
-    them isn't text, and neither is the regularized spelling beside a printed one or the misprint beside its
-    correction. Only Greek typed in beta code goes through the walker's own function"""
+    a character at a time, with the marks around each chain of <q>s. A line break separates two words, a label of
+    another numbering is left out like its milestone, and a source (<bibl>) like a note. A <choice> holds only its
+    readings, so the whitespace between them isn't text, and neither is the regularized spelling beside a printed one
+    or the misprint beside its correction. Only Greek typed in beta code goes through the walker's own function"""
     if element.tag in _TAGS_LEFT_OUT_OF_THE_TEXT or _is_a_label_of_another_numbering(element):
         return []
     if element.tag == f'{_TEI}gap':

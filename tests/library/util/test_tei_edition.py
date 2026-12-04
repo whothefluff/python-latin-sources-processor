@@ -5,10 +5,10 @@ from typing import cast
 
 import pytest
 
-from scripts.library.util.tei_edition import (AddedQuotationMark, Date, Division, EditorialMark, Expansion, LemmaMatch,
-                                              LostPassage, Misprint, Note, NoteToCheckAgainstThePage, Numeral,
-                                              RegularizedSpelling, Rendition, CodeSwitch, TextBlock, WorkTitle,
-                                              read_edition)
+from scripts.library.util.tei_edition import (AddedQuotationMark, Citation, Date, Division, EditorialMark, Expansion,
+                                              LemmaMatch, LostPassage, Misprint, Note, NoteToCheckAgainstThePage,
+                                              Numeral, RegularizedSpelling, Rendition, CodeSwitch,
+                                              SourceOfTheWordsAfter, TextBlock, WorkTitle, read_edition)
 
 _BOOKS_AND_POEMS = ('book', 'poem')
 _POEMS = ('poem',)
@@ -64,10 +64,10 @@ def _verse(n: str, reference: str, *pieces, deleted=False, notes=(), marks=(), e
 
 def _paragraph(reference: str, *pieces, notes=(), marks=(), numerals=(), added_quotation_marks=(),
                notes_to_check_against_the_page=(), misprints=(), code_switches=(), renditions=(),
-               work_titles=(), dates=()) -> TextBlock:
+               work_titles=(), dates=(), citations=(), sources_of_the_words_after=()) -> TextBlock:
     return TextBlock('PARA', None, reference, pieces, False, _notes(notes), marks, numerals, (),
                      added_quotation_marks, (), notes_to_check_against_the_page, misprints, code_switches,
-                     renditions, work_titles, dates)
+                     renditions, work_titles, dates, citations, sources_of_the_words_after)
 
 
 def _title(reference: str, text: str) -> TextBlock:
@@ -1451,6 +1451,47 @@ def test_a_date_is_read_as_its_text_and_one_with_a_when_in_its_range_with_the_wh
         Division('BOOK', '1', (_paragraph(
             '1', 'Filiolo me auctum scito L. Iulio Caesare, C. Marcio Figulo consulibus, pridie Kal. Febr.',
             dates=(Date('-0065', 0, 24, 69),)),), ()),)
+
+
+def test_a_citation_is_read_as_its_quotations_with_its_source_and_a_source_in_an_empty_bibl_s_n_at_its_place():
+    edition = _edition(_chapter('4', '<p><cit> <bibl>Lactant. Div.\n Inst. 5.18.4</bibl> <quote>Vult plane virtus '
+                                     'honorem<gap reason="lost"/> . Quam tamen</quote> </cit></p>'
+                                     '<p><cit> <bibl/> <quote>Nostrae contra duo decim tabulae</quote> </cit></p>'
+                                     '<p><cit><quote rend="spacing">commentarios scripsit</quote></cit></p>'
+                                     '<p>benedicti, <bibl n="Eph. IV, 30."/> nolite contristare</p>'
+                                     '<p><bibl n="Ies. V, 4."/> decursum thesaurum</p>'
+                                     '<p>habere thesaurum. <bibl n="Matth. VI. 21."/></p>'))
+
+    assert read_edition(edition, _CHAPTERS, {}, {}) == (
+        Division('CHAP', '4', (
+            _paragraph('4', '  Vult plane virtus honorem', LostPassage('lost'), ' . Quam tamen ',
+                       citations=(Citation('Lactant. Div. Inst. 5.18.4', 0, 0, 2, 14),)),
+            _paragraph('4', '  Nostrae contra duo decim tabulae '),
+            _paragraph('4', 'commentarios scripsit'),
+            _paragraph('4', 'benedicti,  nolite contristare',
+                       sources_of_the_words_after=(SourceOfTheWordsAfter('Eph. IV, 30.', 0, 11),)),
+            _paragraph('4', ' decursum thesaurum',
+                       sources_of_the_words_after=(SourceOfTheWordsAfter('Ies. V, 4.', 0, 0),)),
+            _paragraph('4', 'habere thesaurum. ',
+                       sources_of_the_words_after=(SourceOfTheWordsAfter('Matth. VI. 21.', 0, 18),))), ()),)
+
+
+def test_an_empty_bibl_straight_in_a_chapter_is_left_out():
+    edition = _edition(_chapter('4', '<p>deo materia</p><bibl n="Cap. V."/><p>Sed deus deus est</p>'))
+
+    assert read_edition(edition, _CHAPTERS, {}, {}) == (
+        Division('CHAP', '4', (_paragraph('4', 'deo materia'), _paragraph('4', 'Sed deus deus est')), ()),)
+
+
+@pytest.mark.parametrize("chapter, where", [
+    ('<p><bibl>Priscian 6.1.5</bibl> hoc iudicium sic exspectatur</p>', 'the edition > chapter 4 > p'),
+    ('<p>deo materia</p><bibl>Cap. V.</bibl><p>Sed deus deus est</p>', 'the edition > chapter 4'),
+], ids=["in a paragraph", "straight in a chapter"])
+def test_a_bibl_with_text_outside_a_cit_raises(chapter, where):
+    with pytest.raises(ValueError, match="^" + re.escape(
+            f"{where} holds a <bibl> with text outside a <cit>, which isn't read, since only a <cit> ties a source to "
+            f"its words.") + "$"):
+        read_edition(_edition(_chapter('4', chapter)), _CHAPTERS, {}, {})
 
 
 @pytest.mark.parametrize("paragraph, error", [

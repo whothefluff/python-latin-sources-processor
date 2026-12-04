@@ -211,3 +211,7 @@ and its `val` holds, by its `typ`, one of these:
   or the title's words, one space between each two, where the corpus lacks the work.
 * `DATE`: the `when` of a date in the text, over the date's words, character for character: `-0065`.
   So `val` is text in every row.
+* `BIBL`: the source that the edition gives for a quotation, over the quotation's words,
+  with a lost passage between two of them and none at either end.
+  Where nothing marks the quotation's end, the row is over the token after the source's place,
+  or over the one before it at its block's end (`Eph. IV, 30.`).

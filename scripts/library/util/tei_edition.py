@@ -27,7 +27,7 @@ _PARTS_BY_DIVISION_KIND: Dict[str, Tuple[str, ...]] = {
     'edition': ('div', 'l', 'sp', 'gap', 'milestone', 'lb', 'pb'),
     'book': ('head', 'div', 'l', 'lg', 'p', 'gap', 'note', 'milestone', 'lb', 'pb'),
     'poem': ('head', 'div', 'l', 'lg', 'sp', 'p', 'gap', 'note', 'milestone', 'lb', 'pb'),
-    'chapter': ('head', 'div', 'p', 'gap', 'note', 'milestone', 'lb', 'pb'),
+    'chapter': ('head', 'div', 'p', 'gap', 'note', 'milestone', 'lb', 'pb', 'bibl'),
     'section': ('head', 'p', 'gap', 'note', 'milestone', 'lb', 'pb'),
     'act': ('head', 'div', 'note', 'milestone', 'lb', 'pb'),
     'scene': ('head', 'sp', 'l', 'gap', 'note', 'milestone', 'lb', 'pb'),
@@ -80,7 +80,9 @@ _READ_AS_TEXT_TAGS = (*_READ_AS_PLAIN_TEXT_TAGS, *_CODE_SWITCH_FOREIGN_TAGS, *_T
                       *_READ_AS_MARKED_TEXT_TAGS)
 _QUOTATION_TAGS = ('q',)
 _TAGS_RENDERED_BY_THEIR_REND = (*_TYPOGRAPHY_TAGS, *_QUOTATION_TAGS, 'quote', 'num')
-_READ_EACH_IN_ITS_OWN_WAY_TAGS = ('choice', 'abbr', 'lb', 'gap', 'note')
+_CITATION_TAGS = ('cit',)
+_SOURCE_TAGS = ('bibl',)
+_READ_EACH_IN_ITS_OWN_WAY_TAGS = ('choice', 'abbr', 'lb', 'gap', 'note', *_CITATION_TAGS, *_SOURCE_TAGS)
 _LEFT_OUT_TAGS = ('milestone', 'pb', 'space')
 #: A note may be in any language, and a heading in a language that isn't read becomes a note
 _READ_IN_ANY_LANGUAGE_TAGS = ('head', 'note')
@@ -184,6 +186,24 @@ class Date(NamedTuple):
     end: int
 
 
+class Citation(NamedTuple):
+    """A quotation that the edition gives with its source, the text of the <bibl> beside it in its <cit>: from a place
+    in one of its block's pieces to a place in the same piece or a later one"""
+    source: str
+    first_piece: int
+    start: int
+    last_piece: int
+    end: int
+
+
+class SourceOfTheWordsAfter(NamedTuple):
+    """A source that the edition gives in the n of an empty <bibl>, for the words after it: its place in one of its
+    block's pieces"""
+    source: str
+    piece: int
+    place: int
+
+
 class CodeSwitch(NamedTuple):
     """A passage of a block's text in another language than Latin"""
     language: str
@@ -252,6 +272,8 @@ class TextBlock(NamedTuple):
     renditions: Tuple[Rendition, ...] = ()
     work_titles: Tuple[WorkTitle, ...] = ()
     dates: Tuple[Date, ...] = ()
+    citations: Tuple[Citation, ...] = ()
+    sources_of_the_words_after: Tuple[SourceOfTheWordsAfter, ...] = ()
 
     @property
     def name(self) -> str:
@@ -310,6 +332,7 @@ class _MarkedText(NamedTuple):
     holds_the_place_of: _QuotationMarkToAdd | None = None
     element_of_its_code_switch: ET.Element | None = None
     rendition_typed_with_characters: str | None = None
+    source_of_the_words_after: str | None = None
 
 
 class _QuotationChains(NamedTuple):
@@ -347,6 +370,7 @@ class _JoinedText(NamedTuple):
     texts_and_shapes_of_notes_to_check_against_the_page: Tuple[Tuple[str, Tuple[str, ...]], ...]
     ranges_of_the_code_switches: Tuple[_MarkedRange, ...]
     renditions_typed_with_characters: Tuple[Rendition, ...]
+    sources_of_the_words_after: Tuple[SourceOfTheWordsAfter, ...]
 
 
 def read_edition(root: ET.Element, cited_division_subtypes: Tuple[str, ...], types_by_n: Dict[str, str],
@@ -537,6 +561,8 @@ def _parts_and_notes(children: List[ET.Element], holder: str, where: str, cited:
             raise _not_read(child, where, f"in {_with_its_article(_DIVISION_KIND_NAMES[holder])}")
         if _is_in_a_language_not_read(child) and _tag(child) not in _READ_IN_ANY_LANGUAGE_TAGS:
             raise _in_a_language_not_read(child, where)
+        if _is_a_source_with_text(child):
+            raise _source_with_text_outside_a_citation(where)
     division_kind = _division_kind_held(children, holder, where, types_by_subtype)
     text_of_its_own = next((child for child in children if _tag(child) in _TEXT_OF_ITS_OWN_TAGS), None)
     if division_kind is not None and text_of_its_own is not None:
@@ -719,9 +745,13 @@ def _block(elements: Sequence[ET.Element], typ: str, where: str, cited: Tuple[st
     ranges_of_dates = (each for each in joined.marked_ranges if _tag(each.marking) in _DATE_TAGS)
     dates = tuple(Date(when, piece, start, end) for marking, piece, start, end in ranges_of_dates
                   if (when := marking.get('when')) is not None)
+    citations = tuple(Citation(source, first.piece, first.start, last.piece, last.end)
+                      for first, last in _first_and_last_ranges_of_each_element(
+                          tuple(each for each in joined.marked_ranges if _tag(each.marking) in _CITATION_TAGS))
+                      if (source := _source_of_a_citation(first.marking)))
     return TextBlock(typ, n, reference, joined.pieces, is_deleted, joined.notes, marks, numerals, expansions,
                      joined.added_quotation_marks, regularized_spellings, notes_to_check_against_the_page, misprints,
-                     code_switches, renditions, work_titles, dates)
+                     code_switches, renditions, work_titles, dates, citations, joined.sources_of_the_words_after)
 
 
 def _inline_of_a_block(element: ET.Element, read: ET.Element, where: str, chains: _QuotationChains,
@@ -747,13 +777,23 @@ def _is_greek(element: ET.Element) -> bool:
 
 def _code_switches(ranges: Tuple[_MarkedRange, ...]) -> Tuple[CodeSwitch, ...]:
     """Returns each element's code-switch, from the start of its first range to the end of its last"""
+    return tuple(CodeSwitch(_LANGUAGE_CODES_BY_XML_LANG[cast(str, first.marking.get(_XML_LANG))],
+                            first.piece, first.start, last.piece, last.end)
+                 for first, last in _first_and_last_ranges_of_each_element(ranges))
+
+
+def _first_and_last_ranges_of_each_element(ranges: Tuple[_MarkedRange, ...]
+                                           ) -> List[Tuple[_MarkedRange, _MarkedRange]]:
     ranges_by_element: Dict[int, List[_MarkedRange]] = {}
     for marked_range in ranges:
         ranges_by_element.setdefault(id(marked_range.marking), []).append(marked_range)
-    return tuple(CodeSwitch(_LANGUAGE_CODES_BY_XML_LANG[cast(str, first.marking.get(_XML_LANG))],
-                            first.piece, first.start, last.piece, last.end)
-                 for first, last in ((ranges_of_one[0], ranges_of_one[-1])
-                                     for ranges_of_one in ranges_by_element.values()))
+    return [(ranges_of_one[0], ranges_of_one[-1]) for ranges_of_one in ranges_by_element.values()]
+
+
+def _source_of_a_citation(citation: ET.Element) -> str:
+    """Returns the text of the <cit>'s <bibl>, with its spaces collapsed, or nothing where it has none"""
+    source = citation.find(f'{_TEI}bibl')
+    return ' '.join(''.join(source.itertext()).split()) if source is not None else ''
 
 
 def _with_a_space_between(pieces_of_each: Iterable[_InlinePieces]) -> _InlinePieces:
@@ -937,6 +977,8 @@ def _inline(element: ET.Element, where: str, tags: Tuple[str, ...], chains: _Quo
             *rends, last = _TYPOGRAPHY_RENDS_READ
             raise ValueError(f"{where} holds <{tag} rend=\"{child.get('rend', '')}\">, but only {', '.join(rends)} "
                              f"and {last} typography is read there.")
+        if _is_a_source_with_text(child) and _tag(element) not in _CITATION_TAGS:
+            raise _source_with_text_outside_a_citation(where)
         if tag == 'num' and not set(_rend_words(child)) <= set(_NUMERAL_REND_WORDS_READ):
             raise ValueError(f"{where} holds <num rend=\"{child.get('rend')}\">, but only "
                              f"{' and '.join(_NUMERAL_REND_WORDS_READ)} are read in a numeral's rend.")
@@ -972,6 +1014,12 @@ def _inline(element: ET.Element, where: str, tags: Tuple[str, ...], chains: _Quo
             read = [_marked_by(piece, child)
                     for piece in _inline(child, where, _LEFT_OUT_OF_AN_ABBREVIATION_TAGS, chains,
                                          read_in_a_code_switch)]
+        elif tag in _CITATION_TAGS:
+            read = [_marked_by(piece, child) for piece in _inline(child, where, tags, chains, read_in_a_code_switch)]
+        elif tag in _SOURCE_TAGS and _tag(element) in _CITATION_TAGS:
+            read = []
+        elif tag in _SOURCE_TAGS:
+            read = [_MarkedText('', source_of_the_words_after=child.get('n'))]
         elif tag == 'lb':
             read = [_MarkedText(' ')]
         elif tag == 'gap':
@@ -984,6 +1032,16 @@ def _inline(element: ET.Element, where: str, tags: Tuple[str, ...], chains: _Quo
         pieces.extend(_in_the_code_switch_of(child, read, where) if is_a_code_switch else read)
         pieces.append(_MarkedText(child.tail or ''))
     return pieces
+
+
+def _is_a_source_with_text(element: ET.Element) -> bool:
+    return _tag(element) in _SOURCE_TAGS and bool(''.join(element.itertext()).strip())
+
+
+def _source_with_text_outside_a_citation(where: str) -> ValueError:
+    """Returns the error for a <bibl> with text outside a <cit>, whose source no element ties to its words"""
+    return ValueError(f"{where} holds a <bibl> with text outside a <cit>, which isn't read, since only a <cit> ties a "
+                      f"source to its words.")
 
 
 def _lost_passage(gap: ET.Element, where: str) -> LostPassage:
@@ -1114,6 +1172,7 @@ def _joined(inline_pieces: _InlinePieces) -> _JoinedText:
     texts_and_shapes_of_notes_to_check_against_the_page: List[Tuple[str, Tuple[str, ...]]] = []
     added_quotation_marks: List[AddedQuotationMark] = []
     renditions_typed_with_characters: List[Rendition] = []
+    sources_of_the_words_after: List[SourceOfTheWordsAfter] = []
     for position, inline_piece in enumerate(inline_pieces):
         last = joined[-1] if joined else None
         if isinstance(inline_piece, _InlineNote):
@@ -1131,6 +1190,11 @@ def _joined(inline_pieces: _InlinePieces) -> _JoinedText:
             joined[-1] = last + inline_piece.text
         elif inline_piece.text:
             joined.append(inline_piece.text)
+        source_of_the_words_after = inline_piece.source_of_the_words_after \
+            if isinstance(inline_piece, _MarkedText) else None
+        if source_of_the_words_after is not None:
+            piece, place = (len(joined) - 1, len(last)) if isinstance(last, str) else (len(joined), 0)
+            sources_of_the_words_after.append(SourceOfTheWordsAfter(source_of_the_words_after, piece, place))
         if isinstance(inline_piece, _MarkedText) and inline_piece.text:
             index, end = len(joined) - 1, len(cast(str, joined[-1]))
             for element in inline_piece.marking:
@@ -1149,7 +1213,8 @@ def _joined(inline_pieces: _InlinePieces) -> _JoinedText:
                     Rendition(rendition, index, end - len(inline_piece.text), end))
     return _JoinedText(tuple(joined), _ranges(ranges_by_element_id_and_piece), tuple(notes),
                        tuple(added_quotation_marks), tuple(texts_and_shapes_of_notes_to_check_against_the_page),
-                       _ranges(ranges_by_code_switch_id_and_piece), tuple(renditions_typed_with_characters))
+                       _ranges(ranges_by_code_switch_id_and_piece), tuple(renditions_typed_with_characters),
+                       tuple(sources_of_the_words_after))
 
 
 def _extend_the_range(ranges_by_element_id_and_piece: Dict[Tuple[int, int], Tuple[ET.Element, int, int]],

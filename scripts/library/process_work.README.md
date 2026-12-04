@@ -31,7 +31,7 @@ The script performs the following key functions:
     a scene, speeches and its own verses;
     a section, paragraphs);
     line groups (`<lg>`, also nested) and speeches (`<sp>`, whose `<speaker>` is their title);
-    verses, titles and paragraphs, each with the text of its quotations (`<q>`, `<quote>`),
+    verses, titles and paragraphs, each with the text of its quotations (`<q>`, `<quote>`, `<cit>`),
     words set in capitals (`<hi rend="uppercase">`, and `<emph>` with the same `rend`),
     words set in small capitals (`<hi rend="smallcaps">`, and `<emph>` with the same `rend`),
     words set in italics or in bold
@@ -101,6 +101,13 @@ The script performs the following key functions:
     A title without its entry fails the work, before any call to the macronizer.
     A date with a `when`, `<date when="-0065">L. Iulio Caesare, C. Marcio Figulo consulibus</date>`,
     gets a supplementary `DATE` row over its tokens, with the `when` character for character.
+    A quotation with its source, `<cit><bibl>Diom. GL I, p. 365 Keil</bibl> <quote>Nullum est…</quote></cit>`,
+    is read as its quotations, and gets a supplementary `BIBL` row with its `<bibl>`'s text over their words,
+    with a lost passage between two of them and none at either end.
+    An empty `<bibl>` with the source in its `n` gets one over the token after it,
+    or over the one before it at its block's end,
+    and one straight in a chapter gives no row.
+    A `<bibl>` with text outside a `<cit>` raises, since nothing ties its source to its words.
     A correction that only takes a square bracket out of its misprint raises, unless a deletion holds it:
     the bracket is the print's sign of a deletion, and the edition has no `<del>` for it.
     A division's headings in a row, before its first part, are its one title, with a space between each two,
@@ -321,8 +328,8 @@ The script performs the following key functions:
         The checks join a division's headings in a row into one title by their own code,
         without the headings that become notes.
         A verse, a paragraph or a title is named after its text,
-        without notes, expansions, regularized spellings, misprints beside their corrections
-        and labels of another numbering,
+        without notes, expansions, regularized spellings, misprints beside their corrections,
+        labels of another numbering and sources (`<bibl>`),
         with one space for each run of whitespace or line break between words and none around it,
         and with `[...]` where a passage is lost, so one that is only a lost passage is named `[...]`.
         A title is compared with the name of the division that it heads, which keeps the edition's spelling.

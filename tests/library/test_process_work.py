@@ -1373,6 +1373,66 @@ def test_a_date_with_a_when_gets_a_date_row_over_its_words_with_the_when_as_the_
         columns="workId").values.tolist() == [["DATE", "0", "5", "12", "-0065"]]
 
 
+_FONTES = re.sub(r'<p>.*</p>', '<p>Ait <cit> <bibl>Lactant. Div. Inst. 5.18.4</bibl> <quote>Vult plane virtus '
+                               'honorem<gap reason="lost"/> . Quam tamen</quote> </cit>, benedicti, '
+                               '<bibl n="Eph. IV, 30."/> nolite contristare, <bibl n="Ies. V, 4."/>decursum thesaurum. '
+                               '<bibl n="Matth. VI. 21."/></p><p><bibl n="Rom. VIII, 6."/> sapere carnis.</p>', _NUMERI)
+
+
+def test_a_citation_gets_a_bibl_row_over_its_quotations_and_an_empty_bibl_over_the_token_after_it_or_else_before_it(
+        monkeypatch, tmp_path):
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+
+    process_work.process_verse(_FONTES, tmp_path, _COMMENTARIUS_WORK)
+    process_work.validate_csv_files(_FONTES, tmp_path, _COMMENTARIUS_WORK)
+
+    assert pd.read_csv(tmp_path / "work_content_supplementary.csv").drop(columns="workId").values.tolist() == [
+        ["GAP", 0, 6, 6, "lost"], ["BIBL", 0, 2, 9, "Lactant. Div. Inst. 5.18.4"], ["BIBL", 1, 13, 13, "Eph. IV, 30."],
+        ["BIBL", 2, 16, 16, "Ies. V, 4."], ["BIBL", 3, 18, 18, "Matth. VI. 21."], ["BIBL", 4, 19, 19, "Rom. VIII, 6."]]
+
+
+_FRAGMENTA = re.sub(r'<p>.*</p>', '<p><cit> <bibl>Non. 526M</bibl> <quote>firma mansisset <gap reason="lost"/> '
+                                  '</quote> </cit> et <cit> <bibl>Eulog. 401Or.</bibl> <quote> <gap reason="lost"/> '
+                                  'qui revixisset</quote> </cit> et <cit> <bibl>Non. 290M</bibl> <quote>orbi '
+                                  'terrarum</quote> </cit> <gap reason="lost"/></p>', _NUMERI)
+
+
+def test_a_bibl_row_runs_from_its_quotation_s_first_word_to_its_last_with_a_lost_passage_at_either_end_outside_it(
+        monkeypatch, tmp_path):
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+
+    process_work.process_verse(_FRAGMENTA, tmp_path, _COMMENTARIUS_WORK)
+    process_work.validate_csv_files(_FRAGMENTA, tmp_path, _COMMENTARIUS_WORK)
+
+    assert pd.read_csv(tmp_path / "work_content_supplementary.csv").drop(columns="workId").values.tolist() == [
+        ["GAP", 0, 3, 3, "lost"], ["GAP", 1, 5, 5, "lost"], ["GAP", 2, 11, 11, "lost"], ["BIBL", 0, 1, 2, "Non. 526M"],
+        ["BIBL", 1, 6, 7, "Eulog. 401Or."], ["BIBL", 2, 9, 10, "Non. 290M"]]
+
+
+_SERVIUS = re.sub(r'<p>.*</p>', '<p><cit> <quote rend="italic"> <w>volvitque vices</w> secundum Tullium, qui '
+                                'ait:</quote> <quote>fatum est conexio rerum</quote> <bibl>Serv. ad Vergil. A. '
+                                '3.376</bibl> </cit>.</p>', _NUMERI)
+
+
+def test_a_citation_with_its_source_after_two_quotations_gets_one_bibl_row_over_both_and_the_first_keeps_its_italics(
+        monkeypatch, tmp_path):
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+
+    process_work.process_verse(_SERVIUS, tmp_path, _COMMENTARIUS_WORK)
+    process_work.validate_csv_files(_SERVIUS, tmp_path, _COMMENTARIUS_WORK)
+
+    assert _masks(tmp_path)[1:] == [
+        ("volvitque", 0b111111111, 0, 0, 0), ("vices", 0b11111, 0, 0, 0), ("secundum", 0b11111111, 0, 0, 0),
+        ("Tullium", 0b1111111, 0, 0, 0), (",", 1, 0, 0, 0), ("qui", 0b111, 0, 0, 0), ("ait", 0b111, 0, 0, 0),
+        (":", 1, 0, 0, 0), ("fatum", 0, 0, 0, 0), ("est", 0, 0, 0, 0), ("conexio", 0, 0, 0, 0), ("rerum", 0, 0, 0, 0),
+        (".", 0, 0, 0, 0)]
+    assert pd.read_csv(tmp_path / "work_content_supplementary.csv").drop(columns="workId").values.tolist() == [
+        ["BIBL", 0, 1, 12, "Serv. ad Vergil. A. 3.376"]]
+
+
 def _carmina(book: str) -> str:
     """Returns a TEI file of Carmen with the book given"""
     return f"""<TEI xmlns="http://www.tei-c.org/ns/1.0">
