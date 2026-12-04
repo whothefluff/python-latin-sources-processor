@@ -151,7 +151,8 @@ The script performs the following key functions:
     punctuation and a quotation's marks included,
     has its bit in its token's `italicBitMask`, `boldBitMask`, `overlineBitMask` or `boxBitMask`
     (`PIPELINE_CONTRACT.md`, section 1).
-    A rendition that covers only part of a token raises, since it isn't read yet.
+    A rendition that starts or ends inside a token gives its bit to the characters under it alone:
+    `ne<emph rend="italic">pos ei</emph>us` is the italic `pos` of nepos and the italic `ei` of eius.
     None of Latin's rules applies in a code-switch (`PIPELINE_CONTRACT.md`, section 4):
     a word there is a run of letters that keeps their combining marks, Greek's elision sign `᾽`
     and any hyphen between two of them (`παρ᾽`, `ych-ibarcu`),
@@ -195,7 +196,8 @@ The script performs the following key functions:
     Work-specific overrides can reclassify individual tokens via the work's `token_overrides`
     (`WORK_SPECIFIC_TOKEN_OVERRIDES` in Phaedrus's script).
     An overline or a box on a token of any other type than a numeral raises, the overrides applied,
-    since only a numeral takes one.
+    since only a numeral takes one:
+    a numeral printed against a word (`IIIIstadium`) needs a space in its edition.
 4.  **Determines Proper Noun State**: For each word, it queries a local Morpheus API
     to determine if the word is a common noun (0), a proper noun (1), or could be either (2),
     based on both its dictionary form and its context in the text.

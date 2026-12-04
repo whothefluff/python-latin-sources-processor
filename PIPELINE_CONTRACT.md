@@ -19,6 +19,8 @@ In `work_contents.csv`, the `word` and `macronizedWord` columns MUST have identi
   keep where the edition prints a token in italics, in bold, overlined or in a box:
   bit N for the Nth character of `word`, punctuation included, and for both letters of a ligature's `ae` or `oe`,
   `0` for a token with none.
+  Where a rendition starts or ends inside a token, only the characters that it covers have their bit:
+  `nepos` with `pos` in italics has an `italicBitMask` of 28.
   An overline multiplies a numeral by a thousand and a box by a hundred thousand,
   so a token with either is a numeral (`tokenType` 3).
 

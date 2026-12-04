@@ -1234,21 +1234,6 @@ def test_each_character_that_the_edition_prints_in_italics_or_in_bold_has_its_bi
         ("sic", 0b111, 0, 0, 0), (",", 1, 0, 0, 0), ("ναί", 0b111, 0, 0, 0), ("est", 0, 0, 0, 0), (".", 0, 0, 0, 0)]
 
 
-@pytest.mark.parametrize("rendered, token", [
-    ('ne<emph rend="italic">pos ei</emph>us', 'nepos'),
-    ('<emph rend="italic">im</emph>petu', 'impetu'),
-], ids=["starts inside a token", "ends inside a token"])
-def test_a_rendition_that_covers_only_part_of_a_token_raises(monkeypatch, tmp_path, rendered, token):
-    _morpheus(monkeypatch, {})
-    _macronizer_echoes(monkeypatch)
-
-    with pytest.raises(ValueError, match="^" + re.escape(
-            f"urn:cts:latinLit:fict001.fict001.fict-lat1: the italic rendition at 1.2 covers only part of '{token}', "
-            f"which isn't read yet.") + "$"):
-        process_work.process_verse(_TYPOGRAPHIA.replace('<emph rend="italic">Cæsar</emph>', rendered), tmp_path,
-                                   _CARMEN_WORK)
-
-
 _NUMERI_NOTATI = re.sub(
     r'<p>.*</p>', '<p>tradit <hi rend="overline">CCCCL</hi>, de HS <num rend="smallcaps; overline">dc</num>, eique '
                   '<emph rend="box"><num>cccc</num></emph>, domum <num n="35,000" rend="smallcaps">x̅x̅x̅v̅</num> et '
@@ -1293,10 +1278,31 @@ def test_a_token_with_every_letter_overlined_or_in_a_box_is_a_numeral_even_one_t
     assert list(zip(contents["word"], contents["tokenType"]))[1:] == [("equites", 1), ("vi", 3), (".", 4)]
 
 
+@pytest.mark.parametrize("paragraph, masks", [
+    ('ne<emph rend="italic">pos ei</emph>us', [("nepos", 0b11100, 0, 0, 0), ("eius", 0b11, 0, 0, 0)]),
+    ('<emph rend="italic">im</emph>petu', [("impetu", 0b11, 0, 0, 0)]),
+    ('HS <num rend="smallcaps"><hi rend="overline">xxxviii</hi>dccc</num>',
+     [("HS", 0, 0, 0, 0), ("xxxviiidccc", 0, 0, 0b1111111, 0)]),
+    ('longam CC<hi rend="overline">XLVIII</hi>', [("longam", 0, 0, 0, 0), ("CCXLVIII", 0, 0, 0b11111100, 0)]),
+    ('HS <num n="20,400" rend="smallcaps">ⅹ̅ⅹ̅cd</num>', [("HS", 0, 0, 0, 0), ("xxcd", 0, 0, 0b11, 0)]),
+], ids=["italics that start inside a token and end inside the next", "italics that end inside a token",
+        "an overline on a numeral's first letters", "an overline on a numeral's last letters",
+        "overlines typed after a numeral's first letters"])
+def test_a_rendition_that_starts_or_ends_inside_a_token_gives_its_bit_to_the_characters_that_it_covers_alone(
+        monkeypatch, tmp_path, paragraph, masks):
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+
+    process_work.process_verse(re.sub(r'<p>.*</p>', f'<p>{paragraph}</p>', _NUMERI), tmp_path, _COMMENTARIUS_WORK)
+
+    assert _masks(tmp_path)[1:] == masks
+
+
 @pytest.mark.parametrize("paragraph, token_overrides, token, rendition", [
     ('equites <hi rend="overline">vi</hi>.', {2: TokenType.WORD}, 'vi', 'overline'),
     ('equites <emph rend="box">vi</emph>.', {2: TokenType.WORD}, 'vi', 'box'),
-], ids=["an overline on a word by the overrides", "a box on a word by the overrides"])
+    ('per <hi rend="overline">IIII</hi>stadium', {}, 'IIIIstadium', 'overline'),
+], ids=["an overline on a word by the overrides", "a box on a word by the overrides", "an overline on part of a word"])
 def test_an_overline_or_a_box_on_a_token_that_isn_t_a_numeral_by_its_type_raises(
         monkeypatch, tmp_path, paragraph, token_overrides, token, rendition):
     _morpheus(monkeypatch, {"vi": _entry("vis", "vi")})

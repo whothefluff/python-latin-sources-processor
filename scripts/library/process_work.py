@@ -890,13 +890,6 @@ class _Numbering:
                                                   _code_switch_ranges_in_a_piece(index, piece, block.code_switches))
             places_of_segments.extend((index, segment.start) for segment in piece_segments)
             renditions_of_the_piece = [rendition for rendition in block.renditions if rendition.piece == index]
-            for rendition in renditions_of_the_piece:
-                cut = next((segment.text for segment in piece_segments
-                            if segment.start < rendition.start < segment.end
-                            or segment.start < rendition.end < segment.end), None)
-                if cut is not None:
-                    raise ValueError(f"{self.work.edition_urn}: the {rendition.kind} rendition at {block.reference} "
-                                     f"covers only part of '{cut}', which isn't read yet.")
             positions_in_another_language.update(len(segments) + position for position, segment
                                                  in enumerate(piece_segments) if segment.is_in_another_language)
             notes_over_characters_of_the_piece = [
