@@ -60,6 +60,8 @@ _READ_AS_PLAIN_TEXT_TAGS = ('quote', 'reg', *_NAME_TAGS, 'unclear', 'w')
 _CODE_SWITCH_FOREIGN_TAGS = ('foreign',)
 _TYPOGRAPHY_TAGS = ('hi', 'emph')
 _TYPOGRAPHY_RENDS_READ_AS_TEXT = ('uppercase', 'smallcaps')
+_RENDITIONS_BY_REND = {'italic': 'italic', 'italics': 'italic', 'ital': 'italic', 'bold': 'bold'}
+_TYPOGRAPHY_RENDS_READ = (*_TYPOGRAPHY_RENDS_READ_AS_TEXT, *_RENDITIONS_BY_REND)
 _EDITORIAL_MARKS_BY_TAG = {'add': 'addition', 'del': 'deletion', 'corr': 'correction', 'sic': 'sic'}
 _READ_AS_MARKED_TEXT_TAGS = (*_EDITORIAL_MARKS_BY_TAG, 'num')
 #: Without <num>, since a numeral follows Latin's rules
@@ -67,6 +69,7 @@ _READ_AS_MARKED_TEXT_IN_A_CODE_SWITCH_TAGS = tuple(_EDITORIAL_MARKS_BY_TAG)
 _READ_AS_TEXT_TAGS = (*_READ_AS_PLAIN_TEXT_TAGS, *_CODE_SWITCH_FOREIGN_TAGS, *_TYPOGRAPHY_TAGS,
                       *_READ_AS_MARKED_TEXT_TAGS)
 _QUOTATION_TAGS = ('q',)
+_TAGS_RENDERED_BY_THEIR_REND = (*_TYPOGRAPHY_TAGS, *_QUOTATION_TAGS, 'quote')
 _READ_EACH_IN_ITS_OWN_WAY_TAGS = ('choice', 'abbr', 'lb', 'gap', 'note')
 _LEFT_OUT_TAGS = ('milestone', 'pb', 'space')
 #: A note may be in any language, and a heading in a language that isn't read becomes a note
@@ -145,6 +148,15 @@ class Misprint(NamedTuple):
     end: int
 
 
+class Rendition(NamedTuple):
+    """Part of a block's text that the edition prints in italics or in bold: a range of characters in one of its
+    pieces"""
+    kind: str
+    piece: int
+    start: int
+    end: int
+
+
 class CodeSwitch(NamedTuple):
     """A passage of a block's text in another language than Latin"""
     language: str
@@ -210,6 +222,7 @@ class TextBlock(NamedTuple):
     notes_to_check_against_the_page: Tuple[NoteToCheckAgainstThePage, ...] = ()
     misprints: Tuple[Misprint, ...] = ()
     code_switches: Tuple[CodeSwitch, ...] = ()
+    renditions: Tuple[Rendition, ...] = ()
 
     @property
     def name(self) -> str:
@@ -648,9 +661,11 @@ def _block(elements: Sequence[ET.Element], typ: str, where: str, cited: Tuple[st
     notes_to_check_against_the_page = tuple(
         NoteToCheckAgainstThePage(reference, ' '.join(text.split()), shapes)
         for text, shapes in joined.texts_and_shapes_of_notes_to_check_against_the_page)
+    renditions = tuple(Rendition(rendition, piece, start, end) for marking, piece, start, end in joined.marked_ranges
+                       if (rendition := _rendition_of(marking)) is not None)
     return TextBlock(typ, n, reference, joined.pieces, is_deleted, joined.notes, marks, numerals, expansions,
                      joined.added_quotation_marks, regularized_spellings, notes_to_check_against_the_page, misprints,
-                     code_switches)
+                     code_switches, renditions)
 
 
 def _inline_of_a_block(element: ET.Element, read: ET.Element, where: str, chains: _QuotationChains,
@@ -835,19 +850,22 @@ def _inline(element: ET.Element, where: str, tags: Tuple[str, ...], chains: _Quo
             raise _not_read(child, where, 'there')
         if _is_in_a_language_not_read(child) and tag not in _READ_IN_ANY_LANGUAGE_TAGS:
             raise _in_a_language_not_read(child, where)
-        if tag in _TYPOGRAPHY_TAGS and child.get('rend') not in _TYPOGRAPHY_RENDS_READ_AS_TEXT:
-            raise ValueError(f"{where} holds <{tag} rend=\"{child.get('rend', '')}\">, but only "
-                             f"{' and '.join(_TYPOGRAPHY_RENDS_READ_AS_TEXT)} typography is read there.")
+        if tag in _TYPOGRAPHY_TAGS and child.get('rend') not in _TYPOGRAPHY_RENDS_READ:
+            *rends, last = _TYPOGRAPHY_RENDS_READ
+            raise ValueError(f"{where} holds <{tag} rend=\"{child.get('rend', '')}\">, but only {', '.join(rends)} "
+                             f"and {last} typography is read there.")
         is_a_code_switch = _language_of_a_code_switch(child, in_a_code_switch, where) is not None
         read_in_a_code_switch = in_a_code_switch or is_a_code_switch
+        is_rendered = _rendition_of(child) is not None
         read: _InlinePieces
         if tag in _READ_AS_TEXT_TAGS:
             marking_tags = _READ_AS_MARKED_TEXT_IN_A_CODE_SWITCH_TAGS if read_in_a_code_switch \
                 else _READ_AS_MARKED_TEXT_TAGS
-            read = [_marked_by(piece, child) if tag in marking_tags else piece
+            read = [_marked_by(piece, child) if tag in marking_tags or is_rendered else piece
                     for piece in _inline(child, where, tags, chains, read_in_a_code_switch)]
         elif tag in _QUOTATION_TAGS:
-            read = _quoted(child, where, tags, chains, read_in_a_code_switch)
+            read = [_marked_by(piece, child) if is_rendered else piece
+                    for piece in _quoted(child, where, tags, chains, read_in_a_code_switch)]
         elif tag == 'choice':
             reading = _reading_in_the_text_of(child, where)
             tags_read_in_the_reading = _READ_IN_A_CORRECTION_BESIDE_ITS_MISPRINT_TAGS if _tag(reading) == 'corr' else ()
@@ -915,6 +933,13 @@ def _quoted(element: ET.Element, where: str, tags: Tuple[str, ...], chains: _Quo
 def _marked_by(piece: _InlinePiece, element: ET.Element) -> _InlinePiece:
     """Returns the text with the element among those that mark it, or the lost passage or note as it is"""
     return piece._replace(marking=piece.marking + (element,)) if isinstance(piece, _MarkedText) else piece
+
+
+def _rendition_of(element: ET.Element) -> str | None:
+    """Returns the dataset's name for the rendition that a word of the element's rend gives its letters"""
+    words = (element.get('rend') or '').replace(';', ' ').split() if _tag(element) in _TAGS_RENDERED_BY_THEIR_REND \
+        else []
+    return next((_RENDITIONS_BY_REND[word] for word in words if word in _RENDITIONS_BY_REND), None)
 
 
 def _reading_in_the_text_of(choice: ET.Element, where: str) -> ET.Element:

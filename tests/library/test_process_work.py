@@ -1199,6 +1199,56 @@ def test_an_ictus_marks_only_a_vowel_of_its_word(word, mask, errors):
     assert found == errors
 
 
+_TYPOGRAPHIA = """<TEI xmlns="http://www.tei-c.org/ns/1.0">
+  <teiHeader><fileDesc><titleStmt><title xml:lang="lat">Typographia</title><author>Fictor</author></titleStmt>
+  </fileDesc></teiHeader>
+  <text><body><div type="edition"><div type="textpart" subtype="book" n="1">
+    <l n="1">ardentes dare visa faces: <q rend="italic">Hic quaerite Troiam;</q></l>
+    <l n="2"><emph rend="italic">Cæsar</emph> ait <hi rend="bold">quia</hi>, <hi rend="ital">sic, <foreign
+      xml:lang="grc">ναί</foreign></hi> est.</l>
+  </div></div></body></text>
+</TEI>"""
+
+
+def _masks(output_dir) -> list:
+    contents = pd.read_csv(output_dir / "work_contents.csv")
+    return list(zip(contents["word"], contents["italicBitMask"], contents["boldBitMask"], contents["overlineBitMask"],
+                    contents["boxBitMask"]))
+
+
+def test_each_character_that_the_edition_prints_in_italics_or_in_bold_has_its_bit_in_the_mask_of_its_token(
+        monkeypatch, tmp_path):
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+
+    process_work.process_verse(_TYPOGRAPHIA, tmp_path, _CARMEN_WORK)
+    process_work.validate_csv_files(_TYPOGRAPHIA, tmp_path, _CARMEN_WORK)
+
+    assert list(pd.read_csv(tmp_path / "work_contents.csv").columns)[-5:] == [
+        "ictusBitMask", "italicBitMask", "boldBitMask", "overlineBitMask", "boxBitMask"]
+    assert _masks(tmp_path) == [
+        ("ardentes", 0, 0, 0, 0), ("dare", 0, 0, 0, 0), ("visa", 0, 0, 0, 0), ("faces", 0, 0, 0, 0), (":", 0, 0, 0, 0),
+        ("“", 1, 0, 0, 0), ("Hic", 0b111, 0, 0, 0), ("quaerite", 0b11111111, 0, 0, 0), ("Troiam", 0b111111, 0, 0, 0),
+        (";", 1, 0, 0, 0), ("”", 1, 0, 0, 0),
+        ("Caesar", 0b111111, 0, 0, 0), ("ait", 0, 0, 0, 0), ("quia", 0, 0b1111, 0, 0), (",", 0, 0, 0, 0),
+        ("sic", 0b111, 0, 0, 0), (",", 1, 0, 0, 0), ("ναί", 0b111, 0, 0, 0), ("est", 0, 0, 0, 0), (".", 0, 0, 0, 0)]
+
+
+@pytest.mark.parametrize("rendered, token", [
+    ('ne<emph rend="italic">pos ei</emph>us', 'nepos'),
+    ('<emph rend="italic">im</emph>petu', 'impetu'),
+], ids=["starts inside a token", "ends inside a token"])
+def test_a_rendition_that_covers_only_part_of_a_token_raises(monkeypatch, tmp_path, rendered, token):
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+
+    with pytest.raises(ValueError, match="^" + re.escape(
+            f"urn:cts:latinLit:fict001.fict001.fict-lat1: the italic rendition at 1.2 covers only part of '{token}', "
+            f"which isn't read yet.") + "$"):
+        process_work.process_verse(_TYPOGRAPHIA.replace('<emph rend="italic">Cæsar</emph>', rendered), tmp_path,
+                                   _CARMEN_WORK)
+
+
 def _carmina(book: str) -> str:
     """Returns a TEI file of Carmen with the book given"""
     return f"""<TEI xmlns="http://www.tei-c.org/ns/1.0">

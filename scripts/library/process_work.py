@@ -37,7 +37,7 @@ from scripts.library.util.spelling import (
     respell_macronized, spellings_of, token_spellings_of,
 )
 from scripts.library.util.tei_edition import (
-    TEI_NAMESPACE, CodeSwitch, Division, LostPassage, NoteToCheckAgainstThePage, TextBlock, read_edition,
+    TEI_NAMESPACE, CodeSwitch, Division, LostPassage, NoteToCheckAgainstThePage, Rendition, TextBlock, read_edition,
 )
 from scripts.library.util.text_normalization import ictus_bit_mask, normalize_digraphs, without_ictus_marks
 from scripts.library.util.token_classification import TokenType, get_token_type
@@ -419,9 +419,18 @@ def macronize_text(text: str) -> List[TokenResult]:
         raise
 
 
+class _CharacterMasks(NamedTuple):
+    """The edition's marks on the characters of a token, a mask for each kind: bit N for its Nth character"""
+    ictus: int
+    italic: int
+    bold: int
+    overline: int
+    box: int
+
+
 def _process_text_segments(
         segments: List[str],
-        ictus_bit_masks: List[int],
+        masks_of_the_tokens: List[_CharacterMasks],
         work_id: str,
         fragment_index: int,
         sentence_idx: int,
@@ -447,7 +456,7 @@ def _process_text_segments(
     """
     prev_word_was_capitalized = False
 
-    for segment, ictus_marks in zip(segments, ictus_bit_masks):
+    for segment, masks in zip(segments, masks_of_the_tokens):
 
         if starts_new_sentence:
             sentence_idx += 1
@@ -485,7 +494,7 @@ def _process_text_segments(
 
         work_contents_data.append([
             work_id, fragment_index, segment, source_ref, context_dependent_state,
-            int(t_type), sentence_idx, current_word_idx, enclitic, expansion, ictus_marks,
+            int(t_type), sentence_idx, current_word_idx, enclitic, expansion, *masks,
         ])
 
         if t_type == TokenType.WORD:
@@ -708,10 +717,30 @@ def _code_switch_ranges_in_a_piece(index: int, piece: str,
             for code_switch in code_switches if code_switch.first_piece <= index <= code_switch.last_piece]
 
 
-def _text_and_ictus_bit_mask(segment: _Segment, spellings_by_printed_word: Dict[str, str]) -> Tuple[str, int]:
+_RENDITIONS_IN_THE_ORDER_OF_THE_MASKS = ('italic', 'bold', 'overline', 'box')
+
+
+def _text_and_masks(segment: _Segment, piece: str, renditions: Sequence[Rendition],
+                    spellings_by_printed_word: Dict[str, str]) -> Tuple[str, _CharacterMasks]:
     printed = cast(str, normalize_digraphs(segment.text))
-    return (segment.text, 0) if segment.is_in_another_language \
-        else (spellings_by_printed_word.get(printed) or without_ictus_marks(printed), ictus_bit_mask(printed))
+    places = _places_of_the_characters_of_the_token(segment, piece)
+    rendered = [_mask_of_a_rendition(kind, places, renditions) for kind in _RENDITIONS_IN_THE_ORDER_OF_THE_MASKS]
+    return (segment.text, _CharacterMasks(0, *rendered)) if segment.is_in_another_language \
+        else (spellings_by_printed_word.get(printed) or without_ictus_marks(printed),
+              _CharacterMasks(ictus_bit_mask(printed), *rendered))
+
+
+def _places_of_the_characters_of_the_token(segment: _Segment, piece: str) -> List[int]:
+    """Returns the place in the piece of each character of the segment's token, where a ligature's two letters share
+    one in Latin"""
+    places = [place for place in range(segment.start, segment.end) if not piece[place].isspace()]
+    return places if segment.is_in_another_language \
+        else [place for place in places for _ in cast(str, normalize_digraphs(piece[place]))]
+
+
+def _mask_of_a_rendition(kind: str, places: List[int], renditions: Sequence[Rendition]) -> int:
+    return sum(1 << position for position, place in enumerate(places)
+               if any(rendition.kind == kind and rendition.start <= place < rendition.end for rendition in renditions))
 
 
 def _with_a_straight_apostrophe_in_each_abbreviation(name: str) -> str:
@@ -833,7 +862,7 @@ class _Numbering:
         segments: list = []
         places_of_segments: List[Tuple[int, int] | None] = []
         positions_in_another_language: Set[int] = set()
-        ictus_bit_masks: List[int] = []
+        masks_of_the_tokens: List[_CharacterMasks] = []
         marked: List[Tuple[str, int, int]] = []  # each note over characters of a piece, and its first and last segment
         tagged_numeral_positions: Set[int] = set()
         lengths_of_numerals_by_position_of_the_word_that_each_starts: Dict[int, int] = {}
@@ -845,11 +874,19 @@ class _Numbering:
             if isinstance(piece, LostPassage):
                 segments.append(None)
                 places_of_segments.append(None)
-                ictus_bit_masks.append(0)
+                masks_of_the_tokens.append(_CharacterMasks(0, 0, 0, 0, 0))
                 continue
             piece_segments = _segments_of_a_piece(piece, [(0, len(piece))] if in_a_code_switch else
                                                   _code_switch_ranges_in_a_piece(index, piece, block.code_switches))
             places_of_segments.extend((index, segment.start) for segment in piece_segments)
+            renditions_of_the_piece = [rendition for rendition in block.renditions if rendition.piece == index]
+            for rendition in renditions_of_the_piece:
+                cut = next((segment.text for segment in piece_segments
+                            if segment.start < rendition.start < segment.end
+                            or segment.start < rendition.end < segment.end), None)
+                if cut is not None:
+                    raise ValueError(f"{self.work.edition_urn}: the {rendition.kind} rendition at {block.reference} "
+                                     f"covers only part of '{cut}', which isn't read yet.")
             positions_in_another_language.update(len(segments) + position for position, segment
                                                  in enumerate(piece_segments) if segment.is_in_another_language)
             notes_over_characters_of_the_piece = [
@@ -908,10 +945,10 @@ class _Numbering:
                             is_in_another_language=segment.is_in_another_language,
                             textpart_id=textpart_id, reference=reference, words_around=words_around))
                     place_in_name_by_mark[idx] = block.place_in_name_of_the_mark_at(index, segment.start)
-            texts_and_ictus_bit_masks = [_text_and_ictus_bit_mask(segment, self.work.spellings_by_printed_word)
-                                         for segment in piece_segments]
-            segments.extend(text for text, _ in texts_and_ictus_bit_masks)
-            ictus_bit_masks.extend(mask for _, mask in texts_and_ictus_bit_masks)
+            texts_and_masks = [_text_and_masks(segment, piece, renditions_of_the_piece,
+                                               self.work.spellings_by_printed_word) for segment in piece_segments]
+            segments.extend(text for text, _ in texts_and_masks)
+            masks_of_the_tokens.extend(masks for _, masks in texts_and_masks)
         first, last = self.next_index, self.next_index + len(segments) - 1
         if block.deleted:
             self.add_supplementary("NOTE", first, last, _NOTES_BY_EDITORIAL_MARK['deletion'])
@@ -940,7 +977,7 @@ class _Numbering:
         self.next_block_starts_sentence = False
         self.next_index, self.sentence_idx, self.word_idx, _, self.starts_new_sentence = _process_text_segments(
             segments,
-            ictus_bit_masks,
+            masks_of_the_tokens,
             self.work_id,
             first,
             self.sentence_idx,
@@ -1180,7 +1217,8 @@ def process_verse(xml_string, output_dir, work: WorkConfiguration):
                                                  'ijCapitals'])
     work_contents_df = pd.DataFrame(work_contents_data,
                                     columns=['workId', 'idx', 'word', 'sourceReference', 'properNounState', 'tokenType',
-                                             'sentenceIdx', 'wordIdx', 'enclitic', 'expansion', 'ictusBitMask']).astype(
+                                             'sentenceIdx', 'wordIdx', 'enclitic', 'expansion', 'ictusBitMask',
+                                             'italicBitMask', 'boldBitMask', 'overlineBitMask', 'boxBitMask']).astype(
         {'properNounState': 'Int64', 'wordIdx': 'Int64'})
     work_content_subdivisions_df = pd.DataFrame(work_content_subdivisions_data,
                                                 columns=['workId', 'node', 'typ', 'cnt', 'name', 'parent', 'fromIndex',

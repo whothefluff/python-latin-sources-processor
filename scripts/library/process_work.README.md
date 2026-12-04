@@ -33,7 +33,11 @@ The script performs the following key functions:
     line groups (`<lg>`, also nested) and speeches (`<sp>`, whose `<speaker>` is their title);
     verses, titles and paragraphs, each with the text of its quotations (`<q>`, `<quote>`),
     words set in capitals (`<hi rend="uppercase">`, and `<emph>` with the same `rend`),
-    words set in small capitals (`<hi rend="smallcaps">`, and `<emph>` with the same `rend`), numerals (`<num>`),
+    words set in small capitals (`<hi rend="smallcaps">`, and `<emph>` with the same `rend`),
+    words set in italics or in bold
+    (`<hi rend="italic">`, `"italics"`, `"ital"` or `"bold"`, and `<emph>` with the same `rend`,
+    and a `<q>` or a `<quote>` with one of those words in its `rend`),
+    numerals (`<num>`),
     regularized words that have no other spelling beside them (`<reg>` outside a `<choice>`),
     names and their parts (`<persName>`, `<placeName>`, `<name>`, `<forename>`, `<surname>`, `<addName>`, `<genName>`),
     unclear letters (`<unclear>`) and words tagged as words (`<w>`),
@@ -133,6 +137,9 @@ The script performs the following key functions:
     and normalizes digraphs (`æ` → `ae`, `œ` → `oe`)
     and takes out the acutes that mark the ictus (`audácior` → `audacior`, kept in `ictusBitMask`)
     to maintain skeleton identity with macronized forms.
+    Each character that the edition prints in italics or in bold, punctuation and a quotation's marks included,
+    has its bit in its token's `italicBitMask` or `boldBitMask` (`PIPELINE_CONTRACT.md`, section 1).
+    A rendition that covers only part of a token raises, since it isn't read yet.
     None of Latin's rules applies in a code-switch (`PIPELINE_CONTRACT.md`, section 4):
     a word there is a run of letters that keeps their combining marks, Greek's elision sign `᾽`
     and any hyphen between two of them (`παρ᾽`, `ych-ibarcu`),
@@ -347,7 +354,7 @@ such as `output/library/item/phaedrus/`:
 |------|-------------|
 | `works.csv` | Work metadata (id, name, about) and the edition's letters (`uvLowercase`, `uvCapitals`, `ijLowercase`, `ijCapitals`) |
 | `authors.csv` | Author metadata (id, name, about, image) |
-| `work_contents.csv` | Tokenized text with columns: `workId`, `idx`, `word`, `sourceReference`, `properNounState`, `tokenType`, `sentenceIdx`, `wordIdx`, `enclitic`, `expansion` |
+| `work_contents.csv` | Tokenized text with columns: `workId`, `idx`, `word`, `sourceReference`, `properNounState`, `tokenType`, `sentenceIdx`, `wordIdx`, `enclitic`, `expansion`, `ictusBitMask`, `italicBitMask`, `boldBitMask`, `overlineBitMask`, `boxBitMask` |
 | `work_content_subdivisions.csv` | Hierarchical structure (books, poems, verses, titles, etc.). `editionLabel` is the subdivision's TEI `n`, preserved as text (`appendix`, `prologus`, `14a`, `3ff`) |
 | `work_content_supplementary.csv` | Notes, gaps, the languages of code-switches, and other editorial annotations (`PIPELINE_CONTRACT.md`, section 7) |
 | `author_abbreviations.csv` | Standard abbreviations for the author (sources: [`ABBREVIATIONS.md`](../../../ABBREVIATIONS.md)) |

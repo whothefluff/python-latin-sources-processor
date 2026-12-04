@@ -7,7 +7,7 @@ import pytest
 
 from scripts.library.util.tei_edition import (AddedQuotationMark, Division, EditorialMark, Expansion, LemmaMatch,
                                               LostPassage, Misprint, Note, NoteToCheckAgainstThePage, Numeral,
-                                              RegularizedSpelling, CodeSwitch, TextBlock, read_edition)
+                                              RegularizedSpelling, Rendition, CodeSwitch, TextBlock, read_edition)
 
 _BOOKS_AND_POEMS = ('book', 'poem')
 _POEMS = ('poem',)
@@ -55,16 +55,17 @@ def _notes(notes) -> tuple:
 
 def _verse(n: str, reference: str, *pieces, deleted=False, notes=(), marks=(), expansions=(),
            added_quotation_marks=(), regularized_spellings=(), notes_to_check_against_the_page=(),
-           misprints=(), code_switches=()) -> TextBlock:
+           misprints=(), code_switches=(), renditions=()) -> TextBlock:
     return TextBlock('VERS', n, reference, pieces, deleted, _notes(notes), marks, (), expansions,
                      added_quotation_marks, regularized_spellings, notes_to_check_against_the_page, misprints,
-                     code_switches)
+                     code_switches, renditions)
 
 
 def _paragraph(reference: str, *pieces, notes=(), marks=(), numerals=(), added_quotation_marks=(),
-               notes_to_check_against_the_page=(), misprints=(), code_switches=()) -> TextBlock:
+               notes_to_check_against_the_page=(), misprints=(), code_switches=(), renditions=()) -> TextBlock:
     return TextBlock('PARA', None, reference, pieces, False, _notes(notes), marks, numerals, (),
-                     added_quotation_marks, (), notes_to_check_against_the_page, misprints, code_switches)
+                     added_quotation_marks, (), notes_to_check_against_the_page, misprints, code_switches,
+                     renditions)
 
 
 def _title(reference: str, text: str) -> TextBlock:
@@ -1321,15 +1322,42 @@ def test_small_capitals_are_read_as_their_text():
                                _paragraph('1', 'tribuno plebis rogante velitis ivbeatisne Fidulii')), ()),)
 
 
+def test_italics_and_bold_are_read_as_their_text_in_the_range_of_their_element_and_a_quotation_s_with_its_marks():
+    edition = _edition(_poem('1', '<p>suadentibus <hi rend="italics">namque</hi> amicis, <emph rend="italic">ne</emph> '
+                                  '<hi rend="ital">exspectas</hi> <hi rend="bold">vitium</hi></p>'
+                                  '<p>faces: <q rend="italic">Hic quaerite Troiam;</q> <quote rend="merge; italic">'
+                                  'oderint</quote> <q rend="single">ave</q></p>'))
+
+    assert read_edition(edition, _POEMS, {}, {}) == (
+        Division('POEM', '1', (
+            _paragraph('1', 'suadentibus namque amicis, ne exspectas vitium',
+                       renditions=(Rendition('italic', 0, 12, 18), Rendition('italic', 0, 27, 29),
+                                   Rendition('italic', 0, 30, 39), Rendition('bold', 0, 40, 46))),
+            _paragraph('1', 'faces: “Hic quaerite Troiam;” oderint “ave”',
+                       added_quotation_marks=(AddedQuotationMark(True, None, 0, 7, 8),
+                                              AddedQuotationMark(False, None, 0, 28, 29),
+                                              AddedQuotationMark(True, 'single', 0, 38, 39),
+                                              AddedQuotationMark(False, None, 0, 42, 43)),
+                       renditions=(Rendition('italic', 0, 7, 29), Rendition('italic', 0, 30, 37)))), ()),)
+
+
+def test_italics_inside_italics_are_two_ranges():
+    edition = _edition(_poem('1', '<p><emph rend="italic">uidelicet <hi rend="italic">uitium</hi> est</emph></p>'))
+
+    assert read_edition(edition, _POEMS, {}, {}) == (
+        Division('POEM', '1', (_paragraph('1', 'uidelicet uitium est', renditions=(
+            Rendition('italic', 0, 0, 20), Rendition('italic', 0, 10, 16))),), ()),)
+
+
 @pytest.mark.parametrize("typography, opening_tag", [
     ('<hi rend="overline">MM</hi>', '<hi rend="overline">'),
-    ('<emph rend="italic">milia</emph>', '<emph rend="italic">'),
+    ('<hi rend="7">milia</hi>', '<hi rend="7">'),
     ('<hi>milia</hi>', '<hi rend="">'),
-], ids=["an overline", "italics", "no rend"])
+], ids=["an overline", "a 7", "no rend"])
 def test_typography_of_another_rend_raises(typography, opening_tag):
     with pytest.raises(ValueError, match=re.escape(
-            f"the edition > poem 1 > l 1 holds {opening_tag}, but only uppercase and smallcaps typography is read "
-            f"there.")):
+            f"the edition > poem 1 > l 1 holds {opening_tag}, but only uppercase, smallcaps, italic, italics, ital and "
+            f"bold typography is read there.")):
         read_edition(_edition(_poem('1', f'<l n="1">sunt {typography} passuum</l>')), _POEMS, {}, {})
 
 

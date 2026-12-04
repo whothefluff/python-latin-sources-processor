@@ -15,6 +15,10 @@ In `work_contents.csv`, the `word` and `macronizedWord` columns MUST have identi
   and `ictusBitMask` keeps where it was: bit N for the Nth letter of `word`, `0` for a token without one.
   It only marks vowels, never `j` or `v`.
   Subdivision names keep the edition's text, with its acutes.
+* **Renditions:** `italicBitMask` and `boldBitMask` keep where the edition prints a token in italics or in bold:
+  bit N for the Nth character of `word`, punctuation included, and for both letters of a ligature's `ae` or `oe`,
+  `0` for a token with none.
+  `overlineBitMask` and `boxBitMask` are `0` in every token, since no overline or box is read yet.
 
 ## 2. Match Domain Casing Rule & Morphological Uniqueness
 
