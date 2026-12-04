@@ -100,6 +100,9 @@ class WorkConfiguration(NamedTuple):
     expansions: Dict[int, str]
     #: Macronizations of words printed short, by token index, where their expansion can't give them
     printed_macronizations: Dict[int, str]
+    #: The edition URN of the work that each title in the text names, by the index of the title's first token, or None
+    #: where the corpus lacks the work
+    cited_works: Dict[int, str | None]
     #: What each is, by token index: a printed straight mark or ’ that the characters around it don't settle
     unsettled_printed_marks: Dict[int, UnsettledMark]
     #: Whether tagged quotations are inside a printed mark that code can't follow, by their opening mark's index
@@ -816,7 +819,8 @@ class _Numbering:
     #: epilogue, and the one after a speaker
     next_block_starts_sentence: bool = False
     configuration_problems: List[str] = field(default_factory=list)
-    supplementary_counts: Dict[str, int] = field(default_factory=lambda: {"NOTE": 0, "GAP": 0, "ABBR": 0, "LANG": 0})
+    supplementary_counts: Dict[str, int] = field(
+        default_factory=lambda: {"NOTE": 0, "GAP": 0, "ABBR": 0, "LANG": 0, "WORK": 0})
     idxs_in_another_language: Set[int] = field(default_factory=set)
 
     def __post_init__(self):
@@ -877,6 +881,7 @@ class _Numbering:
         tagged_numeral_positions: Set[int] = set()
         lengths_of_numerals_by_position_of_the_word_that_each_starts: Dict[int, int] = {}
         covered_by_note_index: Dict[int, List[int]] = {}
+        work_titles: List[Tuple[str, List[int]]] = []
         edition_expansions_and_positions: List[Tuple[str, List[int]]] = []
         contraction_positions: List[int] = []
         place_in_name_by_mark: Dict[int, int] = {}
@@ -923,6 +928,9 @@ class _Numbering:
                 if match is not None and match.piece == index:
                     covered_by_note_index[note_index] = _positions_of_segments_overlapping(
                         piece_segments, match.start, match.end, first_position=len(segments))
+            for title in (title for title in block.work_titles if title.piece == index):
+                work_titles.append((' '.join(piece[title.start:title.end].split()), _positions_of_segments_overlapping(
+                    piece_segments, title.start, title.end, first_position=len(segments))))
             for expansion in (expansion for expansion in block.expansions if expansion.piece == index):
                 edition_expansions_and_positions.append((expansion.text, _positions_of_segments_overlapping(
                     piece_segments, expansion.start, expansion.end, first_position=len(segments))))
@@ -970,6 +978,14 @@ class _Numbering:
                        < (code_switch.last_piece, code_switch.end)]
             if covered:
                 self.add_supplementary("LANG", first + covered[0], first + covered[-1], code_switch.language)
+        for words, covered in work_titles:
+            idx = first + covered[0]
+            if idx in self.work.cited_works:
+                self.add_supplementary("WORK", idx, first + covered[-1], self.work.cited_works[idx] or words)
+            else:
+                self.configuration_problems.append(
+                    f"{self.work.edition_urn} {block.reference}: '{words}' (idx {idx}) names a work, so cited_works "
+                    f"needs the URN of its edition, or None where the corpus lacks the work")
         self.idxs_in_another_language.update(first + position for position in positions_in_another_language)
         row = [self.work_id, self.node_of(path), block.typ, cnt,
                _with_a_straight_apostrophe_in_each_abbreviation(block.name), self.node_of(parent_path),

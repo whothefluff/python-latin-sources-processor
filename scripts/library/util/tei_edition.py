@@ -71,9 +71,10 @@ _COMBINING_OVERLINE = '\u0305'
 _FRAMED_NUMERAL = re.compile(r'\|([^|]+)\|')
 _FRAME_BAR = '|'
 _EDITORIAL_MARKS_BY_TAG = {'add': 'addition', 'del': 'deletion', 'corr': 'correction', 'sic': 'sic'}
-_READ_AS_MARKED_TEXT_TAGS = (*_EDITORIAL_MARKS_BY_TAG, 'num')
+_WORK_TITLE_TAGS = ('title',)
+_READ_AS_MARKED_TEXT_TAGS = (*_EDITORIAL_MARKS_BY_TAG, 'num', *_WORK_TITLE_TAGS)
 #: Without <num>, since a numeral follows Latin's rules
-_READ_AS_MARKED_TEXT_IN_A_CODE_SWITCH_TAGS = tuple(_EDITORIAL_MARKS_BY_TAG)
+_READ_AS_MARKED_TEXT_IN_A_CODE_SWITCH_TAGS = (*_EDITORIAL_MARKS_BY_TAG, *_WORK_TITLE_TAGS)
 _READ_AS_TEXT_TAGS = (*_READ_AS_PLAIN_TEXT_TAGS, *_CODE_SWITCH_FOREIGN_TAGS, *_TYPOGRAPHY_TAGS,
                       *_READ_AS_MARKED_TEXT_TAGS)
 _QUOTATION_TAGS = ('q',)
@@ -165,6 +166,14 @@ class Rendition(NamedTuple):
     end: int
 
 
+class WorkTitle(NamedTuple):
+    """Part of a block's text that the edition tags as the title of a work: a range of characters in one of its
+    pieces"""
+    piece: int
+    start: int
+    end: int
+
+
 class CodeSwitch(NamedTuple):
     """A passage of a block's text in another language than Latin"""
     language: str
@@ -231,6 +240,7 @@ class TextBlock(NamedTuple):
     misprints: Tuple[Misprint, ...] = ()
     code_switches: Tuple[CodeSwitch, ...] = ()
     renditions: Tuple[Rendition, ...] = ()
+    work_titles: Tuple[WorkTitle, ...] = ()
 
     @property
     def name(self) -> str:
@@ -693,9 +703,11 @@ def _block(elements: Sequence[ET.Element], typ: str, where: str, cited: Tuple[st
                                          rendition_against_its_kind.start)
         raise ValueError(f"{where} has two {rendition_against_its_kind.kind} elements that touch inside a word, in "
                          f"{_words_around(first_letter)!r}, which can only be the edition's mistake.")
+    work_titles = tuple(WorkTitle(piece, start, end)
+                        for marking, piece, start, end in joined.marked_ranges if _tag(marking) in _WORK_TITLE_TAGS)
     return TextBlock(typ, n, reference, joined.pieces, is_deleted, joined.notes, marks, numerals, expansions,
                      joined.added_quotation_marks, regularized_spellings, notes_to_check_against_the_page, misprints,
-                     code_switches, renditions)
+                     code_switches, renditions, work_titles)
 
 
 def _inline_of_a_block(element: ET.Element, read: ET.Element, where: str, chains: _QuotationChains,

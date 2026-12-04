@@ -7,7 +7,8 @@ import pytest
 
 from scripts.library.util.tei_edition import (AddedQuotationMark, Division, EditorialMark, Expansion, LemmaMatch,
                                               LostPassage, Misprint, Note, NoteToCheckAgainstThePage, Numeral,
-                                              RegularizedSpelling, Rendition, CodeSwitch, TextBlock, read_edition)
+                                              RegularizedSpelling, Rendition, CodeSwitch, TextBlock, WorkTitle,
+                                              read_edition)
 
 _BOOKS_AND_POEMS = ('book', 'poem')
 _POEMS = ('poem',)
@@ -62,10 +63,11 @@ def _verse(n: str, reference: str, *pieces, deleted=False, notes=(), marks=(), e
 
 
 def _paragraph(reference: str, *pieces, notes=(), marks=(), numerals=(), added_quotation_marks=(),
-               notes_to_check_against_the_page=(), misprints=(), code_switches=(), renditions=()) -> TextBlock:
+               notes_to_check_against_the_page=(), misprints=(), code_switches=(), renditions=(),
+               work_titles=()) -> TextBlock:
     return TextBlock('PARA', None, reference, pieces, False, _notes(notes), marks, numerals, (),
                      added_quotation_marks, (), notes_to_check_against_the_page, misprints, code_switches,
-                     renditions)
+                     renditions, work_titles)
 
 
 def _title(reference: str, text: str) -> TextBlock:
@@ -1424,6 +1426,21 @@ def test_two_bars_around_an_overline_outside_a_numeral_raise(paragraph, words):
 def test_an_overline_with_a_bar_on_one_side_alone_is_read(paragraph, text, start):
     assert read_edition(_edition(_chapter('1', f'<p>{paragraph}</p>')), _CHAPTERS, {}, {}) == (
         Division('CHAP', '1', (_paragraph('1', text, renditions=(Rendition('overline', 0, start, start + 4),)),), ()),)
+
+
+def test_a_title_in_a_sentence_is_read_as_its_text_in_its_range_in_greek_too():
+    edition = _edition(_book('1', '<p>qui in <title>Oratore</title> tuo caves</p>'
+                                  '<p>librum abstuli <title> <foreign xml:lang="grc">Νίκωνος περὶ Πολυφαγίας</foreign> '
+                                  '</title>. O medicum</p>'
+                                  '<p>scripta <title xml:lang="grc">Ἁλιευτικὰ</title> et</p>'))
+
+    assert read_edition(edition, _BOOKS, {}, {}) == (
+        Division('BOOK', '1', (
+            _paragraph('1', 'qui in Oratore tuo caves', work_titles=(WorkTitle(0, 7, 14),)),
+            _paragraph('1', 'librum abstuli  Νίκωνος περὶ Πολυφαγίας . O medicum',
+                       code_switches=(CodeSwitch('grc', 0, 16, 0, 39),), work_titles=(WorkTitle(0, 15, 40),)),
+            _paragraph('1', 'scripta Ἁλιευτικὰ et', code_switches=(CodeSwitch('grc', 0, 8, 0, 17),),
+                       work_titles=(WorkTitle(0, 8, 17),))), ()),)
 
 
 @pytest.mark.parametrize("paragraph, error", [

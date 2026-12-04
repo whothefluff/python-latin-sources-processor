@@ -41,7 +41,7 @@ The script performs the following key functions:
     numerals overlined or in a box (`<hi rend="overline">` or `"box"`, and `<emph>` with the same `rend`),
     regularized words that have no other spelling beside them (`<reg>` outside a `<choice>`),
     names and their parts (`<persName>`, `<placeName>`, `<name>`, `<forename>`, `<surname>`, `<addName>`, `<genName>`),
-    unclear letters (`<unclear>`) and words tagged as words (`<w>`),
+    unclear letters (`<unclear>`), words tagged as words (`<w>`) and the titles of works (`<title>`),
     and without its milestones, its blank spaces (`<space/>`), its labels of another numbering
     (a `<label>` whose type starts with `alt_` or whose place is the margin, which prints a milestone's numbering)
     and its line breaks (a line break between words is a space);
@@ -95,6 +95,10 @@ The script performs the following key functions:
     A misprint with its correction beside it, `<choice><sic>Exempium</sic> <corr>exemplum</corr></choice>`,
     is read as corrected,
     and gets a supplementary note over its tokens with the printed spelling ("printed as Exempium").
+    A work's title in the text, `qui in <title>Oratore</title> tuo`, gets a supplementary `WORK` row over its tokens:
+    the URN of the cited work's edition, which the work's `cited_works` gives by the title's first token,
+    or the title's words where `cited_works` gives `None`, for a work outside the corpus.
+    A title without its entry fails the work, before any call to the macronizer.
     A correction that only takes a square bracket out of its misprint raises, unless a deletion holds it:
     the bracket is the print's sign of a deletion, and the edition has no `<del>` for it.
     A division's headings in a row, before its first part, are its one title, with a space between each two,

@@ -206,3 +206,6 @@ and its `val` holds, by its `typ`, one of these:
   A code-switch is the outermost element in its language, with everything inside it:
   the marks of a quotation in it, a lost passage between two of its tokens, and the verses of a line group in it.
   So two `LANG` rows of a work never share a token.
+* `WORK`: the work that a title in the text names, over the title's words:
+  the URN of the work's edition (`urn:cts:latinLit:phi0474.phi040.perseus-lat2` for Cicero's `Oratore`),
+  or the title's words, one space between each two, where the corpus lacks the work.

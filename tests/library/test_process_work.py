@@ -20,7 +20,7 @@ _CARMEN_WORK = process_work.WorkConfiguration(
     edition_urn='urn:cts:latinLit:fict001.fict001.fict-lat1',
     cited_division_subtypes=('book', 'poem'), types_by_n={}, types_by_subtype={},
     letter_convention=_CARMEN_LETTERS, spellings_by_printed_word={}, token_overrides={}, expansions={},
-    printed_macronizations={}, unsettled_printed_marks={}, quotations_inside_printed_marks={},
+    printed_macronizations={}, cited_works={}, unsettled_printed_marks={}, quotations_inside_printed_marks={},
     notes_checked_against_the_page=[], proper_noun_overrides={},
     author_abbreviations=('Fict.',),
     work_about_file=str(_CARMEN_FILES / 'work_about.txt'), author_about_file=str(_CARMEN_FILES / 'author_about.txt'),
@@ -1325,6 +1325,35 @@ def test_a_numeral_in_greek_keeps_an_overline_typed_after_its_letter_in_its_word
     process_work.validate_csv_files(graeca, tmp_path, _GRAECA_WORK)
 
     assert _masks(tmp_path)[28:30] == [("ἡ", 0, 0, 0, 0), ("α\u0305", 0, 0, 0, 0)]
+
+
+_TITULI = re.sub(r'<p>.*</p>', '<p>qui in <title>Oratore</title> tuo, librum <title> <foreign xml:lang="grc">Νίκωνος '
+                                'περὶ  Πολυφαγίας</foreign> </title> abstuli.</p>', _NUMERI)
+_ORATOR = 'urn:cts:latinLit:phi0474.phi040.perseus-lat2'
+
+
+def test_a_title_in_a_sentence_gets_a_work_row_with_the_urn_of_its_edition_or_its_words_where_the_corpus_lacks_it(
+        monkeypatch, tmp_path):
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+    work = _COMMENTARIUS_WORK._replace(cited_works={3: _ORATOR, 7: None})
+
+    process_work.process_verse(_TITULI, tmp_path, work)
+    process_work.validate_csv_files(_TITULI, tmp_path, work)
+
+    assert pd.read_csv(tmp_path / "work_content_supplementary.csv").drop(columns="workId").values.tolist() == [
+        ["LANG", 0, 7, 9, "grc"], ["WORK", 0, 3, 3, _ORATOR], ["WORK", 1, 7, 9, "Νίκωνος περὶ Πολυφαγίας"]]
+
+
+def test_a_title_in_a_sentence_without_its_entry_in_cited_works_raises(monkeypatch, tmp_path):
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+
+    with pytest.raises(ValueError, match="^" + re.escape(
+            f"The work's configuration doesn't fit its edition:\n"
+            f"    {_COMMENTARIUS_WORK.edition_urn} 1.1.1: 'Νίκωνος περὶ Πολυφαγίας' (idx 7) names a work, so "
+            f"cited_works needs the URN of its edition, or None where the corpus lacks the work") + "$"):
+        process_work.process_verse(_TITULI, tmp_path, _COMMENTARIUS_WORK._replace(cited_works={3: _ORATOR}))
 
 
 def _carmina(book: str) -> str:

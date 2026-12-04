@@ -51,6 +51,7 @@ PHAEDRUS = WorkConfiguration(
     token_overrides=WORK_SPECIFIC_TOKEN_OVERRIDES,
     expansions=WORK_SPECIFIC_EXPANSIONS,
     printed_macronizations={},
+    cited_works={},
     unsettled_printed_marks={},
     quotations_inside_printed_marks={},
     notes_checked_against_the_page=[],
