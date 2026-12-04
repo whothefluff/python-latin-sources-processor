@@ -65,7 +65,7 @@ PHAEDRUS = WorkConfiguration(
 
 if __name__ == "__main__":
     # noinspection HttpUrlsUsage
-    xml_file = asset_path("phi0975.phi001.perseus-lat2_modified.xml")
+    xml_file = asset_path("phi0975.phi001.perseus-lat2_original.xml")
     output_dir_outer = project_root( ) + '/output/library/item/phaedrus/'
     with open(xml_file, 'r', encoding='utf-8') as file:
         xml_string_outer = file.read()  # Parse the XML file as a string

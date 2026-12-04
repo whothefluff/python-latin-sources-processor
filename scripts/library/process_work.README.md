@@ -378,7 +378,7 @@ on `localhost` or on the host named in `SERVICES_HOST`.
 ## Input
 
 -   **Source XML**: the work's,
-    such as `data/library/item/phaedrus/phi0975.phi001.perseus-lat2_modified.xml` for Phaedrus
+    such as `data/library/item/phaedrus/phi0975.phi001.perseus-lat2_original.xml` for Phaedrus
 
 ## Output
 
