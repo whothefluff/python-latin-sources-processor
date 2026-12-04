@@ -16,4 +16,13 @@ Its levi and s are words,
 each with its whole word as its expansion (lēvis and es) and its own macronization (lēvi and s, certain),
 and the `'` between them is punctuation.
 
+Carmina Prima's third verse, `Idibus illi est XXXX.`, has a date, `Idibus`, under a `DATE` row of `-0065`:
+the only row of its supplementary file,
+so a reader that guesses the type of its `val` column takes `-0065` for a number.
+The verse is certain of `illi` as illī,
+and its numeral `XXXX` has four masks of four values, italic 1, bold 3, overline 7 and box 15,
+so that a swap of two of their columns changes the row.
+Poem 10a's third verse, `Auamma illi.`, is Punic under a `LANG` row of `xpu-Latn`,
+so its `illi` is a token of type 6, with none of the Latin `illi`'s macrons.
+
 Once the aggregate merges them, its output is also the reader's import fixture.

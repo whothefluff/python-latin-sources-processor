@@ -32,7 +32,8 @@ READER_PRIMARY_KEYS = {
 
 AGREED_UNAMBIGUOUS_MACRONIZATIONS = {
     'ad': 'ad', 'amicum': 'amīcum', 'et': 'et', 'Roma': 'Rōma', 'est': 'est', 'aura': 'aura', '.': '.',
-    'de': 'dē', 'speculo': 'speculō', 'speculum': 'speculum', "'": "'",
+    'de': 'dē', 'speculo': 'speculō', 'speculum': 'speculum', "'": "'", 'idibus': 'īdibus', 'illi': 'illī',
+    'XXXX': 'XXXX',
 }
 # levis is lĕvis wherever Carmina Prima is certain of it, and lēvis wherever Carmina Altera is
 CERTAIN_MACRONIZATIONS_OF_LEVIS = {
@@ -186,8 +187,8 @@ def test_a_word_that_the_reader_would_look_up_under_a_numeral_gets_its_own_macro
     # before i. Carmina Altera has the numeral I, unambiguous as I.
     works = _copy_of_both_works(tmp_path)
     _add_rows(works / 'carmina_prima' / 'work_contents.csv', [
-        (CARMINA_PRIMA_ID, 11, 'et', '1.1.3', 0, 1, 3, 0, None, None, 0, 0, 0, 0, 0),
-        (CARMINA_PRIMA_ID, 12, 'I', '1.1.3', None, 1, 3, 1, None, None, 0, 0, 0, 0, 0)])
+        (CARMINA_PRIMA_ID, 16, 'et', '1.1.3', 0, 1, 3, 0, None, None, 0, 0, 0, 0, 0),
+        (CARMINA_PRIMA_ID, 17, 'I', '1.1.3', None, 1, 3, 1, None, None, 0, 0, 0, 0, 0)])
     _add_rows(works / 'carmina_prima' / 'unambiguous_macronizations.csv', [('i', 'ī')])
     _add_rows(works / 'carmina_altera' / 'work_contents.csv', [
         (CARMINA_ALTERA_ID, 10, 'I', '1.1.3', 0, 3, 3, 0, None, 'ūnus', 0, 0, 0, 0, 0)])
@@ -197,33 +198,44 @@ def test_a_word_that_the_reader_would_look_up_under_a_numeral_gets_its_own_macro
 
     added = set(_rows(_read(tmp_path / 'aggregate', 'work_macronizations.csv'))) - set(
         _rows_of_both_works('work_macronizations.csv'))
-    assert added == CERTAIN_MACRONIZATIONS_OF_LEVIS | {(CARMINA_PRIMA_ID, '12', 'Ī', '0')}
+    assert added == CERTAIN_MACRONIZATIONS_OF_LEVIS | {(CARMINA_PRIMA_ID, '17', 'Ī', '0')}
 
 
 @pytest.mark.parametrize('runs', list(AGGREGATION_RUNS.values()), ids=list(AGGREGATION_RUNS))
 def test_a_word_that_pandas_takes_for_a_missing_value_is_aggregated_as_a_word(tmp_path, runs):
     works = _copy_of_both_works(tmp_path)
     _add_rows(works / 'carmina_prima' / 'work_contents.csv', [
-        (CARMINA_PRIMA_ID, 11, 'nan', '1.1.3', 0, 1, 3, 0, None, None, 0, 0, 0, 0, 0)])
+        (CARMINA_PRIMA_ID, 16, 'nan', '1.1.3', 0, 1, 3, 0, None, None, 0, 0, 0, 0, 0)])
     _add_rows(works / 'carmina_prima' / 'unambiguous_macronizations.csv', [('nan', 'nan')])
 
     _aggregate_in_turn(works, runs, tmp_path / 'aggregate')
 
-    assert (CARMINA_PRIMA_ID, '11', 'nan', '1.1.3', '0', '1', '3', '0', '', '', '0', '0', '0', '0', '0') in _rows(
+    assert (CARMINA_PRIMA_ID, '16', 'nan', '1.1.3', '0', '1', '3', '0', '', '', '0', '0', '0', '0', '0') in _rows(
         _read(tmp_path / 'aggregate', 'work_contents.csv'))
     assert ('nan', 'nan') in _rows(_read(tmp_path / 'aggregate', 'unambiguous_macronizations.csv'))
 
 
+def test_a_supplementary_val_that_pandas_takes_for_a_number_is_aggregated_as_the_work_writes_it(aggregated):
+    # Carmina Prima's only supplementary row is its date, so pandas would take its file's val column for numbers
+    assert _rows(_read(aggregated, 'work_content_supplementary.csv')) == [
+        (CARMINA_PRIMA_ID, 'DATE', '0', '11', '11', '-0065'), (CARMINA_ALTERA_ID, 'LANG', '0', '17', '18', 'xpu-Latn')]
+
+
 @pytest.mark.parametrize('runs', list(AGGREGATION_RUNS.values()), ids=list(AGGREGATION_RUNS))
-def test_a_supplementary_val_that_pandas_takes_for_a_number_is_aggregated_as_the_work_writes_it(tmp_path, runs):
+def test_a_token_in_another_language_gets_no_macronization_of_a_latin_word_that_the_works_disagree_on(tmp_path,
+                                                                                                      runs):
+    # Carmina Altera's illi is Punic, and Carmina Prima is certain of a Latin illi as illī
     works = _copy_of_both_works(tmp_path)
-    _add_rows(works / 'carmina_prima' / 'work_content_supplementary.csv',
-              [(CARMINA_PRIMA_ID, 'DATE', 0, 0, 2, '-0065')])
+    _add_rows(works / 'carmina_altera' / 'work_contents.csv', [
+        (CARMINA_ALTERA_ID, 20, 'illi', '1.10a.3', 0, 1, 6, 0, None, None, 0, 0, 0, 0, 0)])
+    _add_rows(works / 'carmina_altera' / 'unambiguous_macronizations.csv', [('illi', 'illi')])
 
     _aggregate_in_turn(works, runs, tmp_path / 'aggregate')
 
-    assert _rows(_read(tmp_path / 'aggregate', 'work_content_supplementary.csv')) == [
-        (CARMINA_PRIMA_ID, 'DATE', '0', '0', '2', '-0065')]
+    added = set(_rows(_read(tmp_path / 'aggregate', 'work_macronizations.csv'))) - set(
+        _rows_of_both_works('work_macronizations.csv'))
+    assert added == CERTAIN_MACRONIZATIONS_OF_LEVIS | {(CARMINA_PRIMA_ID, '12', 'illī', '0'),
+                                                        (CARMINA_ALTERA_ID, '20', 'illi', '0')}
 
 
 @pytest.mark.parametrize('runs', list(AGGREGATION_RUNS.values()), ids=list(AGGREGATION_RUNS))
