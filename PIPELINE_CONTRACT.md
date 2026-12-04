@@ -209,3 +209,5 @@ and its `val` holds, by its `typ`, one of these:
 * `WORK`: the work that a title in the text names, over the title's words:
   the URN of the work's edition (`urn:cts:latinLit:phi0474.phi040.perseus-lat2` for Cicero's `Oratore`),
   or the title's words, one space between each two, where the corpus lacks the work.
+* `DATE`: the `when` of a date in the text, over the date's words, character for character: `-0065`.
+  So `val` is text in every row.

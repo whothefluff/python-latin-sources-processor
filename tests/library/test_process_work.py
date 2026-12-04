@@ -1356,6 +1356,23 @@ def test_a_title_in_a_sentence_without_its_entry_in_cited_works_raises(monkeypat
         process_work.process_verse(_TITULI, tmp_path, _COMMENTARIUS_WORK._replace(cited_works={3: _ORATOR}))
 
 
+_DIES = re.sub(r'<p>.*</p>', '<p>Filiolo me auctum scito <date when="-0065">L. Iulio Caesare, C. Marcio Figulo '
+                              'consulibus</date>, <date>pridie Kal. Febr.</date></p>', _NUMERI)
+_DIES_WORK = _COMMENTARIUS_WORK._replace(expansions={5: 'Lūciō', 9: 'Gāiō'})
+
+
+def test_a_date_with_a_when_gets_a_date_row_over_its_words_with_the_when_as_the_edition_writes_it(monkeypatch,
+                                                                                                   tmp_path):
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+
+    process_work.process_verse(_DIES, tmp_path, _DIES_WORK)
+    process_work.validate_csv_files(_DIES, tmp_path, _DIES_WORK)
+
+    assert pd.read_csv(tmp_path / "work_content_supplementary.csv", dtype=str).drop(
+        columns="workId").values.tolist() == [["DATE", "0", "5", "12", "-0065"]]
+
+
 def _carmina(book: str) -> str:
     """Returns a TEI file of Carmen with the book given"""
     return f"""<TEI xmlns="http://www.tei-c.org/ns/1.0">

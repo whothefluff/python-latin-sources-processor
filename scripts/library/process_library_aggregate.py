@@ -43,6 +43,9 @@ TYPE_BY_FILE_AND_COLUMN: Dict[str, Mapping[Hashable, str]] = {
     'work_content_subdivisions.csv': {
         'editionLabel': 'str'
     },
+    'work_content_supplementary.csv': {
+        'val': 'str'
+    },
 }
 
 #: Where the aggregate files go, whatever directory the script runs from

@@ -215,6 +215,18 @@ def test_a_word_that_pandas_takes_for_a_missing_value_is_aggregated_as_a_word(tm
 
 
 @pytest.mark.parametrize('runs', list(AGGREGATION_RUNS.values()), ids=list(AGGREGATION_RUNS))
+def test_a_supplementary_val_that_pandas_takes_for_a_number_is_aggregated_as_the_work_writes_it(tmp_path, runs):
+    works = _copy_of_both_works(tmp_path)
+    _add_rows(works / 'carmina_prima' / 'work_content_supplementary.csv',
+              [(CARMINA_PRIMA_ID, 'DATE', 0, 0, 2, '-0065')])
+
+    _aggregate_in_turn(works, runs, tmp_path / 'aggregate')
+
+    assert _rows(_read(tmp_path / 'aggregate', 'work_content_supplementary.csv')) == [
+        (CARMINA_PRIMA_ID, 'DATE', '0', '0', '2', '-0065')]
+
+
+@pytest.mark.parametrize('runs', list(AGGREGATION_RUNS.values()), ids=list(AGGREGATION_RUNS))
 @pytest.mark.parametrize('rows_in_carmina_altera', [
     {'authors.csv': [(CARMINA_ALTERA_AUTHOR_ID, 'Fictor', 'Another poet.', 'Zml4dHVyZQ==')]},
     {'author_abbreviations.csv': [(CARMINA_ALTERA_AUTHOR_ID, 0, 'Fic.')]},

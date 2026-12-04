@@ -5,7 +5,7 @@ from typing import cast
 
 import pytest
 
-from scripts.library.util.tei_edition import (AddedQuotationMark, Division, EditorialMark, Expansion, LemmaMatch,
+from scripts.library.util.tei_edition import (AddedQuotationMark, Date, Division, EditorialMark, Expansion, LemmaMatch,
                                               LostPassage, Misprint, Note, NoteToCheckAgainstThePage, Numeral,
                                               RegularizedSpelling, Rendition, CodeSwitch, TextBlock, WorkTitle,
                                               read_edition)
@@ -64,10 +64,10 @@ def _verse(n: str, reference: str, *pieces, deleted=False, notes=(), marks=(), e
 
 def _paragraph(reference: str, *pieces, notes=(), marks=(), numerals=(), added_quotation_marks=(),
                notes_to_check_against_the_page=(), misprints=(), code_switches=(), renditions=(),
-               work_titles=()) -> TextBlock:
+               work_titles=(), dates=()) -> TextBlock:
     return TextBlock('PARA', None, reference, pieces, False, _notes(notes), marks, numerals, (),
                      added_quotation_marks, (), notes_to_check_against_the_page, misprints, code_switches,
-                     renditions, work_titles)
+                     renditions, work_titles, dates)
 
 
 def _title(reference: str, text: str) -> TextBlock:
@@ -1441,6 +1441,16 @@ def test_a_title_in_a_sentence_is_read_as_its_text_in_its_range_in_greek_too():
                        code_switches=(CodeSwitch('grc', 0, 16, 0, 39),), work_titles=(WorkTitle(0, 15, 40),)),
             _paragraph('1', 'scripta Ἁλιευτικὰ et', code_switches=(CodeSwitch('grc', 0, 8, 0, 17),),
                        work_titles=(WorkTitle(0, 8, 17),))), ()),)
+
+
+def test_a_date_is_read_as_its_text_and_one_with_a_when_in_its_range_with_the_when():
+    edition = _edition(_book('1', '<p>Filiolo me auctum scito <date when="-0065">L. Iulio Caesare, C. Marcio Figulo '
+                                  'consulibus</date>, <date>pridie Kal. Febr.</date></p>'))
+
+    assert read_edition(edition, _BOOKS, {}, {}) == (
+        Division('BOOK', '1', (_paragraph(
+            '1', 'Filiolo me auctum scito L. Iulio Caesare, C. Marcio Figulo consulibus, pridie Kal. Febr.',
+            dates=(Date('-0065', 0, 24, 69),)),), ()),)
 
 
 @pytest.mark.parametrize("paragraph, error", [

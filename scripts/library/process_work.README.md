@@ -41,7 +41,7 @@ The script performs the following key functions:
     numerals overlined or in a box (`<hi rend="overline">` or `"box"`, and `<emph>` with the same `rend`),
     regularized words that have no other spelling beside them (`<reg>` outside a `<choice>`),
     names and their parts (`<persName>`, `<placeName>`, `<name>`, `<forename>`, `<surname>`, `<addName>`, `<genName>`),
-    unclear letters (`<unclear>`), words tagged as words (`<w>`) and the titles of works (`<title>`),
+    unclear letters (`<unclear>`), words tagged as words (`<w>`), the titles of works (`<title>`) and dates (`<date>`),
     and without its milestones, its blank spaces (`<space/>`), its labels of another numbering
     (a `<label>` whose type starts with `alt_` or whose place is the margin, which prints a milestone's numbering)
     and its line breaks (a line break between words is a space);
@@ -99,6 +99,8 @@ The script performs the following key functions:
     the URN of the cited work's edition, which the work's `cited_works` gives by the title's first token,
     or the title's words where `cited_works` gives `None`, for a work outside the corpus.
     A title without its entry fails the work, before any call to the macronizer.
+    A date with a `when`, `<date when="-0065">L. Iulio Caesare, C. Marcio Figulo consulibus</date>`,
+    gets a supplementary `DATE` row over its tokens, with the `when` character for character.
     A correction that only takes a square bracket out of its misprint raises, unless a deletion holds it:
     the bracket is the print's sign of a deletion, and the edition has no `<del>` for it.
     A division's headings in a row, before its first part, are its one title, with a space between each two,
@@ -382,7 +384,7 @@ such as `output/library/item/phaedrus/`:
 | `authors.csv` | Author metadata (id, name, about, image) |
 | `work_contents.csv` | Tokenized text with columns: `workId`, `idx`, `word`, `sourceReference`, `properNounState`, `tokenType`, `sentenceIdx`, `wordIdx`, `enclitic`, `expansion`, `ictusBitMask`, `italicBitMask`, `boldBitMask`, `overlineBitMask`, `boxBitMask` |
 | `work_content_subdivisions.csv` | Hierarchical structure (books, poems, verses, titles, etc.). `editionLabel` is the subdivision's TEI `n`, preserved as text (`appendix`, `prologus`, `14a`, `3ff`) |
-| `work_content_supplementary.csv` | Notes, gaps, the languages of code-switches, and other editorial annotations (`PIPELINE_CONTRACT.md`, section 7) |
+| `work_content_supplementary.csv` | Notes, gaps, the languages of code-switches, and other editorial annotations (`PIPELINE_CONTRACT.md`, section 7). `val` is text, `-0065` too |
 | `author_abbreviations.csv` | Standard abbreviations for the author (sources: [`ABBREVIATIONS.md`](../../../ABBREVIATIONS.md)) |
 | `work_abbreviations.csv` | Standard abbreviations for the work (sources: [`ABBREVIATIONS.md`](../../../ABBREVIATIONS.md)) |
 | `authors_and_works.csv` | Author-to-work relationships |

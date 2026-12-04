@@ -820,7 +820,7 @@ class _Numbering:
     next_block_starts_sentence: bool = False
     configuration_problems: List[str] = field(default_factory=list)
     supplementary_counts: Dict[str, int] = field(
-        default_factory=lambda: {"NOTE": 0, "GAP": 0, "ABBR": 0, "LANG": 0, "WORK": 0})
+        default_factory=lambda: {"NOTE": 0, "GAP": 0, "ABBR": 0, "LANG": 0, "WORK": 0, "DATE": 0})
     idxs_in_another_language: Set[int] = field(default_factory=set)
 
     def __post_init__(self):
@@ -882,6 +882,7 @@ class _Numbering:
         lengths_of_numerals_by_position_of_the_word_that_each_starts: Dict[int, int] = {}
         covered_by_note_index: Dict[int, List[int]] = {}
         work_titles: List[Tuple[str, List[int]]] = []
+        whens_of_the_dates: List[Tuple[str, List[int]]] = []
         edition_expansions_and_positions: List[Tuple[str, List[int]]] = []
         contraction_positions: List[int] = []
         place_in_name_by_mark: Dict[int, int] = {}
@@ -931,6 +932,9 @@ class _Numbering:
             for title in (title for title in block.work_titles if title.piece == index):
                 work_titles.append((' '.join(piece[title.start:title.end].split()), _positions_of_segments_overlapping(
                     piece_segments, title.start, title.end, first_position=len(segments))))
+            for date in (date for date in block.dates if date.piece == index):
+                whens_of_the_dates.append((date.when, _positions_of_segments_overlapping(
+                    piece_segments, date.start, date.end, first_position=len(segments))))
             for expansion in (expansion for expansion in block.expansions if expansion.piece == index):
                 edition_expansions_and_positions.append((expansion.text, _positions_of_segments_overlapping(
                     piece_segments, expansion.start, expansion.end, first_position=len(segments))))
@@ -986,6 +990,8 @@ class _Numbering:
                 self.configuration_problems.append(
                     f"{self.work.edition_urn} {block.reference}: '{words}' (idx {idx}) names a work, so cited_works "
                     f"needs the URN of its edition, or None where the corpus lacks the work")
+        for when, covered in whens_of_the_dates:
+            self.add_supplementary("DATE", first + covered[0], first + covered[-1], when)
         self.idxs_in_another_language.update(first + position for position in positions_in_another_language)
         row = [self.work_id, self.node_of(path), block.typ, cnt,
                _with_a_straight_apostrophe_in_each_abbreviation(block.name), self.node_of(parent_path),
@@ -1423,7 +1429,7 @@ def validate_csv_files(xml_string, output_dir, work: WorkConfiguration):
     work_content_subdivisions_df = read_csv_with_only_empty_fields_as_missing(
         os.path.join(output_dir, 'work_content_subdivisions.csv'), dtype={'editionLabel': str})
     work_content_supplementary_df = read_csv_with_only_empty_fields_as_missing(
-        os.path.join(output_dir, 'work_content_supplementary.csv'))
+        os.path.join(output_dir, 'work_content_supplementary.csv'), dtype={'val': str})
     author_abbreviations_df = read_csv_with_only_empty_fields_as_missing(
         os.path.join(output_dir, 'author_abbreviations.csv'))
     work_macronizations_df = read_csv_with_only_empty_fields_as_missing(
