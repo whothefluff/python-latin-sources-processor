@@ -157,8 +157,8 @@ class Misprint(NamedTuple):
 
 
 class Rendition(NamedTuple):
-    """Part of a block's text that the edition prints in italics or in bold, overlined or in a box: a range of
-    characters in one of its pieces"""
+    """Part of a block's text that the edition prints in a rendition of its own, italics or bold, an overline or a box,
+    capitals or small capitals: a range of characters in one of its pieces"""
     kind: str
     piece: int
     start: int
@@ -683,6 +683,16 @@ def _block(elements: Sequence[ET.Element], typ: str, where: str, cited: Tuple[st
     if overline_between_two_bars is not None:
         raise ValueError(f"{where} has two bars around an overline outside a <num>, in "
                          f"{_words_around(overline_between_two_bars)!r}, which isn't read yet.")
+    capitals_and_small_capitals = tuple(Rendition(rendition, piece, start, end)
+                                        for marking, piece, start, end in joined.marked_ranges
+                                        for rendition in _renditions_read_as_text_of(marking))
+    rendition_against_its_kind = _first_rendition_against_another_of_its_kind_inside_a_word(
+        joined.pieces, renditions + capitals_and_small_capitals)
+    if rendition_against_its_kind is not None:
+        first_letter = _CharacterOfAText(joined.pieces[rendition_against_its_kind.piece],
+                                         rendition_against_its_kind.start)
+        raise ValueError(f"{where} has two {rendition_against_its_kind.kind} elements that touch inside a word, in "
+                         f"{_words_around(first_letter)!r}, which can only be the edition's mistake.")
     return TextBlock(typ, n, reference, joined.pieces, is_deleted, joined.notes, marks, numerals, expansions,
                      joined.added_quotation_marks, regularized_spellings, notes_to_check_against_the_page, misprints,
                      code_switches, renditions)
@@ -839,6 +849,16 @@ def _first_closing_sign_before_a_letter(pieces: Tuple[Union[str, LostPassage], .
                  for sign in _CLOSING_SIGN_BEFORE_A_LETTER.finditer(piece)), None)
 
 
+def _first_rendition_against_another_of_its_kind_inside_a_word(pieces: Tuple[Union[str, LostPassage], ...],
+                                                               renditions: Tuple[Rendition, ...]) -> Rendition | None:
+    """Returns the first rendition whose first letter follows the last letter of another rendition of its kind, with
+    nothing between them"""
+    return next((rendition for rendition in renditions for other in renditions
+                 if (other.kind, other.piece, other.end) == (rendition.kind, rendition.piece, rendition.start)
+                 and pieces[other.piece][other.end - 1].isalpha()
+                 and pieces[rendition.piece][rendition.start].isalpha()), None)
+
+
 def _first_roman_numeral_character(pieces: Tuple[Union[str, LostPassage], ...]) -> _CharacterOfAText | None:
     return next((_CharacterOfAText(piece, place) for piece in pieces if isinstance(piece, str)
                  for place, character in enumerate(piece) if _is_a_roman_numeral_character(character)), None)
@@ -896,7 +916,7 @@ def _inline(element: ET.Element, where: str, tags: Tuple[str, ...], chains: _Quo
                              f"{' and '.join(_NUMERAL_REND_WORDS_READ)} are read in a numeral's rend.")
         is_a_code_switch = _language_of_a_code_switch(child, in_a_code_switch, where) is not None
         read_in_a_code_switch = in_a_code_switch or is_a_code_switch
-        is_rendered = _rendition_of(child) is not None
+        is_rendered = _rendition_of(child) is not None or bool(_renditions_read_as_text_of(child))
         read: _InlinePieces
         if tag in _READ_AS_TEXT_TAGS:
             marking_tags = _READ_AS_MARKED_TEXT_IN_A_CODE_SWITCH_TAGS if read_in_a_code_switch \
@@ -986,6 +1006,11 @@ def _rendition_of(element: ET.Element) -> str | None:
     """Returns the dataset's name for the rendition that a word of the element's rend gives its letters"""
     words = _rend_words(element) if _tag(element) in _TAGS_RENDERED_BY_THEIR_REND else []
     return next((_RENDITIONS_BY_REND[word] for word in words if word in _RENDITIONS_BY_REND), None)
+
+
+def _renditions_read_as_text_of(element: ET.Element) -> List[str]:
+    words = _rend_words(element) if _tag(element) in _TAGS_RENDERED_BY_THEIR_REND else []
+    return [word for word in words if word in _TYPOGRAPHY_RENDS_READ_AS_TEXT]
 
 
 def _rend_words(element: ET.Element) -> Sequence[str]:

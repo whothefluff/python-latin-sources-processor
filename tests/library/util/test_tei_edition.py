@@ -1426,6 +1426,47 @@ def test_an_overline_with_a_bar_on_one_side_alone_is_read(paragraph, text, start
         Division('CHAP', '1', (_paragraph('1', text, renditions=(Rendition('overline', 0, start, start + 4),)),), ()),)
 
 
+@pytest.mark.parametrize("paragraph, error", [
+    ('inminentes <hi rend="italics">ad</hi><hi rend="italics">Capuam</hi> esse',
+     "the edition > book 1 > p has two italic elements that touch inside a word, in 'inminentes adCapuam esse', which "
+     "can only be the edition's mistake."),
+    ('cum <hi rend="italics">alii manendum in Romanae</hi><pb n="256"/><hi rend="italics">societatis</hi> fide',
+     "the edition > book 1 > p has two italic elements that touch inside a word, in 'in Romanaesocietatis fide', "
+     "which can only be the edition's mistake."),
+    ('non ignobiliorem <hi rend="overline">IIII</hi><hi rend="overline">CCCLXXXX</hi> passuum',
+     "the edition > book 1 > p has two overline elements that touch inside a word, in "
+     "'ignobiliorem IIIICCCLXXXX passuum', which can only be the edition's mistake."),
+    ('inminentes <hi rend="smallcaps">ad</hi><hi rend="smallcaps">Capuam</hi> esse',
+     "the edition > book 1 > p has two smallcaps elements that touch inside a word, in 'inminentes adCapuam esse', "
+     "which can only be the edition's mistake."),
+    ('inminentes <emph rend="uppercase">AD</emph><hi rend="uppercase">CAPVAM</hi> esse',
+     "the edition > book 1 > p has two uppercase elements that touch inside a word, in 'inminentes ADCAPVAM esse', "
+     "which can only be the edition's mistake."),
+], ids=["two italics", "through a page break", "two overlines", "two in small capitals", "two in capitals"])
+def test_two_elements_of_one_rendition_that_touch_inside_a_word_raise(paragraph, error):
+    with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
+        read_edition(_edition(_book('1', f'<p>{paragraph}</p>')), _BOOKS, {}, {})
+
+
+def test_two_elements_of_two_renditions_that_touch_inside_a_word_are_read():
+    edition = _edition(_book('1', '<p>lacte et <hi rend="bold">Fdha</hi><hi rend="italics">v</hi> late</p>'))
+
+    assert read_edition(edition, _BOOKS, {}, {}) == (
+        Division('BOOK', '1', (_paragraph('1', 'lacte et Fdhav late', renditions=(
+            Rendition('bold', 0, 9, 13), Rendition('italic', 0, 13, 14))),), ()),)
+
+
+@pytest.mark.parametrize("paragraph, text, renditions", [
+    ('ausuros <hi rend="italics">fuisse —</hi><hi rend="italics">socios</hi> esse', 'ausuros fuisse —socios esse',
+     (Rendition('italic', 0, 8, 16), Rendition('italic', 0, 16, 22))),
+    ('ausuros <hi rend="italics">fuisse</hi><hi rend="italics">, socios</hi> esse', 'ausuros fuisse, socios esse',
+     (Rendition('italic', 0, 8, 14), Rendition('italic', 0, 14, 22))),
+], ids=["a sign at the first one's end", "a sign at the second one's start"])
+def test_two_elements_of_one_rendition_that_touch_at_a_sign_are_read(paragraph, text, renditions):
+    assert read_edition(_edition(_book('1', f'<p>{paragraph}</p>')), _BOOKS, {}, {}) == (
+        Division('BOOK', '1', (_paragraph('1', text, renditions=renditions),), ()),)
+
+
 @pytest.mark.parametrize("typography, opening_tag", [
     ('<hi rend="sup">2</hi>', '<hi rend="sup">'),
     ('<hi rend="7">milia</hi>', '<hi rend="7">'),

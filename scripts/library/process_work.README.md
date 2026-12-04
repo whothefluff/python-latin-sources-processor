@@ -74,6 +74,10 @@ The script performs the following key functions:
     A closing sign (`.`, `!`, `?`, `:`, `,`, `;`, `)` or `]`) straight before a letter raises in the text of any block,
     through a note, a page break or a milestone too (`mihi?crede`):
     most often a space that the edition misses, and otherwise a sign inside a word that no rule reads yet.
+    Two elements of one rendition that touch inside a word raise in any block, through a page break or a note too
+    (`<hi rend="italics">ad</hi><hi rend="italics">Capuam</hi>`):
+    the edition's mistake, fixed by one element or by a space between the two.
+    So do two elements in capitals, or two in small capitals, though neither gets a mask.
     A page break (`<pb>`) is left out wherever it is, so that a page that starts inside a word doesn't split it,
     and so is the edition's title page, which its header gives:
     each heading and author's name (`<docAuthor>`) before the edition's first part.
