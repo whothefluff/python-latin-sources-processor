@@ -67,6 +67,12 @@ The script performs the following key functions:
     One that is only a lost passage is a verse of its own.
     Where one starts right after another one's end, notes aside, a space stands between the two:
     TEI gives the white space between two verses no meaning, so an edition can write none.
+    A quote that the edition indents, with `blockquote` or `align(blockquote)` in its rend,
+    gets a supplementary `REND` row of `blockquote` over its tokens, lost passages included,
+    and over the marks and signs that touch the blocks at its edges,
+    so that it covers every token of the rows inside it.
+    One that holds text and no block is a paragraph inside its paragraph too, so that it starts a line.
+    An indented quote outside a paragraph's text raises, and so does an empty one.
     A verse, a line group or a paragraph inside a verse or a title raises,
     and so do an empty one inside a paragraph, a line group with text of its own there,
     a verse or a line group in any other element of a paragraph's text, and a paragraph anywhere else in a paragraph.
@@ -355,7 +361,8 @@ The script performs the following key functions:
         and with `[...]` where a passage is lost, so one that is only a lost passage is named `[...]`.
         A verse or a paragraph inside a paragraph
         has the marks added to a quotation and the closing signs that touch it,
-        and a space after another one that it touches, by the checks' own code too.
+        and a space after another one that it touches, by the checks' own code too,
+        and an indented quote that holds no block is a paragraph for them too.
         A title is compared with the name of the division that it heads, which keeps the edition's spelling.
         Its own row's name is spelled like its tokens, and is compared with them:
         split the way that text splits into tokens, it's their words, in order,

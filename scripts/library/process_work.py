@@ -839,7 +839,8 @@ class _Numbering:
     next_block_starts_sentence: bool = False
     configuration_problems: List[str] = field(default_factory=list)
     supplementary_counts: Dict[str, int] = field(
-        default_factory=lambda: {"NOTE": 0, "GAP": 0, "ABBR": 0, "LANG": 0, "WORK": 0, "DATE": 0, "BIBL": 0})
+        default_factory=lambda: {"NOTE": 0, "GAP": 0, "ABBR": 0, "LANG": 0, "WORK": 0, "DATE": 0, "BIBL": 0,
+                                 "REND": 0})
     idxs_in_another_language: Set[int] = field(default_factory=set)
 
     def __post_init__(self):
@@ -1018,6 +1019,9 @@ class _Numbering:
         for source in block.sources_of_the_words_after:
             position = _position_of_the_token_after(places_of_segments, (source.piece, source.place))
             self.add_supplementary("BIBL", first + position, first + position, source.source)
+        for indent in block.indents:
+            held = [position for position, place in enumerate(places_of_tokens) if indent.holds(*place)]
+            self.add_supplementary("REND", first + held[0], first + held[-1], 'blockquote')
         self.idxs_in_another_language.update(first + position for position in positions_in_another_language)
         row = [self.work_id, self.node_of(path), block.typ, cnt,
                _with_a_straight_apostrophe_in_each_abbreviation(block.name), self.node_of(parent_path),
@@ -1845,6 +1849,8 @@ _ExpectedItemOrEdge = Union[_ExpectedItem, _ExpectedEdge]
 _GREEK_XML_LANGS = ('grc', 'greek')
 _XML_LANGS_OF_CODE_SWITCHES = (*_GREEK_XML_LANGS, 'latpunic')
 _BLOCKS_INSIDE_A_PARAGRAPH = (f'{_TEI}l', f'{_TEI}lg', f'{_TEI}p')
+#: The words of a quote's rend that indent it, the walker's too
+_INDENT_REND_WORDS = ('blockquote', 'align(blockquote)')
 #: The reader prints a space after each of these signs, and none before
 _CLOSING_SIGNS = '.!?:,;)]'
 
@@ -1882,7 +1888,19 @@ def _expected_items(element: ET.Element, chains: _QuotationChains,
 
 def _with_its_edges(element: ET.Element, items: List[_ExpectedItemOrEdge]) -> List[_ExpectedItemOrEdge]:
     return [_ExpectedEdge(element, True), *items, _ExpectedEdge(element, False)] \
-        if element.tag in _BLOCKS_INSIDE_A_PARAGRAPH else items
+        if element.tag in _BLOCKS_INSIDE_A_PARAGRAPH or _is_a_paragraph_of_an_indented_quote(element) else items
+
+
+def _is_a_paragraph_of_an_indented_quote(element: ET.Element) -> bool:
+    """An indented quote that holds no block, which the reader starts on a line of its own"""
+    return _is_an_indented_quote(element) and not any(
+        each.tag in _BLOCKS_INSIDE_A_PARAGRAPH or _is_an_indented_quote(each)
+        for each in itertools.islice(_elements_outside_notes(element), 1, None))
+
+
+def _is_an_indented_quote(element: ET.Element) -> bool:
+    return element.tag == f'{_TEI}quote' and any(
+        word in _INDENT_REND_WORDS for word in (element.get('rend') or '').replace(';', ' ').split())
 
 
 def _in_greek_script(items: List[_ExpectedItemOrEdge], element: ET.Element) -> List[_ExpectedItemOrEdge]:
@@ -2177,7 +2195,7 @@ def _expected_block_texts(blocks: List[_ExpectedBlock],
             for block, expected_block in enumerate(blocks)
             for element, start, end in ((expected_block.element, 0, len(expected_block.items)),
                                         *expected_block.nested_blocks)
-            if element.tag in _BLOCK_TYPES_BY_TAG]
+            if element.tag in _BLOCK_TYPES_BY_TAG or _is_a_paragraph_of_an_indented_quote(element)]
 
 
 def _expected_item_text(item: _ExpectedItem, place: _MarkPlace, mark_characters: Dict[_MarkPlace, str]) -> str:
@@ -2346,7 +2364,7 @@ def validate_blocks(errors, xml_string, subdivisions, contents, work: WorkConfig
         **_straight_apostrophes_of_abbreviations(blocks)})
     rows = [subdivision for subdivision in subdivisions if subdivision['typ'] in _BLOCK_TYPES_BY_TAG.values()]
     subdivisions_by_node = {subdivision['node']: subdivision for subdivision in subdivisions}
-    in_the_edition = [(_BLOCK_TYPES_BY_TAG[block_text.element.tag], block_text.text) for block_text in block_texts]
+    in_the_edition = [(_expected_type(block_text.element), block_text.text) for block_text in block_texts]
     in_the_subdivisions = [(row['typ'], _edition_text_as_the_subdivisions_keep_it(row, subdivisions_by_node))
                            for row in rows]
     first_that_differs = next(
@@ -2360,6 +2378,10 @@ def validate_blocks(errors, xml_string, subdivisions, contents, work: WorkConfig
             if first_that_differs < len(rows) else "no more"
         errors.append("The edition's verses, paragraphs, titles and speakers differ from the subdivisions'. The first "
                       f"that differs: the edition has {described_block}, and the subdivisions have {described_row}.")
+
+
+def _expected_type(element: ET.Element) -> str:
+    return 'PARA' if _is_a_paragraph_of_an_indented_quote(element) else _BLOCK_TYPES_BY_TAG[element.tag]
 
 
 def _edition_text_as_the_subdivisions_keep_it(row: dict, subdivisions_by_node: Dict[str, dict]) -> str:

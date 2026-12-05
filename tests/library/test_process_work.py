@@ -1512,6 +1512,29 @@ def test_a_common_word_that_a_verse_starts_with_a_capital_inside_a_sentence_is_c
         ("et", 0, ProperNounState.NO), ("levis", 0, ProperNounState.NO), (".", 0, pd.NA)]
 
 
+def test_an_indented_quote_gets_a_rend_row_over_its_tokens_and_one_of_text_is_a_paragraph_inside_its_paragraph(
+        monkeypatch, tmp_path):
+    xml = _carmina(_poem("1", '<p>Ait lex: <quote rend="align(blockquote)"> <lb/>Si in ius vocat, <lb/>ito.</quote>'
+                              '(Et) <q><quote rend="align(blockquote); single"><l>Roma est,</l> inquit, <l>levis '
+                              '<gap reason="lost"/></l></quote></q>.</p><p>Ait: <quote rend="blockquote">Roma est: '
+                              '<quote rend="blockquote">levis.</quote></quote></p>'))
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+
+    process_work.process_verse(xml, tmp_path, _CARMEN_WORK)
+    process_work.validate_csv_files(xml, tmp_path, _CARMEN_WORK)
+
+    subdivisions = pd.read_csv(tmp_path / "work_content_subdivisions.csv")
+    assert list(zip(_subdivision_rows(tmp_path), subdivisions["name"]))[2:] == [
+        (("PARA", 0, "POEM", 0, 22, None), "Ait lex: Si in ius vocat, ito.(Et) “Roma est, inquit, levis [...]”."),
+        (("PARA", 0, "PARA", 3, 9, None), "Si in ius vocat, ito."), (("VERS", 0, "PARA", 13, 16, None), "“Roma est,"),
+        (("VERS", 1, "PARA", 19, 22, None), "levis [...]”."),
+        (("PARA", 1, "POEM", 23, 29, None), "Ait: Roma est: levis."), (("PARA", 0, "PARA", 28, 29, None), "levis.")]
+    assert _rows(tmp_path / "work_content_supplementary.csv", "workId") == [
+        ("GAP", 0, 20, 20, "lost"), ("REND", 0, 3, 9, "blockquote"), ("REND", 1, 13, 22, "blockquote"),
+        ("REND", 2, 25, 29, "blockquote"), ("REND", 3, 28, 29, "blockquote")]
+
+
 def test_a_verse_inside_a_paragraph_may_start_with_a_capital_and_goes_to_the_macronizer_in_its_paragraph_s_line(
         monkeypatch, tmp_path):
     _morpheus(monkeypatch, _CARMEN_ANALYSES)

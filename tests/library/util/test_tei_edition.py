@@ -6,7 +6,7 @@ from typing import cast
 import pytest
 
 from scripts.library.util.tei_edition import (AddedQuotationMark, Citation, Date, Division, EditorialMark, Expansion,
-                                              LemmaMatch, LostPassage, Misprint, NestedBlock, Note,
+                                              Indent, LemmaMatch, LostPassage, Misprint, NestedBlock, Note,
                                               NoteToCheckAgainstThePage, Numeral, RegularizedSpelling, Rendition,
                                               CodeSwitch, SourceOfTheWordsAfter, TextBlock, WorkTitle, read_edition)
 
@@ -64,10 +64,11 @@ def _verse(n: str, reference: str, *pieces, deleted=False, notes=(), marks=(), e
 
 def _paragraph(reference: str, *pieces, notes=(), marks=(), numerals=(), added_quotation_marks=(),
                notes_to_check_against_the_page=(), misprints=(), code_switches=(), renditions=(),
-               work_titles=(), dates=(), citations=(), sources_of_the_words_after=(), nested_blocks=()) -> TextBlock:
+               work_titles=(), dates=(), citations=(), sources_of_the_words_after=(), nested_blocks=(),
+               indents=()) -> TextBlock:
     return TextBlock('PARA', None, reference, pieces, False, _notes(notes), marks, numerals, (),
                      added_quotation_marks, (), notes_to_check_against_the_page, misprints, code_switches,
-                     renditions, work_titles, dates, citations, sources_of_the_words_after, nested_blocks)
+                     renditions, work_titles, dates, citations, sources_of_the_words_after, nested_blocks, indents)
 
 
 def _title(reference: str, text: str) -> TextBlock:
@@ -2150,5 +2151,52 @@ def test_a_paragraph_inside_a_paragraph_holds_verses_and_a_lost_passage_belongs_
 ], ids=["straight in a paragraph", "in a rendition inside a quotation", "straight in a paragraph inside a paragraph",
         "empty, in a quotation", "in a quotation inside a verse"])
 def test_a_paragraph_that_isn_t_straight_in_a_quotation_inside_a_paragraph_raises(body, cited, error):
+    with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
+        read_edition(_edition(body), cited, {}, {})
+
+
+def test_an_indented_quote_of_text_inside_a_paragraph_is_a_paragraph_inside_it_and_one_without_an_indent_is_text():
+    edition = _edition(_section('1', '<p>Senex, hoc modo: <quote rend="align(blockquote)"> <lb/>Eo pacto et gnati '
+                                     'vitam <lb/>Cognosces et quid facere. </quote> itaque.</p>')
+                       + _section('2', '<p>Ait: <quote>Roma est</quote> et.</p>'))
+
+    assert read_edition(edition, _SECTIONS, {}, {}) == (
+        Division('SECT', '1', (_paragraph(
+            '1', 'Senex, hoc modo:   Eo pacto et gnati vitam  Cognosces et quid facere.  itaque.',
+            nested_blocks=(NestedBlock('PARA', 0, 17, 0, 70),), indents=(Indent(0, 17, 0, 70),)),), ()),
+        Division('SECT', '2', (_paragraph('2', 'Ait: Roma est et.'),), ()))
+
+
+@pytest.mark.parametrize("paragraph, pieces, added_quotation_marks, nested_blocks, indents", [
+    ('<p>Ut tu <q>naufragio <quote rend="align(blockquote); single"><l>saxis fixus,</l> <l>latere penderes,</l>'
+     '</quote></q> ut ait.</p>',
+     ('Ut tu “naufragio saxis fixus, latere penderes,” ut ait.',),
+     (AddedQuotationMark(True, None, 0, 6, 7), AddedQuotationMark(False, None, 0, 46, 47)),
+     (NestedBlock('VERS', 0, 17, 0, 29), NestedBlock('VERS', 0, 30, 0, 47)), (Indent(0, 17, 0, 47),)),
+    ('<p>Ait: <quote rend="blockquote"><l>Roma</l>, inquit, <l>est</l></quote> et.</p>',
+     ('Ait: Roma, inquit, est et.',), (), (NestedBlock('VERS', 0, 5, 0, 10), NestedBlock('VERS', 0, 19, 0, 22)),
+     (Indent(0, 5, 0, 22),)),
+    ('<p>Ait: <quote rend="blockquote"><l>Roma est <gap reason="lost"/></l></quote>. Et.</p>',
+     ('Ait: Roma est ', LostPassage('lost'), '. Et.'), (), (NestedBlock('VERS', 0, 5, 2, 1),), (Indent(0, 5, 2, 1),)),
+], ids=["with the marks of a quotation around it, In Pisonem's shape", "with words between its verses",
+        "with a lost passage and a sign at its end"])
+def test_an_indented_quote_of_verses_covers_them_with_the_marks_and_signs_that_touch_them(
+        paragraph, pieces, added_quotation_marks, nested_blocks, indents):
+    assert read_edition(_edition(_section('1', paragraph)), _SECTIONS, {}, {}) == (
+        Division('SECT', '1', (_paragraph('1', *pieces, added_quotation_marks=added_quotation_marks,
+                                          nested_blocks=nested_blocks, indents=indents),), ()),)
+
+
+@pytest.mark.parametrize("body, cited, error", [
+    (_poem('1', '<l n="1">Ait: <quote rend="blockquote">Roma</quote></l>'), _POEMS,
+     "the edition > poem 1 > l 1 > quote is indented, but only a quote in a paragraph is read with an indent."),
+    (_poem('1', '<head>Ait <quote rend="blockquote">Roma</quote></head><l n="1">est</l>'), _POEMS,
+     "the edition > poem 1 > head > quote is indented, but only a quote in a paragraph is read with an indent."),
+    (_section('1', '<p>Ait: <quote><l>Roma <quote rend="blockquote">est</quote></l></quote></p>'), _SECTIONS,
+     "the edition > section 1 > p > l > quote is indented, but only a quote in a paragraph is read with an indent."),
+    (_section('1', '<p>Ait: <quote rend="blockquote"> <lb/> </quote> et.</p>'), _SECTIONS,
+     "the edition > section 1 > p > quote has no text."),
+], ids=["in a verse", "in a title", "in a verse inside a paragraph", "with no text"])
+def test_an_indented_quote_outside_a_paragraph_s_text_or_with_no_text_raises(body, cited, error):
     with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
         read_edition(_edition(body), cited, {}, {})

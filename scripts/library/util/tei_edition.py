@@ -99,6 +99,8 @@ _INLINE_TAGS_BY_TYPE_OF_A_BLOCK_INSIDE_A_PARAGRAPH = {'VERS': _INLINE_TAGS,
 _HOLDERS_OF_A_VERSE_INSIDE_A_PARAGRAPH_TAGS = ('p', *_QUOTATION_TAGS, 'quote', 'lg')
 #: A paragraph stands inside a paragraph only as a quotation's
 _HOLDERS_OF_A_PARAGRAPH_INSIDE_A_PARAGRAPH_TAGS = (*_QUOTATION_TAGS, 'quote')
+#: The words of a quote's rend that indent it, a whole block
+_INDENT_REND_WORDS = ('blockquote', 'align(blockquote)')
 _LEFT_OUT_OF_AN_ABBREVIATION_TAGS = ('expan',)
 #: A misprint's correction can hold a word that the print brackets for deletion
 _READ_IN_A_CORRECTION_BESIDE_ITS_MISPRINT_TAGS = ('del',)
@@ -280,6 +282,18 @@ class NestedBlock(NamedTuple):
         return len(name_that_ends_with_the_mark) - 1
 
 
+class Indent(NamedTuple):
+    """A quote that the edition indents, a blockquote, from a place in one of the paragraph's pieces to a place in the
+    same piece or a later one, where a lost passage's place is its piece's start"""
+    first_piece: int
+    start: int
+    last_piece: int
+    end: int
+
+    def holds(self, piece: int, place: int) -> bool:
+        return (self.first_piece, self.start) <= (piece, place) < (self.last_piece, self.end)
+
+
 class TextBlock(NamedTuple):
     """A verse, title or paragraph: text that the reader starts on a line of its own"""
     typ: str
@@ -310,6 +324,7 @@ class TextBlock(NamedTuple):
     citations: Tuple[Citation, ...] = ()
     sources_of_the_words_after: Tuple[SourceOfTheWordsAfter, ...] = ()
     nested_blocks: Tuple[NestedBlock, ...] = ()
+    indents: Tuple[Indent, ...] = ()
 
     @property
     def name(self) -> str:
@@ -410,7 +425,18 @@ class _PlacedEdgeOfANestedBlock(NamedTuple):
     notes_before: int
 
 
-_InlinePiece = Union[_MarkedText, LostPassage, _InlineNote, _EdgeOfANestedBlock]
+class _EdgeOfAnIndent(NamedTuple):
+    """Where an indented quote starts or ends in the paragraph's text"""
+    starts: bool
+
+
+class _PlacedEdgeOfAnIndent(NamedTuple):
+    starts: bool
+    piece: int
+    place: int
+
+
+_InlinePiece = Union[_MarkedText, LostPassage, _InlineNote, _EdgeOfANestedBlock, _EdgeOfAnIndent]
 #: A block's text, its lost passages and its notes, in reading order, before the text is joined
 _InlinePieces = List[_InlinePiece]
 
@@ -432,6 +458,7 @@ class _JoinedText(NamedTuple):
     renditions_typed_with_characters: Tuple[Rendition, ...]
     sources_of_the_words_after: Tuple[SourceOfTheWordsAfter, ...]
     edges_of_nested_blocks: Tuple[_PlacedEdgeOfANestedBlock, ...]
+    edges_of_indents: Tuple[_PlacedEdgeOfAnIndent, ...]
 
 
 def read_edition(root: ET.Element, cited_division_subtypes: Tuple[str, ...], types_by_n: Dict[str, str],
@@ -733,6 +760,7 @@ def _block(elements: Sequence[ET.Element], typ: str, where: str, cited: Tuple[st
                            in_a_code_switch)
         for each, deletion in zip(elements, deletions))]))
     nested_blocks = _nested_blocks(joined)
+    indents = _indents(joined)
     own_pieces = joined.pieces[len(lost_passages_before):]
     if not any(isinstance(piece, LostPassage) or piece.strip() for piece in own_pieces):
         raise ValueError(f"{where} has no text.")
@@ -823,7 +851,7 @@ def _block(elements: Sequence[ET.Element], typ: str, where: str, cited: Tuple[st
     return TextBlock(typ, n, reference, joined.pieces, is_deleted, joined.notes, marks, numerals, expansions,
                      joined.added_quotation_marks, regularized_spellings, notes_to_check_against_the_page, misprints,
                      code_switches, renditions, work_titles, dates, citations, joined.sources_of_the_words_after,
-                     nested_blocks)
+                     nested_blocks, indents)
 
 
 def _inline_of_a_block(element: ET.Element, read: ET.Element, where: str, tags: Tuple[str, ...],
@@ -849,13 +877,26 @@ def _inline_of_a_block_inside_a_paragraph(element: ET.Element, where: str, chain
     return [_EdgeOfANestedBlock(typ, starts=True), *pieces, _EdgeOfANestedBlock(typ, starts=False)]
 
 
+class _PlacesThatTouchAnEdge(NamedTuple):
+    """The edges of the blocks inside a paragraph, and the marks added to its quotations"""
+    starts: Set[Tuple[int, int]]
+    ends: Set[Tuple[int, int]]
+    opening_marks: Set[Tuple[int, int]]
+    closing_marks: Set[Tuple[int, int]]
+
+
+def _places_that_touch_an_edge(joined: _JoinedText) -> _PlacesThatTouchAnEdge:
+    return _PlacesThatTouchAnEdge(
+        {(edge.piece, edge.place) for edge in joined.edges_of_nested_blocks if edge.starts},
+        {(edge.piece, edge.place) for edge in joined.edges_of_nested_blocks if not edge.starts},
+        {(mark.piece, mark.start) for mark in joined.added_quotation_marks if mark.opens},
+        {(mark.piece, mark.start) for mark in joined.added_quotation_marks if not mark.opens})
+
+
 def _nested_blocks(joined: _JoinedText) -> Tuple[NestedBlock, ...]:
     """Returns the blocks inside the paragraph, each with the marks added to a quotation and the closing signs that
     touch it: a book prints each mark with its verse, and the reader starts a line at each block's start"""
-    starts = {(edge.piece, edge.place) for edge in joined.edges_of_nested_blocks if edge.starts}
-    ends = {(edge.piece, edge.place) for edge in joined.edges_of_nested_blocks if not edge.starts}
-    opening_marks = {(mark.piece, mark.start) for mark in joined.added_quotation_marks if mark.opens}
-    closing_marks = {(mark.piece, mark.start) for mark in joined.added_quotation_marks if not mark.opens}
+    places = _places_that_touch_an_edge(joined)
     blocks_inside_each_open_block: List[List[NestedBlock]] = [[]]
     open_edges: List[_PlacedEdgeOfANestedBlock] = []
     for edge in joined.edges_of_nested_blocks:
@@ -864,14 +905,33 @@ def _nested_blocks(joined: _JoinedText) -> Tuple[NestedBlock, ...]:
             blocks_inside_each_open_block.append([])
         else:
             opening = open_edges.pop()
-            start = _start_before_the_marks_that_touch_it(joined.pieces, (opening.piece, opening.place), opening_marks,
-                                                          ends)
-            end = _end_after_the_marks_and_signs_that_touch_it(joined.pieces, (edge.piece, edge.place), closing_marks,
-                                                              starts)
+            start = _start_before_the_marks_that_touch_it(joined.pieces, (opening.piece, opening.place),
+                                                          places.opening_marks, places.ends)
+            end = _end_after_the_marks_and_signs_that_touch_it(joined.pieces, (edge.piece, edge.place),
+                                                              places.closing_marks, places.starts)
             blocks_inside = tuple(blocks_inside_each_open_block.pop())
             blocks_inside_each_open_block[-1].append(NestedBlock(
                 edge.typ, *start, *end, blocks_inside, tuple(range(opening.notes_before, edge.notes_before))))
     return tuple(blocks_inside_each_open_block[0])
+
+
+def _indents(joined: _JoinedText) -> Tuple[Indent, ...]:
+    """Returns the indented quotes of the paragraph in reading order, each with the marks added to a quotation and the
+    closing signs that touch it, like the blocks at its edges, so that it holds every token of the rows inside it"""
+    places = _places_that_touch_an_edge(joined)
+    starts_of_the_indents: List[Tuple[int, int]] = []
+    ends_by_start: Dict[Tuple[int, int], Tuple[int, int]] = {}
+    open_starts: List[Tuple[int, int]] = []
+    for edge in joined.edges_of_indents:
+        if edge.starts:
+            start = _start_before_the_marks_that_touch_it(joined.pieces, (edge.piece, edge.place),
+                                                          places.opening_marks, places.ends)
+            starts_of_the_indents.append(start)
+            open_starts.append(start)
+        else:
+            ends_by_start[open_starts.pop()] = _end_after_the_marks_and_signs_that_touch_it(
+                joined.pieces, (edge.piece, edge.place), places.closing_marks, places.starts)
+    return tuple(Indent(*start, *ends_by_start[start]) for start in starts_of_the_indents)
 
 
 def _start_before_the_marks_that_touch_it(pieces: Tuple[Union[str, LostPassage], ...], start: Tuple[int, int],
@@ -1186,6 +1246,9 @@ def _inline(element: ET.Element, where: str, tags: Tuple[str, ...], chains: _Quo
                     and not _NUMERAL_S_LETTERS.fullmatch(text_read):
                 raise ValueError(f"{where} holds <{tag} rend=\"{child.get('rend')}\"> around {text_read!r}, but only "
                                  f"a numeral's letters are read under an overline or in a box.")
+            if _is_indented(child):
+                read = _indented(read, f"{where} > {tag}",
+                                 is_in_a_paragraph_s_text=tags == _INLINE_TAGS_OF_A_PARAGRAPH)
         elif tag in _QUOTATION_TAGS:
             read = [_marked_by(piece, child) if is_rendered else piece
                     for piece in _quoted(child, where, tags, chains, read_in_a_code_switch)]
@@ -1222,6 +1285,24 @@ def _inline(element: ET.Element, where: str, tags: Tuple[str, ...], chains: _Quo
         pieces.extend(_in_the_code_switch_of(child, read, where) if is_a_code_switch else read)
         pieces.append(_MarkedText(child.tail or ''))
     return pieces
+
+
+def _is_indented(element: ET.Element) -> bool:
+    return _tag(element) == 'quote' and any(word in _INDENT_REND_WORDS for word in _rend_words(element))
+
+
+def _indented(pieces: _InlinePieces, where: str, is_in_a_paragraph_s_text: bool) -> _InlinePieces:
+    """Returns the pieces of an indented quote between the edges of its indent, and between those of a paragraph where
+    it holds text and no block, so that the reader starts it on a line of its own"""
+    if not is_in_a_paragraph_s_text:
+        raise ValueError(f"{where} is indented, but only a quote in a paragraph is read with an indent.")
+    holds_a_block = any(isinstance(piece, _EdgeOfANestedBlock) for piece in pieces)
+    if not holds_a_block and not any(isinstance(piece, LostPassage) or isinstance(piece, _MarkedText)
+                                     and piece.text.strip() for piece in pieces):
+        raise ValueError(f"{where} has no text.")
+    paragraph = pieces if holds_a_block \
+        else [_EdgeOfANestedBlock('PARA', starts=True), *pieces, _EdgeOfANestedBlock('PARA', starts=False)]
+    return [_EdgeOfAnIndent(starts=True), *paragraph, _EdgeOfAnIndent(starts=False)]
 
 
 def _is_a_verse_outside_its_holders(element: ET.Element, holder: ET.Element) -> bool:
@@ -1372,6 +1453,7 @@ def _joined(inline_pieces: _InlinePieces) -> _JoinedText:
     renditions_typed_with_characters: List[Rendition] = []
     sources_of_the_words_after: List[SourceOfTheWordsAfter] = []
     edges_of_nested_blocks: List[_PlacedEdgeOfANestedBlock] = []
+    edges_of_indents: List[_PlacedEdgeOfAnIndent] = []
     for position, inline_piece in enumerate(inline_pieces):
         last = joined[-1] if joined else None
         if isinstance(inline_piece, _InlineNote):
@@ -1388,6 +1470,9 @@ def _joined(inline_pieces: _InlinePieces) -> _JoinedText:
         elif isinstance(inline_piece, _EdgeOfANestedBlock):
             edges_of_nested_blocks.append(_PlacedEdgeOfANestedBlock(
                 inline_piece.typ, inline_piece.starts, *_place_of_an_edge(joined, inline_piece.starts), len(notes)))
+        elif isinstance(inline_piece, _EdgeOfAnIndent):
+            edges_of_indents.append(_PlacedEdgeOfAnIndent(inline_piece.starts,
+                                                          *_place_of_an_edge(joined, inline_piece.starts)))
         elif inline_piece.text and isinstance(last, str):
             joined[-1] = last + inline_piece.text
         elif inline_piece.text:
@@ -1416,7 +1501,7 @@ def _joined(inline_pieces: _InlinePieces) -> _JoinedText:
     return _JoinedText(tuple(joined), _ranges(ranges_by_element_id_and_piece), tuple(notes),
                        tuple(added_quotation_marks), tuple(texts_and_shapes_of_notes_to_check_against_the_page),
                        _ranges(ranges_by_code_switch_id_and_piece), tuple(renditions_typed_with_characters),
-                       tuple(sources_of_the_words_after), tuple(edges_of_nested_blocks))
+                       tuple(sources_of_the_words_after), tuple(edges_of_nested_blocks), tuple(edges_of_indents))
 
 
 def _place_of_an_edge(joined: List[Union[str, LostPassage]], starts: bool) -> Tuple[int, int]:

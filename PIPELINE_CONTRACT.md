@@ -169,7 +169,8 @@ In `work_content_subdivisions.csv`:
   One that holds books, poems, chapters, sections, acts or scenes holds them all of one kind,
   and no verse, line group, speech or paragraph of its own.
   A paragraph can hold verses, line groups and the paragraphs of a quotation, each a row inside its row,
-  over tokens that are the paragraph's too.
+  over tokens that are the paragraph's too,
+  and a quote that the edition indents, with text and no block inside, is such a paragraph.
 * **The roots** are all of one type:
   books, chapters, sections, acts or poems, or the verses or the speeches of a work that its edition doesn't divide.
   A prologue or an epilogue counts as a poem or an act:
@@ -221,3 +222,6 @@ and its `val` holds, by its `typ`, one of these:
   with a lost passage between two of them and none at either end.
   Where nothing marks the quotation's end, the row is over the token after the source's place,
   or over the one before it at its block's end (`Eph. IV, 30.`).
+* `REND`: `blockquote`, over the tokens of a quote that the edition indents, lost passages included,
+  with the marks and signs that belong to the blocks at its edges,
+  so that it covers every token of the rows inside it.
