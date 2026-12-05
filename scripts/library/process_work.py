@@ -1876,9 +1876,7 @@ _ExpectedItemOrEdge = Union[_ExpectedItem, _ExpectedEdge]
 _GREEK_XML_LANGS = ('grc', 'greek')
 _XML_LANGS_OF_CODE_SWITCHES = (*_GREEK_XML_LANGS, 'latpunic')
 _BLOCKS_INSIDE_A_PARAGRAPH = (f'{_TEI}l', f'{_TEI}lg', f'{_TEI}p')
-#: The words of a quote's rend that indent it, the walker's too
 _INDENT_REND_WORDS = ('blockquote', 'align(blockquote)')
-#: The reader prints a space after each of these signs, and none before
 _CLOSING_SIGNS = '.!?:,;)]'
 
 
@@ -1919,7 +1917,7 @@ def _with_its_edges(element: ET.Element, items: List[_ExpectedItemOrEdge]) -> Li
 
 
 def _is_a_paragraph_of_an_indented_quote(element: ET.Element) -> bool:
-    """An indented quote that holds no block, which the reader starts on a line of its own"""
+    """An indented quote that holds no block"""
     return _is_an_indented_quote(element) and not any(
         each.tag in _BLOCKS_INSIDE_A_PARAGRAPH or _is_an_indented_quote(each)
         for each in itertools.islice(_elements_outside_notes(element), 1, None))
@@ -2060,7 +2058,8 @@ class _ExpectedBlockText(NamedTuple):
 
 def _is_a_quote_of_text(element: ET.Element) -> bool:
     """A quote with no part that a division would read through it, which is a paragraph straight in a division"""
-    return element.tag == f'{_TEI}quote' and not any(child.tag in _PARTS_READ_AS_A_DIVISION_S for child in element)
+    return element.tag == f'{_TEI}quote' and not any(child.tag in _PARTS_READ_AS_A_DIVISION_S_OWN_TEXT
+                                                     for child in element)
 
 
 def _is_a_lost_line(element: ET.Element) -> bool:
@@ -2081,8 +2080,7 @@ class _LostPassagesBesideBlocks(NamedTuple):
 _HOLDERS_OF_BLOCKS = (f'{_TEI}div', f'{_TEI}lg', f'{_TEI}sp')
 _PARTS_THAT_A_LOST_PASSAGE_PASSES = (f'{_TEI}head', f'{_TEI}speaker', f'{_TEI}note', f'{_TEI}milestone', f'{_TEI}pb',
                                      f'{_TEI}lb', f'{_TEI}bibl')
-#: Repeated from the walker: the parts that a division reads as its own text, through a quote or a citation too
-_PARTS_READ_AS_A_DIVISION_S = (f'{_TEI}l', f'{_TEI}lg', f'{_TEI}sp', f'{_TEI}p', f'{_TEI}quote', f'{_TEI}cit')
+_PARTS_READ_AS_A_DIVISION_S_OWN_TEXT = (f'{_TEI}l', f'{_TEI}lg', f'{_TEI}sp', f'{_TEI}p', f'{_TEI}quote', f'{_TEI}cit')
 
 
 def _lost_passages_beside_blocks(body: ET.Element) -> _LostPassagesBesideBlocks:
@@ -2155,7 +2153,6 @@ def _without_edges(items: List[_ExpectedItemOrEdge]) -> List[_ExpectedItem]:
 
 def _expected_with_a_space_between_the_blocks_that_touch(
         items: List[_ExpectedItemOrEdge]) -> List[_ExpectedItemOrEdge]:
-    """Returns the items with one space where a block inside the paragraph starts right after another one's end"""
     spaced: List[_ExpectedItemOrEdge] = []
     for item in items:
         before = spaced[-1] if spaced else None

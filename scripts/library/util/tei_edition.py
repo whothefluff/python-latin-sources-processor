@@ -49,16 +49,13 @@ _DIVISION_KINDS_TYPED_BY_N = ('poem', 'act')
 #: The kind that a division is read as when the work's configuration gives its subtype a type
 _DIVISION_KINDS_BY_TYPE = {_DIVISION_TYPES_BY_KIND[kind]: kind for kind in _NUMBERED_DIVISION_KINDS}
 _BLOCK_TYPES_BY_TAG = {'head': 'TITL', 'speaker': 'TITL', 'l': 'VERS', 'p': 'PARA'}
-#: The blocks that a paragraph's text can hold, each a row inside the paragraph's
 _BLOCK_INSIDE_A_PARAGRAPH_TYPES_BY_TAG = {'l': 'VERS', 'lg': 'LGRP', 'p': 'PARA'}
 #: Layout and numberings between the parts of the edition or of a division, which are left out wherever they are
 _LEFT_OUT_BETWEEN_PARTS_TAGS = ('milestone', 'lb', 'pb')
 _TITLE_PAGE_TAGS = ('head', 'docAuthor')
-#: The quotations that a section or a chapter reads through, whose verses and paragraphs are its own
-_READ_THROUGH_TAGS = ('quote', 'cit')
+_QUOTATIONS_READ_THROUGH_TAGS = ('quote', 'cit')
 #: The elements with a division's own text, which a division that holds divisions doesn't have
-_TEXT_OF_ITS_OWN_TAGS = ('l', 'lg', 'sp', 'p', *_READ_THROUGH_TAGS)
-#: The kinds of division of prose, where a verse is a quoted one, with no n: one would count lines of the work's
+_TEXT_OF_ITS_OWN_TAGS = ('l', 'lg', 'sp', 'p', *_QUOTATIONS_READ_THROUGH_TAGS)
 _PROSE_DIVISION_KINDS = ('chapter', 'section')
 #: No edition has a lost passage or a note straight in a quotation that a division reads through, so neither has a
 #: reading there
@@ -103,11 +100,8 @@ _INLINE_TAGS_OF_A_PARAGRAPH = (*_INLINE_TAGS, *_BLOCK_INSIDE_A_PARAGRAPH_TYPES_B
 _INLINE_TAGS_BY_TYPE_OF_A_BLOCK_INSIDE_A_PARAGRAPH = {'VERS': _INLINE_TAGS,
                                                       'LGRP': ('l', 'lg', *_LEFT_OUT_TAGS, 'lb', 'note'),
                                                       'PARA': _INLINE_TAGS_OF_A_PARAGRAPH}
-#: A verse or a line group stands inside a paragraph only straight in it, in a quotation or in a line group
 _HOLDERS_OF_A_VERSE_INSIDE_A_PARAGRAPH_TAGS = ('p', *_QUOTATION_TAGS, 'quote', 'lg')
-#: A paragraph stands inside a paragraph only as a quotation's
 _HOLDERS_OF_A_PARAGRAPH_INSIDE_A_PARAGRAPH_TAGS = (*_QUOTATION_TAGS, 'quote')
-#: The words of a quote's rend that indent it, a whole block
 _INDENT_REND_WORDS = ('blockquote', 'align(blockquote)')
 _LEFT_OUT_OF_AN_ABBREVIATION_TAGS = ('expan',)
 #: A misprint's correction can hold a word that the print brackets for deletion
@@ -741,7 +735,7 @@ def _parts_and_notes(children: List[ET.Element], holder: str, where: str, cited:
                                 lost_passages_before=tuple(lost_passages_before_the_first_block),
                                 is_quoted=are_quoted, in_greek=child_in_greek))
             lost_passages_before_the_first_block.clear()
-        elif tag in _READ_THROUGH_TAGS:
+        elif tag in _QUOTATIONS_READ_THROUGH_TAGS:
             read_through(child, child_in_a_code_switch, child_in_greek)
 
     def read_through(quotation: ET.Element, quotation_in_a_code_switch: bool, quotation_in_greek: bool):
@@ -980,7 +974,7 @@ def _places_that_touch_an_edge(joined: _JoinedText) -> _PlacesThatTouchAnEdge:
 
 def _nested_blocks(joined: _JoinedText) -> Tuple[NestedBlock, ...]:
     """Returns the blocks inside the paragraph, each with the marks added to a quotation and the closing signs that
-    touch it: a book prints each mark with its verse, and the reader starts a line at each block's start"""
+    touch it"""
     places = _places_that_touch_an_edge(joined)
     blocks_inside_each_open_block: List[List[NestedBlock]] = [[]]
     open_edges: List[_PlacedEdgeOfANestedBlock] = []
@@ -1119,7 +1113,6 @@ def _with_a_space_between(pieces_of_each: Iterable[_InlinePieces]) -> _InlinePie
 
 
 def _with_a_space_between_the_blocks_that_touch(pieces: _InlinePieces) -> _InlinePieces:
-    """Returns the pieces with one space where a block inside the paragraph starts right after another one's end"""
     spaced: _InlinePieces = []
     follows_a_block_s_end = False
     for piece in pieces:
@@ -1179,7 +1172,7 @@ def _first_greek_letter_outside_greek(pieces: Tuple[Union[str, LostPassage], ...
                                       code_switches: Tuple[CodeSwitch, ...]) -> _CharacterOfAText | None:
     # A block of a division in another language has no code-switch of its own, so a Greek letter in it is outside
     # Greek: right for a division in Punic, and one in Greek raises earlier. A quotation in Greek that a division reads
-    # through holds its blocks in its code-switch, and its reader says so
+    # through holds its blocks in its code-switch
     return next((_CharacterOfAText(piece, place) for index, piece in enumerate(pieces) if isinstance(piece, str)
                  for place, character in enumerate(piece)
                  if _is_a_greek_letter(character) and not _is_in_greek(index, place, code_switches)), None)
@@ -1393,7 +1386,7 @@ def _is_indented(element: ET.Element) -> bool:
 
 def _indented(pieces: _InlinePieces, where: str, is_in_a_paragraph_s_text: bool) -> _InlinePieces:
     """Returns the pieces of an indented quote between the edges of its indent, and between those of a paragraph where
-    it holds text and no block, so that the reader starts it on a line of its own"""
+    it holds text and no block"""
     if not is_in_a_paragraph_s_text:
         raise ValueError(f"{where} is indented inside a verse or a title, which isn't read there.")
     holds_a_block = any(isinstance(piece, _EdgeOfANestedBlock) for piece in pieces)
