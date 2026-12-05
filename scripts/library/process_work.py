@@ -1877,6 +1877,8 @@ _GREEK_XML_LANGS = ('grc', 'greek')
 _XML_LANGS_OF_CODE_SWITCHES = (*_GREEK_XML_LANGS, 'latpunic')
 _BLOCKS_INSIDE_A_PARAGRAPH = (f'{_TEI}l', f'{_TEI}lg', f'{_TEI}p')
 _INDENT_REND_WORDS = ('blockquote', 'align(blockquote)')
+#: A <foreign> that the edition indents is a quote in another language
+_INDENTED_TAGS = (f'{_TEI}quote', f'{_TEI}foreign')
 _CLOSING_SIGNS = '.!?:,;)]'
 
 
@@ -1924,7 +1926,7 @@ def _is_a_paragraph_of_an_indented_quote(element: ET.Element) -> bool:
 
 
 def _is_an_indented_quote(element: ET.Element) -> bool:
-    return element.tag == f'{_TEI}quote' and any(
+    return element.tag in _INDENTED_TAGS and any(
         word in _INDENT_REND_WORDS for word in (element.get('rend') or '').replace(';', ' ').split())
 
 
@@ -2428,7 +2430,7 @@ def validate_blocks(errors, xml_string, subdivisions, contents, work: WorkConfig
 
 def _expected_type(element: ET.Element) -> str:
     """A quote that is a block is a paragraph: one of text straight in a division, or an indented one in a paragraph"""
-    return 'PARA' if element.tag == f'{_TEI}quote' else _BLOCK_TYPES_BY_TAG[element.tag]
+    return 'PARA' if element.tag in _INDENTED_TAGS else _BLOCK_TYPES_BY_TAG[element.tag]
 
 
 def _edition_text_as_the_subdivisions_keep_it(row: dict, subdivisions_by_node: Dict[str, dict]) -> str:

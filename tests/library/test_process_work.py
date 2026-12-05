@@ -1587,6 +1587,20 @@ def test_the_quotations_straight_in_a_section_are_read_through_with_the_rows_of_
     assert list(contents["tokenType"][31:34]) == [TokenType.OTHER] * 3
 
 
+def test_a_foreign_that_the_edition_indents_gets_the_rows_of_an_indented_quote(monkeypatch, tmp_path):
+    xml = _carmina(_poem("1", '<p>Doctores quoque: <foreign xml:lang="grc" rend="blockquote">Ἄνδρα μοι “ἔννεπε,” '
+                              'Μοῦσα</foreign> et.</p>'))
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+
+    process_work.process_verse(xml, tmp_path, _CARMEN_WORK)
+    process_work.validate_csv_files(xml, tmp_path, _CARMEN_WORK)
+
+    assert _subdivision_rows(tmp_path)[2:] == [("PARA", 0, "POEM", 0, 11, None), ("PARA", 0, "PARA", 3, 9, None)]
+    assert _rows(tmp_path / "work_content_supplementary.csv", "workId") == [
+        ("LANG", 0, 3, 9, "grc"), ("REND", 0, 3, 9, "blockquote")]
+
+
 def test_a_verse_inside_a_paragraph_may_start_with_a_capital_and_goes_to_the_macronizer_in_its_paragraph_s_line(
         monkeypatch, tmp_path):
     _morpheus(monkeypatch, _CARMEN_ANALYSES)

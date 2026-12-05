@@ -36,7 +36,7 @@ The script performs the following key functions:
     words set in small capitals (`<hi rend="smallcaps">`, and `<emph>` with the same `rend`),
     words set in italics or in bold
     (`<hi rend="italic">`, `"italics"`, `"ital"` or `"bold"`, and `<emph>` with the same `rend`,
-    and a `<q>` or a `<quote>` with one of those words in its `rend`),
+    and a `<q>`, a `<quote>` or a `<foreign>` with `italic`, `italics` or `ital` in its `rend`),
     numerals (`<num>`, whose `rend` can have `overline` and `smallcaps`),
     numerals overlined or in a box (`<hi rend="overline">` or `"box"`, and `<emph>` with the same `rend`),
     regularized words that have no other spelling beside them (`<reg>` outside a `<choice>`),
@@ -82,6 +82,14 @@ The script performs the following key functions:
     so that it covers every token of the rows inside it.
     One that holds text and no block is a paragraph inside its paragraph too, so that it starts a line.
     An indented quote inside a verse or a title raises, and so does an empty one.
+    The words of a quote's rend come from a closed list,
+    since a word that the walker doesn't know could be a lost indent:
+    `blockquote` and `align(blockquote)` for its indent, `italic`, `italics` and `ital` for its italics,
+    and `smallcaps`, `spacing`, `single`, `double` and `merge` for nothing.
+    A `<foreign>`'s rend comes from the same list, so one with `blockquote` is an indented quote in another language,
+    and a `<q>`'s from a list of its own:
+    `single`, `double` and `merge` for its marks, the italics' three, and `smallcaps` and `spacing` for nothing.
+    A word outside its list raises, with the list in the message.
     A verse, a line group or a paragraph inside a verse or a title raises,
     and so do an empty one inside a paragraph, a line group with text of its own there,
     a verse or a line group in any other element of a paragraph's text, and a paragraph anywhere else in a paragraph.

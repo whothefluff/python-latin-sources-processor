@@ -2284,3 +2284,59 @@ def test_a_quote_of_text_straight_in_a_section_is_a_paragraph_with_its_rendition
 def test_a_quotation_straight_in_a_section_or_a_chapter_that_isn_t_read_through_raises(body, cited, error):
     with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
         read_edition(_edition(body), cited, {}, {})
+
+
+def test_a_foreign_that_the_edition_indents_is_an_indented_quote_and_one_in_italics_gets_them():
+    edition = _edition(_section('9', '<p>Doctores quoque: <foreign xml:lang="grc" rend="blockquote">Ἄνδρα μοι '
+                                     '“ἔννεπε,” Μοῦσα</foreign> et.</p>')
+                       + _section('10', '<p>Ait †<foreign xml:lang="grc" rend="smallcaps">πορπαπυμνα</foreign>† et '
+                                        '<foreign xml:lang="grc" rend="italic">ἔπη</foreign>.</p>'))
+
+    assert read_edition(edition, _SECTIONS, {}, {}) == (
+        Division('SECT', '9', (_paragraph('9', 'Doctores quoque: Ἄνδρα μοι “ἔννεπε,” Μοῦσα et.',
+                                          code_switches=(CodeSwitch('grc', 0, 17, 0, 42),),
+                                          nested_blocks=(NestedBlock('PARA', 0, 17, 0, 42),),
+                                          indents=(Indent(0, 17, 0, 42),)),), ()),
+        Division('SECT', '10', (_paragraph('10', 'Ait †πορπαπυμνα† et ἔπη.',
+                                           code_switches=(CodeSwitch('grc', 0, 5, 0, 15),
+                                                          CodeSwitch('grc', 0, 20, 0, 23)),
+                                           renditions=(Rendition('italic', 0, 20, 23),)),), ()))
+
+
+@pytest.mark.parametrize("content, error", [
+    ('<p>Ait <quote rend="align(blockquote">Roma</quote>.</p>',
+     "the edition > section 1 > p holds <quote rend=\"align(blockquote\">, but only blockquote, align(blockquote), "
+     "italic, italics, ital, smallcaps, spacing, single, double and merge are read in the rend of a <quote>."),
+    ('<cit><quote rend="aign(blockquote)"><l>Roma</l></quote></cit>',
+     "the edition > section 1 holds <quote rend=\"aign(blockquote)\">, but only blockquote, align(blockquote), italic, "
+     "italics, ital, smallcaps, spacing, single, double and merge are read in the rend of a <quote>."),
+    ('<p>Ait:</p> <quote rend="smallcaos">Roma est.</quote>',
+     "the edition > section 1 holds <quote rend=\"smallcaos\">, but only blockquote, align(blockquote), italic, "
+     "italics, ital, smallcaps, spacing, single, double and merge are read in the rend of a <quote>."),
+    ('<p>Ait <q rend="undirect">Roma</q>.</p>',
+     "the edition > section 1 > p holds <q rend=\"undirect\">, but only single, double, merge, italic, italics, ital, "
+     "smallcaps and spacing are read in the rend of a <q>."),
+    ('<p><q rend="block" >Etiam nunc,</q> inquit, <q rend="block">regredi possumus;</q></p>',
+     "the edition > section 1 > p holds <q rend=\"block\">, but only single, double, merge, italic, italics, ital, "
+     "smallcaps and spacing are read in the rend of a <q>."),
+    ('<p>Ait <foreign xml:lang="grc" rend="bold">ἔπη</foreign>.</p>',
+     "the edition > section 1 > p holds <foreign rend=\"bold\">, but only blockquote, align(blockquote), italic, "
+     "italics, ital, smallcaps, spacing, single, double and merge are read in the rend of a <foreign>."),
+], ids=["a misspelled indent of a quote in a paragraph", "a misspelled indent of a quote in a citation in a section",
+        "misspelled small capitals of a quote of text in a section", "undirect on a q", "block on a q",
+        "bold on a foreign"])
+def test_a_word_of_a_quote_s_a_q_s_or_a_foreign_s_rend_outside_its_closed_list_raises(content, error):
+    with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
+        read_edition(_edition(_section('1', content)), _SECTIONS, {}, {})
+
+
+@pytest.mark.parametrize("quotation", [
+    *(f'<quote rend="{word}">Roma est</quote>' for word in ('blockquote', 'align(blockquote)', 'italic', 'italics',
+                                                            'ital', 'smallcaps', 'spacing', 'single', 'double',
+                                                            'merge')),
+    *(f'<q rend="{word}">Roma est</q>' for word in ('single', 'double', 'italic', 'italics', 'ital', 'smallcaps',
+                                                    'spacing')),
+    '<q>Roma</q> <q rend="merge">est</q>',
+])
+def test_each_word_of_a_quote_s_or_a_q_s_closed_list_is_read(quotation):
+    read_edition(_edition(_section('1', f'<p>Ait {quotation} et.</p>')), _SECTIONS, {}, {})

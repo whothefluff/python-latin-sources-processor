@@ -86,7 +86,7 @@ _READ_AS_MARKED_TEXT_IN_A_CODE_SWITCH_TAGS = (*_EDITORIAL_MARKS_BY_TAG, *_WORK_T
 _READ_AS_TEXT_TAGS = (*_READ_AS_PLAIN_TEXT_TAGS, *_CODE_SWITCH_FOREIGN_TAGS, *_TYPOGRAPHY_TAGS,
                       *_READ_AS_MARKED_TEXT_TAGS)
 _QUOTATION_TAGS = ('q',)
-_TAGS_RENDERED_BY_THEIR_REND = (*_TYPOGRAPHY_TAGS, *_QUOTATION_TAGS, 'quote', 'num')
+_TAGS_RENDERED_BY_THEIR_REND = (*_TYPOGRAPHY_TAGS, *_QUOTATION_TAGS, 'quote', 'num', *_CODE_SWITCH_FOREIGN_TAGS)
 _CITATION_TAGS = ('cit',)
 _SOURCE_TAGS = ('bibl',)
 _READ_EACH_IN_ITS_OWN_WAY_TAGS = ('choice', 'abbr', 'lb', 'gap', 'note', *_CITATION_TAGS, *_SOURCE_TAGS)
@@ -103,6 +103,14 @@ _INLINE_TAGS_BY_TYPE_OF_A_BLOCK_INSIDE_A_PARAGRAPH = {'VERS': _INLINE_TAGS,
 _HOLDERS_OF_A_VERSE_INSIDE_A_PARAGRAPH_TAGS = ('p', *_QUOTATION_TAGS, 'quote', 'lg')
 _HOLDERS_OF_A_PARAGRAPH_INSIDE_A_PARAGRAPH_TAGS = (*_QUOTATION_TAGS, 'quote')
 _INDENT_REND_WORDS = ('blockquote', 'align(blockquote)')
+_ITALIC_REND_WORDS = tuple(word for word, rendition in _RENDITIONS_BY_REND.items() if rendition == 'italic')
+_QUOTE_REND_WORDS_READ = (*_INDENT_REND_WORDS, *_ITALIC_REND_WORDS, 'smallcaps', 'spacing', 'single', 'double', 'merge')
+#: A word that the walker doesn't know could be a lost indent
+_REND_WORDS_READ_BY_TAG = {'quote': _QUOTE_REND_WORDS_READ,
+                           'q': ('single', 'double', 'merge', *_ITALIC_REND_WORDS, 'smallcaps', 'spacing'),
+                           # A <foreign> that the edition indents is a quote in another language
+                           'foreign': _QUOTE_REND_WORDS_READ}
+_INDENTED_TAGS = ('quote', *_CODE_SWITCH_FOREIGN_TAGS)
 _LEFT_OUT_OF_AN_ABBREVIATION_TAGS = ('expan',)
 #: A misprint's correction can hold a word that the print brackets for deletion
 _READ_IN_A_CORRECTION_BESIDE_ITS_MISPRINT_TAGS = ('del',)
@@ -741,6 +749,7 @@ def _parts_and_notes(children: List[ET.Element], holder: str, where: str, cited:
     def read_through(quotation: ET.Element, quotation_in_a_code_switch: bool, quotation_in_greek: bool):
         """Reads the verses and paragraphs of the quotation as the division's, or a quote of text as a paragraph"""
         tag = _tag(quotation)
+        _raise_on_a_rend_word_not_read(quotation, where)
         position = len(quoted_parts)
         quoted_parts.append(None)
         first = len(parts)
@@ -1309,6 +1318,7 @@ def _inline(element: ET.Element, where: str, tags: Tuple[str, ...], chains: _Quo
         if tag == 'num' and not set(_rend_words(child)) <= set(_NUMERAL_REND_WORDS_READ):
             raise ValueError(f"{where} holds <num rend=\"{child.get('rend')}\">, but only "
                              f"{' and '.join(_NUMERAL_REND_WORDS_READ)} are read in a numeral's rend.")
+        _raise_on_a_rend_word_not_read(child, where)
         is_a_code_switch = _language_of_a_code_switch(child, in_a_code_switch, where) is not None
         read_in_a_code_switch = in_a_code_switch or is_a_code_switch
         is_rendered = _rendition_of(child) is not None or bool(_renditions_read_as_text_of(child))
@@ -1380,8 +1390,16 @@ def _texts_outside_notes(element: ET.Element) -> Iterator[str]:
         yield child.tail or ''
 
 
+def _raise_on_a_rend_word_not_read(element: ET.Element, where: str):
+    words_read = _REND_WORDS_READ_BY_TAG.get(_tag(element))
+    if words_read is not None and not set(_rend_words(element)) <= set(words_read):
+        *words, last = words_read
+        raise ValueError(f"{where} holds <{_tag(element)} rend=\"{element.get('rend')}\">, but only {', '.join(words)} "
+                         f"and {last} are read in the rend of a <{_tag(element)}>.")
+
+
 def _is_indented(element: ET.Element) -> bool:
-    return _tag(element) == 'quote' and any(word in _INDENT_REND_WORDS for word in _rend_words(element))
+    return _tag(element) in _INDENTED_TAGS and any(word in _INDENT_REND_WORDS for word in _rend_words(element))
 
 
 def _indented(pieces: _InlinePieces, where: str, is_in_a_paragraph_s_text: bool) -> _InlinePieces:

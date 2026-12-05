@@ -225,7 +225,7 @@ and its `val` holds, by its `typ`, one of these:
   with a lost passage between two of them and none at either end, across its parts in a division too.
   Where nothing marks the quotation's end, the row is over the token after the source's place,
   or over the one before it at its block's end (`Eph. IV, 30.`).
-* `REND`: `blockquote`, over the tokens of a quote that the edition indents, lost passages included,
+* `REND`: `blockquote`, over the tokens of a quote, or a `<foreign>`, that the edition indents, lost passages included,
   with the marks and signs that belong to the blocks at its edges,
   so that it covers every token of the rows inside it.
   One straight in a division covers the verses and paragraphs inside it.
