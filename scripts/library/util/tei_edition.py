@@ -27,8 +27,8 @@ _PARTS_BY_DIVISION_KIND: Dict[str, Tuple[str, ...]] = {
     'edition': ('div', 'l', 'sp', 'gap', 'milestone', 'lb', 'pb'),
     'book': ('head', 'div', 'l', 'lg', 'p', 'gap', 'note', 'milestone', 'lb', 'pb'),
     'poem': ('head', 'div', 'l', 'lg', 'sp', 'p', 'gap', 'note', 'milestone', 'lb', 'pb'),
-    'chapter': ('head', 'div', 'p', 'gap', 'note', 'milestone', 'lb', 'pb', 'bibl'),
-    'section': ('head', 'p', 'gap', 'note', 'milestone', 'lb', 'pb'),
+    'chapter': ('head', 'div', 'l', 'lg', 'p', 'quote', 'cit', 'gap', 'note', 'milestone', 'lb', 'pb', 'bibl'),
+    'section': ('head', 'l', 'lg', 'p', 'quote', 'cit', 'gap', 'note', 'milestone', 'lb', 'pb'),
     'act': ('head', 'div', 'note', 'milestone', 'lb', 'pb'),
     'scene': ('head', 'sp', 'l', 'gap', 'note', 'milestone', 'lb', 'pb'),
     'lg': ('head', 'l', 'lg', 'gap', 'note', 'milestone', 'lb', 'pb'),
@@ -54,8 +54,16 @@ _BLOCK_INSIDE_A_PARAGRAPH_TYPES_BY_TAG = {'l': 'VERS', 'lg': 'LGRP', 'p': 'PARA'
 #: Layout and numberings between the parts of the edition or of a division, which are left out wherever they are
 _LEFT_OUT_BETWEEN_PARTS_TAGS = ('milestone', 'lb', 'pb')
 _TITLE_PAGE_TAGS = ('head', 'docAuthor')
+#: The quotations that a section or a chapter reads through, whose verses and paragraphs are its own
+_READ_THROUGH_TAGS = ('quote', 'cit')
 #: The elements with a division's own text, which a division that holds divisions doesn't have
-_TEXT_OF_ITS_OWN_TAGS = ('l', 'lg', 'sp', 'p')
+_TEXT_OF_ITS_OWN_TAGS = ('l', 'lg', 'sp', 'p', *_READ_THROUGH_TAGS)
+#: The kinds of division of prose, where a verse is a quoted one, with no n: one would count lines of the work's
+_PROSE_DIVISION_KINDS = ('chapter', 'section')
+#: No edition has a lost passage or a note straight in a quotation that a division reads through, so neither has a
+#: reading there
+_PARTS_READ_THROUGH_BY_TAG = {'quote': ('l', 'lg', 'p', 'milestone', 'lb', 'pb'),
+                              'cit': ('quote', 'bibl', 'milestone', 'lb', 'pb')}
 _NAME_TAGS = ('persName', 'placeName', 'name', 'forename', 'surname', 'addName', 'genName')
 #: A <quote> isn't always a quotation, so it gets no marks yet. A <reg> outside a <choice> has no other spelling
 #: beside it to keep
@@ -362,6 +370,20 @@ def _pieces_from_to(pieces: Sequence[Union[str, LostPassage]], start: Tuple[int,
                  and (isinstance(piece, str) or start <= (index, 0) < end))
 
 
+class QuotedParts(NamedTuple):
+    """The parts of a division that a quote or a citation straight in it holds, from its first to its last, and what
+    they get together: the quote's indent and its language, or the citation's source"""
+    first_part: int
+    last_part: int
+    is_indented: bool = False
+    language: str | None = None
+    source: str | None = None
+
+    @property
+    def gets_supplementary_rows(self) -> bool:
+        return self.is_indented or self.language is not None or self.source is not None
+
+
 class Division(NamedTuple):
     """A book, poem, prologue, epilogue, chapter, section, act, scene, line group or speech"""
     typ: str
@@ -373,6 +395,7 @@ class Division(NamedTuple):
     notes: Tuple[str, ...]
     notes_to_check_against_the_page: Tuple[NoteToCheckAgainstThePage, ...] = ()
     code_switch_language: str | None = None
+    quoted_parts: Tuple[QuotedParts, ...] = ()
 
     @property
     def title(self) -> TextBlock | None:
@@ -474,9 +497,8 @@ def read_edition(root: ET.Element, cited_division_subtypes: Tuple[str, ...], typ
     if len(editions) != 1 or _tag(editions[0]) != 'div' or editions[0].get('type') != 'edition':
         raise ValueError('The body must hold one <div type="edition"> and nothing else.')
     children = _without_the_title_page(_without_printed_volumes(_children(editions[0], 'the edition')))
-    parts, _, _ = _parts_and_notes(children, 'edition', 'the edition', (), cited_division_subtypes, types_by_n,
-                                types_by_subtype, _quotation_chains(body), False)
-    return parts
+    return _parts_and_notes(children, 'edition', 'the edition', (), cited_division_subtypes, types_by_n,
+                            types_by_subtype, _quotation_chains(body), False).parts
 
 
 def _is_a_commentary(element: ET.Element) -> bool:
@@ -549,6 +571,17 @@ def _raise_on_text_outside_its_parts(element: ET.Element, where: str):
         raise ValueError(f"{where} has text outside its parts, which isn't read.")
 
 
+def _raise_on_parts_not_read(children: List[ET.Element], holder: str, where: str):
+    """Raises on a child that the holder doesn't hold, in a language not read, or a <bibl> with text outside a <cit>"""
+    for child in children:
+        if _tag(child) not in _PARTS_BY_DIVISION_KIND[holder]:
+            raise _not_read(child, where, f"in {_with_its_article(_DIVISION_KIND_NAMES[holder])}")
+        if _is_in_a_language_not_read(child) and _tag(child) not in _READ_IN_ANY_LANGUAGE_TAGS:
+            raise _in_a_language_not_read(child, where)
+        if _is_a_source_with_text(child):
+            raise _source_with_text_outside_a_citation(where)
+
+
 def _division_kind_held(children: List[ET.Element], holder: str, where: str,
                         types_by_subtype: Dict[str, str]) -> str | None:
     """Returns the kind of the divisions among the children of the edition or of a division, or None when there are
@@ -589,7 +622,8 @@ def _with_its_article(name: str) -> str:
 
 def _division(element: ET.Element, kind: str, where: str, cited: Tuple[str, ...],
               cited_division_subtypes: Tuple[str, ...], types_by_n: Dict[str, str], types_by_subtype: Dict[str, str],
-              chains: _QuotationChains, in_a_code_switch: bool) -> Division:
+              chains: _QuotationChains, in_a_code_switch: bool, verses_are_quoted: bool = False,
+              in_greek: bool = False) -> Division:
     """Returns the division, read as one of the kind given. The edition cites it, and an error finds it, by its own
     subtype"""
     n = element.get('n')
@@ -606,11 +640,11 @@ def _division(element: ET.Element, kind: str, where: str, cited: Tuple[str, ...]
     language = _language_of_a_code_switch(element, in_a_code_switch, where)
     if language == 'grc':
         raise ValueError(f"{where} is a division in Greek, which isn't read yet.")
-    parts, notes, notes_to_check_against_the_page = _parts_and_notes(
-        _children(element, where), kind, where, cited, cited_division_subtypes, types_by_n, types_by_subtype, chains,
-        in_a_code_switch or language is not None)
-    return Division(typ, n if kind in _NUMBERED_DIVISION_KINDS else None, parts, notes,
-                    notes_to_check_against_the_page, language)
+    read = _parts_and_notes(_children(element, where), kind, where, cited, cited_division_subtypes, types_by_n,
+                            types_by_subtype, chains, in_a_code_switch or language is not None, verses_are_quoted,
+                            in_greek)
+    return Division(typ, n if kind in _NUMBERED_DIVISION_KINDS else None, read.parts, read.notes,
+                    read.notes_to_check_against_the_page, language, read.quoted_parts)
 
 
 def _language_of_a_code_switch(element: ET.Element, in_a_code_switch: bool, where: str) -> str | None:
@@ -641,32 +675,35 @@ def _is_in_a_language_not_read(element: ET.Element) -> bool:
     return element.get(_XML_LANG) not in (None, 'lat', *_LANGUAGE_CODES_BY_XML_LANG)
 
 
+class _PartsAndNotes(NamedTuple):
+    parts: Tuple[Union[Division, TextBlock], ...]
+    notes: Tuple[str, ...]
+    notes_to_check_against_the_page: Tuple[NoteToCheckAgainstThePage, ...]
+    quoted_parts: Tuple[QuotedParts, ...]
+
+
 def _parts_and_notes(children: List[ET.Element], holder: str, where: str, cited: Tuple[str, ...],
                      cited_division_subtypes: Tuple[str, ...], types_by_n: Dict[str, str],
-                     types_by_subtype: Dict[str, str], chains: _QuotationChains, in_a_code_switch: bool
-                     ) -> Tuple[Tuple[Union[Division, TextBlock], ...], Tuple[str, ...],
-                                Tuple[NoteToCheckAgainstThePage, ...]]:
-    """Returns the divisions and blocks that the children of the edition or of a division are, its title first, its
-    notes, and its notes to check against the page"""
-    for child in children:
-        if _tag(child) not in _PARTS_BY_DIVISION_KIND[holder]:
-            raise _not_read(child, where, f"in {_with_its_article(_DIVISION_KIND_NAMES[holder])}")
-        if _is_in_a_language_not_read(child) and _tag(child) not in _READ_IN_ANY_LANGUAGE_TAGS:
-            raise _in_a_language_not_read(child, where)
-        if _is_a_source_with_text(child):
-            raise _source_with_text_outside_a_citation(where)
+                     types_by_subtype: Dict[str, str], chains: _QuotationChains, in_a_code_switch: bool,
+                     verses_are_quoted: bool = False, in_greek: bool = False) -> _PartsAndNotes:
+    """Returns the divisions and blocks that the children of the edition or of a division are, its title first, with
+    the blocks of the quotations that it reads through, its notes, and its notes to check against the page"""
+    _raise_on_parts_not_read(children, holder, where)
     division_kind = _division_kind_held(children, holder, where, types_by_subtype)
     text_of_its_own = next((child for child in children if _tag(child) in _TEXT_OF_ITS_OWN_TAGS), None)
     if division_kind is not None and text_of_its_own is not None:
         raise ValueError(f"{where} holds divisions and <{_tag(text_of_its_own)}>, but only divisions or text of its "
                          f"own are read in {_with_its_article(_DIVISION_KIND_NAMES[holder])}, not both.")
+    are_quoted = verses_are_quoted or holder in _PROSE_DIVISION_KINDS
     parts: List[Union[Division, TextBlock]] = []
     notes: List[str] = []
     notes_to_check_against_the_page: List[NoteToCheckAgainstThePage] = []
     # A speaker, or the headings in a row before the first part, but not the ones that become notes
     title_elements: List[ET.Element] = []
     lost_passages_before_the_first_block: List[LostPassage] = []
-    for child in children:
+    quoted_parts: List[QuotedParts | None] = []
+
+    def read(child: ET.Element, child_in_a_code_switch: bool, child_in_greek: bool):
         tag = _tag(child)
         if tag == 'gap' or _is_a_lost_line(child):
             lost_passage = _lost_passage(child if tag == 'gap' else child[0], where)
@@ -695,14 +732,52 @@ def _parts_and_notes(children: List[ET.Element], holder: str, where: str, cited:
             raise _lost_passage_of_no_block(where)
         elif tag == 'div':
             parts.append(_division(child, cast(str, division_kind), where, cited, cited_division_subtypes,
-                                   types_by_n, types_by_subtype, chains, in_a_code_switch))
+                                   types_by_n, types_by_subtype, chains, child_in_a_code_switch))
         elif tag in ('lg', 'sp'):
             parts.append(_division(child, tag, where, cited, cited_division_subtypes, types_by_n, types_by_subtype,
-                                   chains, in_a_code_switch))
+                                   chains, child_in_a_code_switch, are_quoted, child_in_greek))
         elif tag in ('l', 'p'):
-            parts.append(_block((child,), _BLOCK_TYPES_BY_TAG[tag], where, cited, chains, in_a_code_switch,
+            parts.append(_block((child,), _BLOCK_TYPES_BY_TAG[tag], where, cited, chains, child_in_a_code_switch,
+                                lost_passages_before=tuple(lost_passages_before_the_first_block),
+                                is_quoted=are_quoted, in_greek=child_in_greek))
+            lost_passages_before_the_first_block.clear()
+        elif tag in _READ_THROUGH_TAGS:
+            read_through(child, child_in_a_code_switch, child_in_greek)
+
+    def read_through(quotation: ET.Element, quotation_in_a_code_switch: bool, quotation_in_greek: bool):
+        """Reads the verses and paragraphs of the quotation as the division's, or a quote of text as a paragraph"""
+        tag = _tag(quotation)
+        position = len(quoted_parts)
+        quoted_parts.append(None)
+        first = len(parts)
+        language = None
+        if tag == 'quote' and not any(_tag(part) in _TEXT_OF_ITS_OWN_TAGS for part in quotation):
+            parts.append(_block((quotation,), 'PARA', where, cited, chains, quotation_in_a_code_switch,
                                 lost_passages_before=tuple(lost_passages_before_the_first_block)))
             lost_passages_before_the_first_block.clear()
+        else:
+            quotation_s_where = f"{where} > {tag}"
+            _raise_on_text_outside_its_parts(quotation, quotation_s_where)
+            language = _language_of_a_code_switch(quotation, quotation_in_a_code_switch, quotation_s_where)
+            if language == 'grc' and _has_a_latin_letter(quotation):
+                raise ValueError(f"{quotation_s_where} is in Greek with Latin letters, but a quotation of blocks in "
+                                 f"Greek is read only in Greek script.")
+            for part in quotation:
+                if _tag(part) not in _PARTS_READ_THROUGH_BY_TAG[tag]:
+                    raise _not_read(part, quotation_s_where, 'there')
+                if _is_in_a_language_not_read(part) and _tag(part) not in _READ_IN_ANY_LANGUAGE_TAGS:
+                    raise _in_a_language_not_read(part, quotation_s_where)
+                read(part, quotation_in_a_code_switch or language is not None,
+                     quotation_in_greek or language == 'grc')
+        quoted = QuotedParts(first, len(parts) - 1, _is_indented(quotation), language,
+                             _source_of_a_citation(quotation) or None if tag == 'cit' else None)
+        if len(parts) > first and quoted.gets_supplementary_rows:
+            quoted_parts[position] = quoted
+        else:
+            del quoted_parts[position]
+
+    for each in children:
+        read(each, in_a_code_switch, in_greek)
     if lost_passages_before_the_first_block:
         raise _lost_passage_of_no_block(where)
     # A speaker, or a heading under no cited division
@@ -713,7 +788,11 @@ def _parts_and_notes(children: List[ET.Element], holder: str, where: str, cited:
     if title_elements:
         parts.insert(0, _block(title_elements, 'TITL', where, cited, chains, in_a_code_switch,
                                cast(TextBlock, first_said).reference if is_placed_by_its_text else None))
-    return tuple(parts), tuple(notes), tuple(notes_to_check_against_the_page)
+    places_after_the_title = len(title_elements[:1])
+    return _PartsAndNotes(tuple(parts), tuple(notes), tuple(notes_to_check_against_the_page), tuple(
+        each._replace(first_part=each.first_part + places_after_the_title,
+                      last_part=each.last_part + places_after_the_title)
+        for each in quoted_parts if each is not None))
 
 
 def _is_a_lost_line(element: ET.Element) -> bool:
@@ -739,13 +818,17 @@ def _blocks_said(parts: Sequence[Union[Division, TextBlock]]) -> Iterator[TextBl
 
 def _block(elements: Sequence[ET.Element], typ: str, where: str, cited: Tuple[str, ...], chains: _QuotationChains,
            in_a_code_switch: bool, reference: str | None = None,
-           lost_passages_before: Tuple[LostPassage, ...] = ()) -> TextBlock:
+           lost_passages_before: Tuple[LostPassage, ...] = (), is_quoted: bool = False,
+           in_greek: bool = False) -> TextBlock:
     """Returns the block of the element, or of a title's headings in a row with a space between each two, with the
     reference given, or else one made of what's cited and a verse's n, and with the lost passages given at its start"""
     element = elements[0]
     tag = _tag(element)
     n = element.get('n') if typ == 'VERS' else None
-    if typ == 'VERS' and not n:
+    if typ == 'VERS' and is_quoted and n:
+        raise ValueError(f"{where} holds <l n=\"{n}\">, but a numbered verse is read in a section or a chapter only "
+                         f"where the work's configuration types the division as a poem.")
+    if typ == 'VERS' and not n and not is_quoted:
         raise ValueError(f"A line in {where} has no n.")
     where = f"{where} > {tag}" + (f" {n}" if n else '')
     reference = reference or '.'.join(cited + ((n,) if n else ()))
@@ -769,7 +852,7 @@ def _block(elements: Sequence[ET.Element], typ: str, where: str, cited: Tuple[st
     if digit_in_greek is not None:
         raise ValueError(f"{where} has a digit in its Greek, in {_words_around(digit_in_greek)!r}, which can only be "
                          f"the edition's mistake.")
-    greek_letter = _first_greek_letter_outside_greek(joined.pieces, code_switches)
+    greek_letter = None if in_greek else _first_greek_letter_outside_greek(joined.pieces, code_switches)
     if greek_letter is not None:
         raise ValueError(f"{where} has a Greek letter outside a Greek element, in {_words_around(greek_letter)!r}, "
                          f"which can only be the edition's mistake.")
@@ -859,6 +942,8 @@ def _inline_of_a_block(element: ET.Element, read: ET.Element, where: str, tags: 
     """Returns the pieces of a block's element, marked with the code-switch that the element starts, if it starts one"""
     is_a_code_switch = _language_of_a_code_switch(element, in_a_code_switch, where) is not None
     pieces = _inline(read, where, tags, chains, in_a_code_switch or is_a_code_switch)
+    if _rendition_of(element) is not None or _renditions_read_as_text_of(element):
+        pieces = [_marked_by(piece, element) for piece in pieces]
     return _in_the_code_switch_of(element, pieces, where) if is_a_code_switch else pieces
 
 
@@ -1093,7 +1178,8 @@ def _first_character_in_greek(pieces: Tuple[Union[str, LostPassage], ...],
 def _first_greek_letter_outside_greek(pieces: Tuple[Union[str, LostPassage], ...],
                                       code_switches: Tuple[CodeSwitch, ...]) -> _CharacterOfAText | None:
     # A block of a division in another language has no code-switch of its own, so a Greek letter in it is outside
-    # Greek: right for a division in Punic, and one in Greek raises earlier
+    # Greek: right for a division in Punic, and one in Greek raises earlier. A quotation in Greek that a division reads
+    # through holds its blocks in its code-switch, and its reader says so
     return next((_CharacterOfAText(piece, place) for index, piece in enumerate(pieces) if isinstance(piece, str)
                  for place, character in enumerate(piece)
                  if _is_a_greek_letter(character) and not _is_in_greek(index, place, code_switches)), None)
@@ -1287,6 +1373,20 @@ def _inline(element: ET.Element, where: str, tags: Tuple[str, ...], chains: _Quo
     return pieces
 
 
+def _has_a_latin_letter(element: ET.Element) -> bool:
+    """Whether the element's text outside its notes has a letter of the Latin script"""
+    return any(character.isalpha() and unicodedata.name(character, '').startswith('LATIN')
+               for text in _texts_outside_notes(element) for character in text)
+
+
+def _texts_outside_notes(element: ET.Element) -> Iterator[str]:
+    yield element.text or ''
+    for child in element:
+        if _tag(child) != 'note':
+            yield from _texts_outside_notes(child)
+        yield child.tail or ''
+
+
 def _is_indented(element: ET.Element) -> bool:
     return _tag(element) == 'quote' and any(word in _INDENT_REND_WORDS for word in _rend_words(element))
 
@@ -1295,7 +1395,7 @@ def _indented(pieces: _InlinePieces, where: str, is_in_a_paragraph_s_text: bool)
     """Returns the pieces of an indented quote between the edges of its indent, and between those of a paragraph where
     it holds text and no block, so that the reader starts it on a line of its own"""
     if not is_in_a_paragraph_s_text:
-        raise ValueError(f"{where} is indented, but only a quote in a paragraph is read with an indent.")
+        raise ValueError(f"{where} is indented inside a verse or a title, which isn't read there.")
     holds_a_block = any(isinstance(piece, _EdgeOfANestedBlock) for piece in pieces)
     if not holds_a_block and not any(isinstance(piece, LostPassage) or isinstance(piece, _MarkedText)
                                      and piece.text.strip() for piece in pieces):

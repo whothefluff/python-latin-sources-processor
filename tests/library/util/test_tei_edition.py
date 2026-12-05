@@ -7,8 +7,9 @@ import pytest
 
 from scripts.library.util.tei_edition import (AddedQuotationMark, Citation, Date, Division, EditorialMark, Expansion,
                                               Indent, LemmaMatch, LostPassage, Misprint, NestedBlock, Note,
-                                              NoteToCheckAgainstThePage, Numeral, RegularizedSpelling, Rendition,
-                                              CodeSwitch, SourceOfTheWordsAfter, TextBlock, WorkTitle, read_edition)
+                                              NoteToCheckAgainstThePage, Numeral, QuotedParts, RegularizedSpelling,
+                                              Rendition, CodeSwitch, SourceOfTheWordsAfter, TextBlock, WorkTitle,
+                                              read_edition)
 
 _BOOKS_AND_POEMS = ('book', 'poem')
 _POEMS = ('poem',)
@@ -54,7 +55,7 @@ def _notes(notes) -> tuple:
     return tuple(Note(note) if isinstance(note, str) else note for note in notes)
 
 
-def _verse(n: str, reference: str, *pieces, deleted=False, notes=(), marks=(), expansions=(),
+def _verse(n: str | None, reference: str, *pieces, deleted=False, notes=(), marks=(), expansions=(),
            added_quotation_marks=(), regularized_spellings=(), notes_to_check_against_the_page=(),
            misprints=(), code_switches=(), renditions=()) -> TextBlock:
     return TextBlock('VERS', n, reference, pieces, deleted, _notes(notes), marks, (), expansions,
@@ -1575,7 +1576,8 @@ def test_typography_of_another_rend_raises(typography, opening_tag):
     (_book('1', _poem('1', '<l n="1">Roma</l>') + _chapter('1', _section('1', '<p>est</p>'))), _POEMS,
      "the edition > book 1 holds chapters and poems, but only one kind of division is read in the book."),
     (_book('1', _chapter('1', _section('1', '<l n="1">Roma</l>'))), _BOOKS_CHAPTERS_AND_SECTIONS,
-     "the edition > book 1 > chapter 1 > section 1 holds <l>, which isn't read in a section."),
+     "the edition > book 1 > chapter 1 > section 1 holds <l n=\"1\">, but a numbered verse is read in a section or a "
+     "chapter only where the work's configuration types the division as a poem."),
     (_book('1', _chapter('1', _chapter('2', _section('1', '<p>Roma</p>')))), _BOOKS_CHAPTERS_AND_SECTIONS,
      'the edition > book 1 > chapter 1 holds <div type="textpart" subtype="chapter">, but only sections are read '
      'there.'),
@@ -1642,7 +1644,7 @@ def test_typography_of_another_rend_raises(typography, opening_tag):
         "a title after a verse",
         "a verse without text", "a poem without text", "a paragraph under no division that the edition cites",
         "a heading without text under no division that the edition cites",
-        "an empty edition", "a book of poems and chapters", "a verse in a section", "a chapter in a chapter",
+        "an empty edition", "a book of poems and chapters", "a numbered verse in a section", "a chapter in a chapter",
         "a scene at the top", "an act without n", "a speech without what is said",
         "an expansion outside an abbreviation", "an abbreviation without its expansion", "a note with two lemmas",
         "a note with a lemma between verses",
@@ -2189,14 +2191,96 @@ def test_an_indented_quote_of_verses_covers_them_with_the_marks_and_signs_that_t
 
 @pytest.mark.parametrize("body, cited, error", [
     (_poem('1', '<l n="1">Ait: <quote rend="blockquote">Roma</quote></l>'), _POEMS,
-     "the edition > poem 1 > l 1 > quote is indented, but only a quote in a paragraph is read with an indent."),
+     "the edition > poem 1 > l 1 > quote is indented inside a verse or a title, which isn't read there."),
     (_poem('1', '<head>Ait <quote rend="blockquote">Roma</quote></head><l n="1">est</l>'), _POEMS,
-     "the edition > poem 1 > head > quote is indented, but only a quote in a paragraph is read with an indent."),
+     "the edition > poem 1 > head > quote is indented inside a verse or a title, which isn't read there."),
     (_section('1', '<p>Ait: <quote><l>Roma <quote rend="blockquote">est</quote></l></quote></p>'), _SECTIONS,
-     "the edition > section 1 > p > l > quote is indented, but only a quote in a paragraph is read with an indent."),
+     "the edition > section 1 > p > l > quote is indented inside a verse or a title, which isn't read there."),
     (_section('1', '<p>Ait: <quote rend="blockquote"> <lb/> </quote> et.</p>'), _SECTIONS,
      "the edition > section 1 > p > quote has no text."),
 ], ids=["in a verse", "in a title", "in a verse inside a paragraph", "with no text"])
 def test_an_indented_quote_outside_a_paragraph_s_text_or_with_no_text_raises(body, cited, error):
+    with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
+        read_edition(_edition(body), cited, {}, {})
+
+
+def test_verses_without_an_n_and_line_groups_straight_in_a_section_or_a_chapter_are_read_beside_its_paragraphs():
+    edition = _edition(_chapter('1', '<p>Ait:</p> <l>Roma est,</l> <l>levis est.</l> <p>Et.</p>')
+                       + _chapter('2', '<lg><l>Roma</l> <l>est</l></lg>'))
+
+    assert read_edition(edition, _CHAPTERS, {}, {}) == (
+        Division('CHAP', '1', (_paragraph('1', 'Ait:'), _verse(None, '1', 'Roma est,'), _verse(None, '1', 'levis est.'),
+                               _paragraph('1', 'Et.')), ()),
+        Division('CHAP', '2', (Division('LGRP', None, (_verse(None, '2', 'Roma'), _verse(None, '2', 'est')), ()),), ()))
+
+
+def test_a_quote_or_a_citation_straight_in_a_section_is_read_through_with_its_indent_and_its_source():
+    edition = _edition(_section('1', '<head>Ennius</head><p>Ennius quoque:</p> <quote rend="blockquote"> <pb n="2"/> '
+                                     '<l>cum saxum sciciderit.</l></quote> <gap reason="lost"/> '
+                                     '<p>Valerius scripsit.</p>')
+                       + _section('2', '<p>Roma.</p> <cit> <bibl>Non. 262M</bibl> <quote>duas sibi res defuisse '
+                                       '<gap reason="lost"/> </quote> </cit>')
+                       + _section('3', '<p>Tragicum illud:</p> <quote>oderint, dum metuant. </quote>'))
+
+    assert read_edition(edition, _SECTIONS, {}, {}) == (
+        Division('SECT', '1', (_title('1', 'Ennius'), _paragraph('1', 'Ennius quoque:'),
+                               _verse(None, '1', 'cum saxum sciciderit.', LostPassage('lost')),
+                               _paragraph('1', 'Valerius scripsit.')), (),
+                 quoted_parts=(QuotedParts(2, 2, is_indented=True),)),
+        Division('SECT', '2', (_paragraph('2', 'Roma.'), _paragraph('2', 'duas sibi res defuisse ', LostPassage('lost'),
+                                                                     ' ')), (),
+                 quoted_parts=(QuotedParts(1, 1, source='Non. 262M'),)),
+        Division('SECT', '3', (_paragraph('3', 'Tragicum illud:'), _paragraph('3', 'oderint, dum metuant. ')), ()))
+
+
+def test_a_quote_in_greek_straight_in_a_section_holds_its_verses_in_its_code_switch():
+    edition = _edition(_section('1', '<p>Ait:</p> <quote xml:lang="grc"><l>μῆνιν ἄειδε ὁδο\u0301ν</l> <lg>'
+                                     '<l>Πηληιάδεω</l></lg></quote>'))
+
+    assert read_edition(edition, _SECTIONS, {}, {}) == (
+        Division('SECT', '1', (_paragraph('1', 'Ait:'), _verse(None, '1', 'μῆνιν ἄειδε ὁδο\u0301ν'),
+                               Division('LGRP', None, (_verse(None, '1', 'Πηληιάδεω'),), ())), (),
+                 quoted_parts=(QuotedParts(1, 2, language='grc'),)),)
+
+
+def test_a_quote_of_text_straight_in_a_section_is_a_paragraph_with_its_rendition():
+    edition = _edition(_section('1', '<p>Ait:</p> <quote rend="italic">oderint, dum metuant.</quote>'))
+
+    assert read_edition(edition, _SECTIONS, {}, {}) == (
+        Division('SECT', '1', (_paragraph('1', 'Ait:'), _paragraph('1', 'oderint, dum metuant.',
+                                                                   renditions=(Rendition('italic', 0, 0, 21),))), ()),)
+
+
+@pytest.mark.parametrize("body, cited, error", [
+    (_section('1', '<p>Ait:</p> <quote><l n="1">Roma</l></quote>'), _SECTIONS,
+     "the edition > section 1 holds <l n=\"1\">, but a numbered verse is read in a section or a chapter only where the "
+     "work's configuration types the division as a poem."),
+    (_chapter('1', '<lg><l n="1">Roma</l></lg>'), _CHAPTERS,
+     "the edition > chapter 1 > lg holds <l n=\"1\">, but a numbered verse is read in a section or a chapter only "
+     "where the work's configuration types the division as a poem."),
+    (_book('1', '<p>Roma</p> <l>est</l>'), _BOOKS, "A line in the edition > book 1 has no n."),
+    (_section('1', '<quote>Roma <l>est</l></quote>'), _SECTIONS,
+     "the edition > section 1 > quote has text outside its parts, which isn't read."),
+    (_section('1', '<quote><head>Roma</head> <l>est</l></quote>'), _SECTIONS,
+     "the edition > section 1 > quote holds <head>, which isn't read there."),
+    (_section('1', '<cit><bibl>Non. 262M</bibl> <p>Roma est.</p></cit>'), _SECTIONS,
+     "the edition > section 1 > cit holds <p>, which isn't read there."),
+    (_section('1', '<quote xml:lang="grc"><l>menin aeide</l></quote>'), _SECTIONS,
+     "the edition > section 1 > quote is in Greek with Latin letters, but a quotation of blocks in Greek is read only "
+     "in Greek script."),
+    (_chapter('1', _section('1', '<p>Roma</p>') + '<quote>est</quote>'), _BOOKS_CHAPTERS_AND_SECTIONS,
+     "the edition > chapter 1 holds divisions and <quote>, but only divisions or text of its own are read in a "
+     "chapter, not both."),
+    (_section('1', '<p>Ait:</p> <quote><l>Roma</l> <gap reason="lost"/> <l>est</l></quote>'), _SECTIONS,
+     "the edition > section 1 > quote holds <gap>, which isn't read there."),
+    (_section('1', '<p>Ait:</p> <quote><l>Roma</l> <note>Enn.</note></quote>'), _SECTIONS,
+     "the edition > section 1 > quote holds <note>, which isn't read there."),
+    (_section('1', '<p>Ait:</p> <cit><quote><l>Roma</l></quote> <note>Enn.</note></cit>'), _SECTIONS,
+     "the edition > section 1 > cit holds <note>, which isn't read there."),
+], ids=["a numbered verse in a quote", "a numbered verse in a line group", "a verse without an n in a book",
+        "a quote of text and verses", "a heading in a quote", "a paragraph straight in a citation",
+        "a quote in Greek of verses in Latin letters", "a quote beside sections", "a lost passage in a quote",
+        "a note in a quote", "a note in a citation"])
+def test_a_quotation_straight_in_a_section_or_a_chapter_that_isn_t_read_through_raises(body, cited, error):
     with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
         read_edition(_edition(body), cited, {}, {})

@@ -164,7 +164,8 @@ In `work_content_subdivisions.csv`:
   `SECT` (a section of a chapter, of a book or of the work), `ACT`, `SCEN` (a scene of an act),
   `LGRP` (a group of lines, `<lg>`), `SPCH` (a speech, `<sp>`, whose `TITL` is its speaker), `TITL`, `VERS` and `PARA`.
 * **What holds what:** a book holds poems, chapters, sections, or its own verses, line groups and paragraphs;
-  a chapter, sections or paragraphs;
+  a chapter, sections, or paragraphs, verses and line groups;
+  a section, paragraphs, verses and line groups;
   a poem, poems or its own verses, line groups, speeches and paragraphs.
   One that holds books, poems, chapters, sections, acts or scenes holds them all of one kind,
   and no verse, line group, speech or paragraph of its own.
@@ -194,7 +195,8 @@ In `work_content_subdivisions.csv`:
 * **`editionLabel`:** the subdivision's TEI `n`, preserved as text.
   Books, poems, prologues, epilogues, chapters, sections, acts, scenes and verses have one
   (`1`, `appendix`, `prologus`, `14a`, `3ff`, `pr`), and other subdivisions none,
-  but a verse inside a paragraph, a quoted one, has none either.
+  but a verse that prose quotes has none either:
+  one inside a paragraph, or straight in a section or a chapter, line groups aside.
 
 ## 7. Supplementary Rows
 
@@ -211,7 +213,8 @@ and its `val` holds, by its `typ`, one of these:
 * `LANG`: the language of a code-switch, over its tokens:
   `grc` for Greek and `xpu-Latn` for Punic in Latin letters.
   A code-switch is the outermost element in its language, with everything inside it:
-  the marks of a quotation in it, a lost passage between two of its tokens, and the verses of a line group in it.
+  the marks of a quotation in it, a lost passage between two of its tokens,
+  and the verses of a line group or of a quote straight in a division in it.
   So two `LANG` rows of a work never share a token.
 * `WORK`: the work that a title in the text names, over the title's words:
   the URN of the work's edition (`urn:cts:latinLit:phi0474.phi040.perseus-lat2` for Cicero's `Oratore`),
@@ -219,9 +222,10 @@ and its `val` holds, by its `typ`, one of these:
 * `DATE`: the `when` of a date in the text, over the date's words, character for character: `-0065`.
   So `val` is text in every row.
 * `BIBL`: the source that the edition gives for a quotation, over the quotation's words,
-  with a lost passage between two of them and none at either end.
+  with a lost passage between two of them and none at either end, across its parts in a division too.
   Where nothing marks the quotation's end, the row is over the token after the source's place,
   or over the one before it at its block's end (`Eph. IV, 30.`).
 * `REND`: `blockquote`, over the tokens of a quote that the edition indents, lost passages included,
   with the marks and signs that belong to the blocks at its edges,
   so that it covers every token of the rows inside it.
+  One straight in a division covers the verses and paragraphs inside it.

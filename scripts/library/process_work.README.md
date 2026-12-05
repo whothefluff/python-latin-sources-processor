@@ -25,11 +25,11 @@ The script performs the following key functions:
     its divisions, each with divisions of one kind or with text of its own, never both
     (the edition holds books, poems, chapters, sections or acts, or its own verses and speeches;
     a book, poems, chapters, sections, or its own verses, line groups and paragraphs;
-    a chapter, sections or paragraphs;
+    a chapter, sections or paragraphs, and verses that its prose quotes;
     a poem, poems or its own verses and paragraphs;
     an act, scenes;
     a scene, speeches and its own verses;
-    a section, paragraphs);
+    a section, paragraphs and verses that its prose quotes);
     line groups (`<lg>`, also nested) and speeches (`<sp>`, whose `<speaker>` is their title);
     verses, titles and paragraphs, each with the text of its quotations (`<q>`, `<quote>`, `<cit>`),
     words set in capitals (`<hi rend="uppercase">`, and `<emph>` with the same `rend`),
@@ -67,12 +67,21 @@ The script performs the following key functions:
     One that is only a lost passage is a verse of its own.
     Where one starts right after another one's end, notes aside, a space stands between the two:
     TEI gives the white space between two verses no meaning, so an edition can write none.
+    Straight in a section or a chapter, a verse without an `n` and a line group of them
+    are read beside the paragraphs, each verse with no edition label and the division's reference,
+    and a quote or a citation (`<cit>`) there is read through: its verses and paragraphs are the division's,
+    and a quote with text of its own and no verse, line group or paragraph is a paragraph.
+    A quote in Greek or in Punic there gets a `LANG` row across its parts, with its verses in its code-switch.
+    A citation gets a `BIBL` row across the words of its quotes.
+    A numbered verse there raises, since the work's configuration says whether the division is a poem,
+    and so do a quote with text of its own beside its verses, a quote in Greek in Latin letters,
+    and a lost passage or a note straight in a quotation that it reads through.
     A quote that the edition indents, with `blockquote` or `align(blockquote)` in its rend,
-    gets a supplementary `REND` row of `blockquote` over its tokens, lost passages included,
+    gets a supplementary `REND` row of `blockquote` over its tokens, lost passages included, across its parts too,
     and over the marks and signs that touch the blocks at its edges,
     so that it covers every token of the rows inside it.
     One that holds text and no block is a paragraph inside its paragraph too, so that it starts a line.
-    An indented quote outside a paragraph's text raises, and so does an empty one.
+    An indented quote inside a verse or a title raises, and so does an empty one.
     A verse, a line group or a paragraph inside a verse or a title raises,
     and so do an empty one inside a paragraph, a line group with text of its own there,
     a verse or a line group in any other element of a paragraph's text, and a paragraph anywhere else in a paragraph.
@@ -344,7 +353,8 @@ The script performs the following key functions:
         and a subdivision has one title at most, numbered 0, as the reader's unique index requires.
     -   Subdivisions without a parent: all of one type, where a prologue or an epilogue counts as a poem or an act,
         so that one that lost its parent doesn't reach the reader.
-    -   Edition labels: books, poems, prologues, epilogues and verses have one, but for a verse inside a paragraph,
+    -   Edition labels: books, poems, prologues, epilogues and verses have one,
+        but for a verse that prose quotes, inside a paragraph or straight in a section or a chapter, line groups aside,
         and other subdivisions none.
     -   Subdivision parent-child range containment.
     -   The edition's text against the CSVs, by the checks' own reading and not the walker's.
@@ -363,6 +373,8 @@ The script performs the following key functions:
         has the marks added to a quotation and the closing signs that touch it,
         and a space after another one that it touches, by the checks' own code too,
         and an indented quote that holds no block is a paragraph for them too.
+        They read a quote or a citation straight in a division through by their own code,
+        each lost passage in the block where the walker puts it.
         A title is compared with the name of the division that it heads, which keeps the edition's spelling.
         Its own row's name is spelled like its tokens, and is compared with them:
         split the way that text splits into tokens, it's their words, in order,

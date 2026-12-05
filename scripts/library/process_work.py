@@ -38,8 +38,8 @@ from scripts.library.util.spelling import (
     respell_macronized, spellings_of, token_spellings_of,
 )
 from scripts.library.util.tei_edition import (
-    TEI_NAMESPACE, CodeSwitch, Division, LostPassage, NestedBlock, NoteToCheckAgainstThePage, Rendition, TextBlock,
-    read_edition,
+    TEI_NAMESPACE, CodeSwitch, Division, LostPassage, NestedBlock, NoteToCheckAgainstThePage, QuotedParts, Rendition,
+    TextBlock, read_edition,
 )
 from scripts.library.util.text_normalization import ictus_bit_mask, normalize_digraphs, without_ictus_marks
 from scripts.library.util.token_classification import TokenType, get_token_type
@@ -852,20 +852,27 @@ class _Numbering:
         return None if path is None else str(uuid.uuid5(uuid.UUID(self.work_id), path))
 
     def add_parts(self, parts: Sequence[Division | TextBlock], parent: Division | None, parent_path: str | None,
-                  in_a_code_switch: bool):
+                  in_a_code_switch: bool) -> List[_TokenRange]:
         """Adds the rows of the parts of a division, or of the edition, each counted among its siblings of the same
-        type"""
+        type, and returns the tokens of each part"""
         counts: Dict[str, int] = defaultdict(int)
-        for part in parts:
+        parts_in_a_code_switch = {position for quoted in (parent.quoted_parts if parent is not None else ())
+                                  if quoted.language is not None
+                                  for position in range(quoted.first_part, quoted.last_part + 1)}
+        token_ranges: List[_TokenRange] = []
+        for position, part in enumerate(parts):
             cnt = counts[part.typ]
             counts[part.typ] += 1
             path = f'{parent_path}/{part.typ} {cnt}' if parent_path else f'{part.typ} {cnt}'
+            first = self.next_index
             if isinstance(part, Division):
-                self.add_division(part, cnt, path, parent_path, in_a_code_switch)
+                self.add_division(part, cnt, path, parent_path, in_a_code_switch or position in parts_in_a_code_switch)
             else:
-                self.add_block(part, cnt, path, parent_path, in_a_code_switch)
+                self.add_block(part, cnt, path, parent_path, in_a_code_switch or position in parts_in_a_code_switch)
+            token_ranges.append(_TokenRange(first, self.next_index - 1))
             if parent is not None and parent.typ == 'SPCH' and part.typ == 'TITL':
                 self.next_block_starts_sentence = True  # the speaker isn't part of what is said
+        return token_ranges
 
     def add_division(self, division: Division, cnt: int, path: str, parent_path: str | None, in_a_code_switch: bool):
         title = division.title
@@ -881,7 +888,8 @@ class _Numbering:
         is_textpart = division.typ not in ('LGRP', 'SPCH')
         if is_textpart:
             self.enclosing_textpart_ids.append(cast(str, self.node_of(path)))
-        self.add_parts(division.parts, division, path, in_a_code_switch or code_switch_language is not None)
+        token_ranges = self.add_parts(division.parts, division, path,
+                                      in_a_code_switch or code_switch_language is not None)
         if is_textpart:
             self.enclosing_textpart_ids.pop()
         to_index = self.next_index - 1  # its last token
@@ -890,7 +898,23 @@ class _Numbering:
             self.add_supplementary("LANG", from_index, to_index, code_switch_language)
         for note in division.notes:
             self.add_supplementary("NOTE", from_index, to_index, note)
+        for quoted in division.quoted_parts:
+            self.add_rows_of_quoted_parts(quoted, token_ranges[quoted.first_part].first,
+                                          token_ranges[quoted.last_part].last)
         print(f'Subdivision: {row}')
+
+    def add_rows_of_quoted_parts(self, quoted: QuotedParts, first: int, last: int):
+        """Adds the indent, the language and the source of a quotation that its division reads through, over its tokens,
+        and the source over its words alone, like a citation's inside a paragraph"""
+        language = quoted.language
+        source = quoted.source
+        if quoted.is_indented:
+            self.add_supplementary("REND", first, last, 'blockquote')
+        if language is not None:
+            self.add_supplementary("LANG", first, last, language)
+        if source is not None:
+            words = [idx for idx in range(first, last + 1) if self.contents[idx][2] is not None]
+            self.add_supplementary("BIBL", words[0], words[-1], source)
 
     def add_block(self, block: TextBlock, cnt: int, path: str, parent_path: str | None, in_a_code_switch: bool):
         segments: list = []
@@ -1599,10 +1623,10 @@ def check_subdivisions_without_a_parent_are_of_one_type(errors, work_content_sub
 
 def check_edition_labels(errors, work_content_subdivisions_df):
     """Checks that books, poems, prologues, epilogues, chapters, sections, acts, scenes and verses have an editionLabel,
-    but for a verse inside a paragraph, and other subdivisions none."""
+    but for a verse that prose quotes, and other subdivisions none."""
     subdivisions = work_content_subdivisions_df
     labelled = subdivisions['typ'].isin(SUBDIVISION_TYPES_WITH_EDITION_LABELS) & ~subdivisions['node'].isin(
-        _nodes_inside_a_paragraph(subdivisions))
+        _quoted_verses(subdivisions))
     has_label = subdivisions['editionLabel'].notnull()
     for typ, node in zip(subdivisions[labelled & ~has_label]['typ'], subdivisions[labelled & ~has_label]['node']):
         errors.append(f"{typ} {node} has no editionLabel.")
@@ -1611,15 +1635,18 @@ def check_edition_labels(errors, work_content_subdivisions_df):
                       f"{', '.join(SUBDIVISION_TYPES_WITH_EDITION_LABELS)} have.")
 
 
-def _nodes_inside_a_paragraph(work_content_subdivisions_df) -> Set[str]:
+def _quoted_verses(work_content_subdivisions_df) -> Set[str]:
+    """Returns the verses inside a paragraph, a section or a chapter, line groups aside, whose n would count lines of
+    the work's"""
     parents = dict(zip(work_content_subdivisions_df['node'], work_content_subdivisions_df['parent']))
     types = dict(zip(work_content_subdivisions_df['node'], work_content_subdivisions_df['typ']))
 
-    def is_inside_a_paragraph(node: str) -> bool:
-        parent = parents[node]
-        return parent in types and (types[parent] == 'PARA' or is_inside_a_paragraph(parent))
+    def type_of_the_holder_aside_from_line_groups(node: str) -> str | None:
+        holder_type = types.get(parents[node])
+        return type_of_the_holder_aside_from_line_groups(parents[node]) if holder_type == 'LGRP' else holder_type
 
-    return {node for node in parents if is_inside_a_paragraph(node)}
+    return {node for node, typ in types.items()
+            if typ == 'VERS' and type_of_the_holder_aside_from_line_groups(node) in ('PARA', 'SECT', 'CHAP')}
 
 
 def check_title_names_against_their_tokens(errors, work_content_subdivisions_df, work_contents_df,
@@ -1993,7 +2020,8 @@ def _blocks_outside_notes(body: ET.Element) -> Iterator[Tuple[ET.Element, int | 
         for child in element:
             is_heading = child.tag == f'{_TEI}head'
             is_block = child.tag in (f'{_TEI}l', f'{_TEI}p', f'{_TEI}speaker') and not _is_a_lost_line(child) \
-                or is_heading and _is_in_a_language_read(child) and element.get('type') != 'edition'
+                or is_heading and _is_in_a_language_read(child) and element.get('type') != 'edition' \
+                or _is_a_quote_of_text(child)
             if is_block:
                 yield child, div_id, element, in_a_code_switch
             elif child.tag != f'{_TEI}note' and not is_heading:
@@ -2030,6 +2058,11 @@ class _ExpectedBlockText(NamedTuple):
     text: str
 
 
+def _is_a_quote_of_text(element: ET.Element) -> bool:
+    """A quote with no part that a division would read through it, which is a paragraph straight in a division"""
+    return element.tag == f'{_TEI}quote' and not any(child.tag in _PARTS_READ_AS_A_DIVISION_S for child in element)
+
+
 def _is_a_lost_line(element: ET.Element) -> bool:
     """A verse without an n that is only a lost passage, the lost passage of the verse beside it"""
     children = list(element)
@@ -2047,7 +2080,9 @@ class _LostPassagesBesideBlocks(NamedTuple):
 
 _HOLDERS_OF_BLOCKS = (f'{_TEI}div', f'{_TEI}lg', f'{_TEI}sp')
 _PARTS_THAT_A_LOST_PASSAGE_PASSES = (f'{_TEI}head', f'{_TEI}speaker', f'{_TEI}note', f'{_TEI}milestone', f'{_TEI}pb',
-                                     f'{_TEI}lb')
+                                     f'{_TEI}lb', f'{_TEI}bibl')
+#: Repeated from the walker: the parts that a division reads as its own text, through a quote or a citation too
+_PARTS_READ_AS_A_DIVISION_S = (f'{_TEI}l', f'{_TEI}lg', f'{_TEI}sp', f'{_TEI}p', f'{_TEI}quote', f'{_TEI}cit')
 
 
 def _lost_passages_beside_blocks(body: ET.Element) -> _LostPassagesBesideBlocks:
@@ -2059,17 +2094,31 @@ def _lost_passages_beside_blocks(body: ET.Element) -> _LostPassagesBesideBlocks:
             continue
         part_before: ET.Element | None = None
         before_any_part = 0
-        for child in holder:
+        for child in _parts_read_through(holder):
             if child.tag == f'{_TEI}gap' or _is_a_lost_line(child):
-                if part_before is not None and part_before.tag in (f'{_TEI}l', f'{_TEI}p'):
+                if part_before is not None and _is_a_block_beside_lost_passages(part_before):
                     beside.at_the_end[id(part_before)] = beside.at_the_end.get(id(part_before), 0) + 1
                 elif part_before is None:
                     before_any_part += 1
             elif child.tag not in _PARTS_THAT_A_LOST_PASSAGE_PASSES:
-                if part_before is None and child.tag in (f'{_TEI}l', f'{_TEI}p'):
+                if part_before is None and _is_a_block_beside_lost_passages(child):
                     beside.at_the_start[id(child)] = before_any_part
                 part_before = child
     return beside
+
+
+def _parts_read_through(holder: ET.Element) -> Iterator[ET.Element]:
+    """Yields the holder's parts, with the parts of each quote or citation in it that a division reads through in its
+    place"""
+    for child in holder:
+        if child.tag == f'{_TEI}cit' or child.tag == f'{_TEI}quote' and not _is_a_quote_of_text(child):
+            yield from _parts_read_through(child)
+        else:
+            yield child
+
+
+def _is_a_block_beside_lost_passages(element: ET.Element) -> bool:
+    return element.tag in (f'{_TEI}l', f'{_TEI}p') or _is_a_quote_of_text(element)
 
 
 def _expected_blocks(root: ET.Element) -> List[_ExpectedBlock]:
@@ -2195,7 +2244,7 @@ def _expected_block_texts(blocks: List[_ExpectedBlock],
             for block, expected_block in enumerate(blocks)
             for element, start, end in ((expected_block.element, 0, len(expected_block.items)),
                                         *expected_block.nested_blocks)
-            if element.tag in _BLOCK_TYPES_BY_TAG or _is_a_paragraph_of_an_indented_quote(element)]
+            if element.tag != f'{_TEI}lg']
 
 
 def _expected_item_text(item: _ExpectedItem, place: _MarkPlace, mark_characters: Dict[_MarkPlace, str]) -> str:
@@ -2381,7 +2430,8 @@ def validate_blocks(errors, xml_string, subdivisions, contents, work: WorkConfig
 
 
 def _expected_type(element: ET.Element) -> str:
-    return 'PARA' if _is_a_paragraph_of_an_indented_quote(element) else _BLOCK_TYPES_BY_TAG[element.tag]
+    """A quote that is a block is a paragraph: one of text straight in a division, or an indented one in a paragraph"""
+    return 'PARA' if element.tag == f'{_TEI}quote' else _BLOCK_TYPES_BY_TAG[element.tag]
 
 
 def _edition_text_as_the_subdivisions_keep_it(row: dict, subdivisions_by_node: Dict[str, dict]) -> str:

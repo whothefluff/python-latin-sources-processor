@@ -1535,6 +1535,58 @@ def test_an_indented_quote_gets_a_rend_row_over_its_tokens_and_one_of_text_is_a_
         ("REND", 2, 25, 29, "blockquote"), ("REND", 3, 28, 29, "blockquote")]
 
 
+def test_a_verse_without_an_n_with_text_beside_its_lost_passage_is_a_verse_for_the_checks_too(monkeypatch, tmp_path):
+    xml = _edition_of(_division("section", "1", '<p>Ennius quoque:</p> <l>cum saxum <gap reason="lost"/></l> '
+                                                '<l><gap reason="lost"/> sciciderit.</l>'))
+    work = _CARMEN_WORK._replace(cited_division_subtypes=('section',))
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+
+    process_work.process_verse(xml, tmp_path, work)
+    process_work.validate_csv_files(xml, tmp_path, work)
+
+    assert _subdivision_rows(tmp_path) == [
+        ("SECT", 0, None, 0, 8, "1"), ("PARA", 0, "SECT", 0, 2, None), ("VERS", 0, "SECT", 3, 5, None),
+        ("VERS", 1, "SECT", 6, 8, None)]
+    assert _rows(tmp_path / "work_content_supplementary.csv", "workId") == [
+        ("GAP", 0, 5, 5, "lost"), ("GAP", 1, 6, 6, "lost")]
+
+
+def test_the_quotations_straight_in_a_section_are_read_through_with_the_rows_of_their_indent_source_and_language(
+        monkeypatch, tmp_path):
+    xml = _edition_of(_division("section", "1", '<head>Ennius</head><p>Ennius quoque:</p> <quote rend="blockquote"> '
+                                                '<l>cum saxum sciciderit.</l></quote> <gap reason="lost"/> <p>Valerius '
+                                                'scripsit.</p>')
+                      + _division("section", "2", '<p>Roma est.</p> <cit> <bibl>Non. 262M</bibl> <quote>duas sibi res '
+                                                  'defuisse <gap reason="lost"/> </quote> </cit> <lg><l>Roma</l> '
+                                                  '<l>est</l></lg>')
+                      + _division("section", "3", '<p>Tragicum illud:</p> <quote>oderint, dum metuant. </quote> '
+                                                  '<gap reason="lost"/> <quote xml:lang="grc"><l>μῆνιν ἄειδε θεά</l>'
+                                                  '</quote>')
+                      + _division("section", "4", '<cit><quote>nam memini.</quote> <bibl>Quint. VIII 3,31.</bibl>'
+                                                  '</cit> <gap reason="lost"/>'))
+    work = _CARMEN_WORK._replace(cited_division_subtypes=('section',))
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+
+    process_work.process_verse(xml, tmp_path, work)
+    process_work.validate_csv_files(xml, tmp_path, work)
+
+    assert _subdivision_rows(tmp_path) == [
+        ("SECT", 0, None, 0, 11, "1"), ("TITL", 0, "SECT", 0, 0, None), ("PARA", 0, "SECT", 1, 3, None),
+        ("VERS", 0, "SECT", 4, 8, None), ("PARA", 1, "SECT", 9, 11, None),
+        ("SECT", 1, None, 12, 21, "2"), ("PARA", 0, "SECT", 12, 14, None), ("PARA", 1, "SECT", 15, 19, None),
+        ("LGRP", 0, "SECT", 20, 21, None), ("VERS", 0, "LGRP", 20, 20, None), ("VERS", 1, "LGRP", 21, 21, None),
+        ("SECT", 2, None, 22, 33, "3"), ("PARA", 0, "SECT", 22, 24, None), ("PARA", 1, "SECT", 25, 30, None),
+        ("VERS", 0, "SECT", 31, 33, None), ("SECT", 3, None, 34, 37, "4"), ("PARA", 0, "SECT", 34, 37, None)]
+    assert _rows(tmp_path / "work_content_supplementary.csv", "workId") == [
+        ("BIBL", 0, 15, 18, "Non. 262M"), ("BIBL", 1, 34, 36, "Quint. VIII 3,31."), ("GAP", 0, 8, 8, "lost"),
+        ("GAP", 1, 19, 19, "lost"), ("GAP", 2, 30, 30, "lost"), ("GAP", 3, 37, 37, "lost"),
+        ("LANG", 0, 31, 33, "grc"), ("REND", 0, 4, 8, "blockquote")]
+    contents = pd.read_csv(tmp_path / "work_contents.csv")
+    assert list(contents["tokenType"][31:34]) == [TokenType.OTHER] * 3
+
+
 def test_a_verse_inside_a_paragraph_may_start_with_a_capital_and_goes_to_the_macronizer_in_its_paragraph_s_line(
         monkeypatch, tmp_path):
     _morpheus(monkeypatch, _CARMEN_ANALYSES)
@@ -2500,6 +2552,12 @@ def _division(subtype: str, n: str, parts: str) -> str:
       ("VERS", 0, "PARA", 5, 6, None)],
      [("Ait", "1"), (":", "1"), ("Roma", "1"), ("est", "1"), (":", "1"), ("levis", "1"), ("", "1"), ("et", "1"),
       (".", "1")]),
+    (_edition_of(_division("section", "1", '<p>Ait:</p> <quote><l>Roma est</l> <l><gap reason="omitted"/></l> '
+                                          '<l>levis iam</l></quote>')),
+     _CARMEN_WORK._replace(cited_division_subtypes=('section',)),
+     [("SECT", 0, None, 0, 6, "1"), ("PARA", 0, "SECT", 0, 1, None), ("VERS", 0, "SECT", 2, 4, None),
+      ("VERS", 1, "SECT", 5, 6, None)],
+     [("Ait", "1"), (":", "1"), ("Roma", "1"), ("est", "1"), ("", "1"), ("levis", "1"), ("iam", "1")]),
 ], ids=["verses straight in a book", "chapters straight in the edition, of paragraphs and of sections",
         "sections straight in the edition", "sections straight in a book", "a poem of a preface and a poem",
         "verses straight in the edition, with printed marks",
@@ -2515,7 +2573,8 @@ def _division(subtype: str, n: str, parts: str) -> str:
         "verses without a label inside a paragraph beside a numbered verse, Seneca's letter 49.7's shape",
         "lost passages in the innermost block, at a verse's end, in a verse of their own and in a verse of a line "
         "group",
-        "a lost passage in a verse inside two paragraphs"])
+        "a lost passage in a verse inside two paragraphs",
+        "a lost line among the verses of a quote straight in a section, the lost passage of the verse before it"])
 def test_a_work_passes_validation_with(monkeypatch, tmp_path, xml, work, subdivisions, references):
     _morpheus(monkeypatch, {})
     _macronizer_echoes(monkeypatch)
@@ -2986,10 +3045,15 @@ _EVERY_TYPE_LABELLED_AS_THE_EDITION = [("b1", "BOOK", "appendix", None), ("p1", 
      ["TITL t1 has an editionLabel, which only BOOK, POEM, PROL, EPIL, CHAP, SECT, ACT, SCEN, VERS have."]),
     (_labelled_subdivisions(("a1", "PARA", None, None), ("v1", "VERS", None, "a1"), ("g1", "LGRP", None, "a1"),
                             ("v2", "VERS", None, "g1")), []),
-    (_labelled_subdivisions(("s1", "SECT", "1", None), ("g1", "LGRP", None, "s1"), ("v1", "VERS", None, "g1")),
+    (_labelled_subdivisions(("p1", "POEM", "1", None), ("g1", "LGRP", None, "p1"), ("v1", "VERS", None, "g1")),
      ["VERS v1 has no editionLabel."]),
+    (_labelled_subdivisions(("s1", "SECT", "1", None), ("v1", "VERS", None, "s1"), ("c1", "CHAP", "1", None),
+                            ("g1", "LGRP", None, "c1"), ("v2", "VERS", None, "g1")), []),
+    (_labelled_subdivisions(("s1", "SECT", "1", None), ("v1", "VERS", "1", "s1")),
+     ["VERS v1 has an editionLabel, which only BOOK, POEM, PROL, EPIL, CHAP, SECT, ACT, SCEN, VERS have."]),
 ], ids=["every type", "a verse without one", "a title with one", "verses inside a paragraph without one",
-        "a verse in a line group without one"])
+        "a verse in a line group of a poem without one",
+        "verses straight in a section and in a line group of a chapter without one", "a verse in a section with one"])
 def test_the_divisions_that_the_edition_numbers_and_verses_have_an_edition_label_and_other_subdivisions_none(
         subdivisions, errors):
     found = []
