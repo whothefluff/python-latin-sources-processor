@@ -49,6 +49,8 @@ _DIVISION_KINDS_TYPED_BY_N = ('poem', 'act')
 #: The kind that a division is read as when the work's configuration gives its subtype a type
 _DIVISION_KINDS_BY_TYPE = {_DIVISION_TYPES_BY_KIND[kind]: kind for kind in _NUMBERED_DIVISION_KINDS}
 _BLOCK_TYPES_BY_TAG = {'head': 'TITL', 'speaker': 'TITL', 'l': 'VERS', 'p': 'PARA'}
+#: The blocks that a paragraph's text can hold, each a row inside the paragraph's
+_BLOCK_INSIDE_A_PARAGRAPH_TYPES_BY_TAG = {'l': 'VERS', 'lg': 'LGRP'}
 #: Layout and numberings between the parts of the edition or of a division, which are left out wherever they are
 _LEFT_OUT_BETWEEN_PARTS_TAGS = ('milestone', 'lb', 'pb')
 _TITLE_PAGE_TAGS = ('head', 'docAuthor')
@@ -89,6 +91,11 @@ _READ_IN_ANY_LANGUAGE_TAGS = ('head', 'note')
 #: Read only where it prints another numbering, which is left out like the milestone beside it
 _LABEL_TAGS = ('label',)
 _INLINE_TAGS = (*_READ_AS_TEXT_TAGS, *_QUOTATION_TAGS, *_READ_EACH_IN_ITS_OWN_WAY_TAGS, *_LEFT_OUT_TAGS, *_LABEL_TAGS)
+_INLINE_TAGS_OF_A_PARAGRAPH = (*_INLINE_TAGS, *_BLOCK_INSIDE_A_PARAGRAPH_TYPES_BY_TAG)
+_INLINE_TAGS_BY_TYPE_OF_A_BLOCK_INSIDE_A_PARAGRAPH = {'VERS': _INLINE_TAGS,
+                                                      'LGRP': ('l', 'lg', *_LEFT_OUT_TAGS, 'lb', 'note')}
+#: A verse or a line group stands inside a paragraph only straight in it, in a quotation or in a line group
+_HOLDERS_OF_A_VERSE_INSIDE_A_PARAGRAPH_TAGS = ('p', *_QUOTATION_TAGS, 'quote', 'lg')
 _LEFT_OUT_OF_AN_ABBREVIATION_TAGS = ('expan',)
 #: A misprint's correction can hold a word that the print brackets for deletion
 _READ_IN_A_CORRECTION_BESIDE_ITS_MISPRINT_TAGS = ('del',)
@@ -109,7 +116,8 @@ _SQUARE_BRACKETS_TAKEN_OUT = str.maketrans('', '', '[]')
 #: It stands for an elided vowel, so it's part of its word
 _ELISION_SIGN = '᾽'
 #: The reader prints a space after each of these signs, and none before
-_CLOSING_SIGN_BEFORE_A_LETTER = re.compile(r'[.!?:,;)\]](?=[^\W\d_])')
+_CLOSING_SIGNS = '.!?:,;)]'
+_CLOSING_SIGN_BEFORE_A_LETTER = re.compile(rf'[{re.escape(_CLOSING_SIGNS)}](?=[^\W\d_])')
 
 
 class LostPassage(NamedTuple):
@@ -245,6 +253,30 @@ class NoteToCheckAgainstThePage(NamedTuple):
     shapes: Tuple[str, ...]
 
 
+class NestedBlock(NamedTuple):
+    """A verse or a line group inside a paragraph, with the blocks inside it: from a place in one of the paragraph's
+    pieces to a place in the same piece or a later one, where a lost passage's place is its piece's start"""
+    typ: str
+    first_piece: int
+    start: int
+    last_piece: int
+    end: int
+    nested_blocks: Tuple['NestedBlock', ...] = ()
+    indexes_of_the_notes_inside: Tuple[int, ...] = ()
+
+    def holds(self, piece: int, place: int) -> bool:
+        return (self.first_piece, self.start) <= (piece, place) < (self.last_piece, self.end)
+
+    def name_in(self, pieces: Tuple[Union[str, LostPassage], ...]) -> str:
+        return _name_of(_pieces_from_to(pieces, (self.first_piece, self.start), (self.last_piece, self.end)))
+
+    def place_in_its_name_of_the_mark_at(self, pieces: Tuple[Union[str, LostPassage], ...], piece: int,
+                                         place_in_piece: int) -> int:
+        name_that_ends_with_the_mark = _name_of(
+            _pieces_from_to(pieces, (self.first_piece, self.start), (piece, place_in_piece + 1)))
+        return len(name_that_ends_with_the_mark) - 1
+
+
 class TextBlock(NamedTuple):
     """A verse, title or paragraph: text that the reader starts on a line of its own"""
     typ: str
@@ -274,6 +306,7 @@ class TextBlock(NamedTuple):
     dates: Tuple[Date, ...] = ()
     citations: Tuple[Citation, ...] = ()
     sources_of_the_words_after: Tuple[SourceOfTheWordsAfter, ...] = ()
+    nested_blocks: Tuple[NestedBlock, ...] = ()
 
     @property
     def name(self) -> str:
@@ -299,6 +332,16 @@ def _name_of(pieces: Sequence[Union[str, LostPassage]]) -> str:
 
 def _with_single_spaces_inside_and_none_around(text: str) -> str:
     return ' '.join(text.split())
+
+
+def _pieces_from_to(pieces: Sequence[Union[str, LostPassage]], start: Tuple[int, int],
+                    end: Tuple[int, int]) -> Tuple[Union[str, LostPassage], ...]:
+    """Returns the pieces between two places, cut to them, with each lost passage whose place is between them"""
+    (first_piece, first_place), (last_piece, last_place) = start, end
+    return tuple(piece if isinstance(piece, LostPassage) else
+                 piece[first_place if index == first_piece else 0:last_place if index == last_piece else len(piece)]
+                 for index, piece in enumerate(pieces) if first_piece <= index <= last_piece
+                 and (isinstance(piece, str) or start <= (index, 0) < end))
 
 
 class Division(NamedTuple):
@@ -350,7 +393,21 @@ class _InlineNote(NamedTuple):
     shapes_to_check_against_the_page: Tuple[str, ...]
 
 
-_InlinePiece = Union[_MarkedText, LostPassage, _InlineNote]
+class _EdgeOfANestedBlock(NamedTuple):
+    """Where a block inside a paragraph starts or ends in the paragraph's text"""
+    typ: str
+    starts: bool
+
+
+class _PlacedEdgeOfANestedBlock(NamedTuple):
+    typ: str
+    starts: bool
+    piece: int
+    place: int
+    notes_before: int
+
+
+_InlinePiece = Union[_MarkedText, LostPassage, _InlineNote, _EdgeOfANestedBlock]
 #: A block's text, its lost passages and its notes, in reading order, before the text is joined
 _InlinePieces = List[_InlinePiece]
 
@@ -371,6 +428,7 @@ class _JoinedText(NamedTuple):
     ranges_of_the_code_switches: Tuple[_MarkedRange, ...]
     renditions_typed_with_characters: Tuple[Rendition, ...]
     sources_of_the_words_after: Tuple[SourceOfTheWordsAfter, ...]
+    edges_of_nested_blocks: Tuple[_PlacedEdgeOfANestedBlock, ...]
 
 
 def read_edition(root: ET.Element, cited_division_subtypes: Tuple[str, ...], types_by_n: Dict[str, str],
@@ -452,9 +510,13 @@ def _tag(element: ET.Element) -> str:
 
 def _children(element: ET.Element, where: str) -> List[ET.Element]:
     """Returns the element's children, and raises when it has text outside them"""
+    _raise_on_text_outside_its_parts(element, where)
+    return list(element)
+
+
+def _raise_on_text_outside_its_parts(element: ET.Element, where: str):
     if (element.text or '').strip() or any((child.tail or '').strip() for child in element):
         raise ValueError(f"{where} has text outside its parts, which isn't read.")
-    return list(element)
 
 
 def _division_kind_held(children: List[ET.Element], holder: str, where: str,
@@ -661,9 +723,13 @@ def _block(elements: Sequence[ET.Element], typ: str, where: str, cited: Tuple[st
         raise ValueError(f"{where} would have no reference: no division above it is cited.")
     deletions = [_whole_deletion(each) for each in elements]
     is_deleted = all(deletion is not None for deletion in deletions)
-    joined = _joined([*lost_passages_before, *_with_a_space_between(
-        _inline_of_a_block(each, cast(ET.Element, deletion) if is_deleted else each, where, chains, in_a_code_switch)
-        for each, deletion in zip(elements, deletions))])
+    tags = _INLINE_TAGS_OF_A_PARAGRAPH if typ == 'PARA' else _INLINE_TAGS
+    # TEI gives the white space between two verses no meaning, so an edition can write none between their words
+    joined = _joined(_with_a_space_between_the_blocks_that_touch([*lost_passages_before, *_with_a_space_between(
+        _inline_of_a_block(each, cast(ET.Element, deletion) if is_deleted else each, where, tags, chains,
+                           in_a_code_switch)
+        for each, deletion in zip(elements, deletions))]))
+    nested_blocks = _nested_blocks(joined)
     own_pieces = joined.pieces[len(lost_passages_before):]
     if not any(isinstance(piece, LostPassage) or piece.strip() for piece in own_pieces):
         raise ValueError(f"{where} has no text.")
@@ -686,7 +752,9 @@ def _block(elements: Sequence[ET.Element], typ: str, where: str, cited: Tuple[st
         raise ValueError(f"{where} has a digit in its text, in {digit.group()!r}, which can only be the edition's "
                          f"mistake.")
     pieces_of_latin = () if in_a_code_switch else joined.pieces
-    hyphen = _first_printed_line_s_hyphen(pieces_of_latin, code_switches, typ)
+    hyphen = next((found for block_typ, own_text in _own_text_of_each_block(
+        typ, (0, 0), (len(pieces_of_latin), 0), nested_blocks, pieces_of_latin)
+                   if (found := _first_printed_line_s_hyphen(own_text, code_switches, block_typ)) is not None), None)
     if hyphen is not None:
         raise ValueError(f"{where} has a hyphen after a letter in its text, in {_words_around(hyphen)!r}, which can "
                          f"only be the edition's mistake.")
@@ -751,15 +819,115 @@ def _block(elements: Sequence[ET.Element], typ: str, where: str, cited: Tuple[st
                       if (source := _source_of_a_citation(first.marking)))
     return TextBlock(typ, n, reference, joined.pieces, is_deleted, joined.notes, marks, numerals, expansions,
                      joined.added_quotation_marks, regularized_spellings, notes_to_check_against_the_page, misprints,
-                     code_switches, renditions, work_titles, dates, citations, joined.sources_of_the_words_after)
+                     code_switches, renditions, work_titles, dates, citations, joined.sources_of_the_words_after,
+                     nested_blocks)
 
 
-def _inline_of_a_block(element: ET.Element, read: ET.Element, where: str, chains: _QuotationChains,
-                       in_a_code_switch: bool) -> _InlinePieces:
+def _inline_of_a_block(element: ET.Element, read: ET.Element, where: str, tags: Tuple[str, ...],
+                       chains: _QuotationChains, in_a_code_switch: bool) -> _InlinePieces:
     """Returns the pieces of a block's element, marked with the code-switch that the element starts, if it starts one"""
     is_a_code_switch = _language_of_a_code_switch(element, in_a_code_switch, where) is not None
-    pieces = _inline(read, where, _INLINE_TAGS, chains, in_a_code_switch or is_a_code_switch)
+    pieces = _inline(read, where, tags, chains, in_a_code_switch or is_a_code_switch)
     return _in_the_code_switch_of(element, pieces, where) if is_a_code_switch else pieces
+
+
+def _inline_of_a_block_inside_a_paragraph(element: ET.Element, where: str, chains: _QuotationChains,
+                                          in_a_code_switch: bool) -> _InlinePieces:
+    """Returns the pieces of a verse or a line group inside a paragraph, between the edges of its start and its end"""
+    typ = _BLOCK_INSIDE_A_PARAGRAPH_TYPES_BY_TAG[_tag(element)]
+    where = f"{where} > {_tag(element)}"
+    if typ == 'LGRP':
+        _raise_on_text_outside_its_parts(element, where)
+    pieces = _inline(element, where, _INLINE_TAGS_BY_TYPE_OF_A_BLOCK_INSIDE_A_PARAGRAPH[typ], chains, in_a_code_switch)
+    if not any(isinstance(piece, LostPassage) or isinstance(piece, _MarkedText) and piece.text.strip()
+               for piece in pieces):
+        raise ValueError(f"{where} has no text.")
+    return [_EdgeOfANestedBlock(typ, starts=True), *pieces, _EdgeOfANestedBlock(typ, starts=False)]
+
+
+def _nested_blocks(joined: _JoinedText) -> Tuple[NestedBlock, ...]:
+    """Returns the blocks inside the paragraph, each with the marks added to a quotation and the closing signs that
+    touch it: a book prints each mark with its verse, and the reader starts a line at each block's start"""
+    starts = {(edge.piece, edge.place) for edge in joined.edges_of_nested_blocks if edge.starts}
+    ends = {(edge.piece, edge.place) for edge in joined.edges_of_nested_blocks if not edge.starts}
+    opening_marks = {(mark.piece, mark.start) for mark in joined.added_quotation_marks if mark.opens}
+    closing_marks = {(mark.piece, mark.start) for mark in joined.added_quotation_marks if not mark.opens}
+    blocks_inside_each_open_block: List[List[NestedBlock]] = [[]]
+    open_edges: List[_PlacedEdgeOfANestedBlock] = []
+    for edge in joined.edges_of_nested_blocks:
+        if edge.starts:
+            open_edges.append(edge)
+            blocks_inside_each_open_block.append([])
+        else:
+            opening = open_edges.pop()
+            start = _start_before_the_marks_that_touch_it(joined.pieces, (opening.piece, opening.place), opening_marks,
+                                                          ends)
+            end = _end_after_the_marks_and_signs_that_touch_it(joined.pieces, (edge.piece, edge.place), closing_marks,
+                                                              starts)
+            blocks_inside = tuple(blocks_inside_each_open_block.pop())
+            blocks_inside_each_open_block[-1].append(NestedBlock(
+                edge.typ, *start, *end, blocks_inside, tuple(range(opening.notes_before, edge.notes_before))))
+    return tuple(blocks_inside_each_open_block[0])
+
+
+def _start_before_the_marks_that_touch_it(pieces: Tuple[Union[str, LostPassage], ...], start: Tuple[int, int],
+                                          opening_marks: Set[Tuple[int, int]],
+                                          ends: Set[Tuple[int, int]]) -> Tuple[int, int]:
+    """Returns the place of the first opening mark added before the block with nothing but white space between them, or
+    the block's start where there's none, without crossing another block's end"""
+    piece, place = start
+    text = pieces[piece] if isinstance(pieces[piece], str) else ''
+    first = start
+    while place > 0 and (piece, place) not in ends and (text[place - 1].isspace()
+                                                        or (piece, place - 1) in opening_marks):
+        place -= 1
+        first = (piece, place) if (piece, place) in opening_marks else first
+    return first
+
+
+def _end_after_the_marks_and_signs_that_touch_it(pieces: Tuple[Union[str, LostPassage], ...], end: Tuple[int, int],
+                                                 closing_marks: Set[Tuple[int, int]],
+                                                 starts: Set[Tuple[int, int]]) -> Tuple[int, int]:
+    """Returns the place after the last closing mark added after the block and the closing signs right after them,
+    with only white space between, or the block's end where there's none, without crossing another block's start"""
+    # A block that ends with a lost passage has the text after it in the next piece
+    piece, place = (end[0] + 1, 0) if isinstance(pieces[end[0]], LostPassage) else end
+    text = pieces[piece] if piece < len(pieces) and isinstance(pieces[piece], str) else ''
+    last = end
+    while place < len(text) and (piece, place) not in starts and (text[place].isspace()
+                                                                  or (piece, place) in closing_marks):
+        last = (piece, place + 1) if (piece, place) in closing_marks else last
+        place += 1
+    while place < len(text) and (piece, place) not in starts and text[place] in _CLOSING_SIGNS:
+        place += 1
+        last = (piece, place)
+    return last
+
+
+def _own_text_of_each_block(typ: str, start: Tuple[int, int], end: Tuple[int, int],
+                            nested_blocks: Tuple[NestedBlock, ...], pieces: Tuple[Union[str, LostPassage], ...]
+                            ) -> Iterator[Tuple[str, Tuple[Union[str, LostPassage], ...]]]:
+    """Yields the type and the text of the block from start to end, with a space for each character of the blocks
+    inside it, and the same for each of them"""
+    yield typ, tuple(piece if isinstance(piece, LostPassage)
+                     else _with_spaces_outside_the_own_text(index, piece, start, end, nested_blocks)
+                     for index, piece in enumerate(pieces))
+    for nested in nested_blocks:
+        yield from _own_text_of_each_block(nested.typ, (nested.first_piece, nested.start),
+                                           (nested.last_piece, nested.end), nested.nested_blocks, pieces)
+
+
+def _with_spaces_outside_the_own_text(index: int, text: str, start: Tuple[int, int], end: Tuple[int, int],
+                                      nested_blocks: Tuple[NestedBlock, ...]) -> str:
+    characters = list(text)
+    for (first_piece, first_place), (last_piece, last_place) in (
+            ((0, 0), start), (end, (index + 1, 0)),
+            *(((nested.first_piece, nested.start), (nested.last_piece, nested.end)) for nested in nested_blocks)):
+        if first_piece <= index <= last_piece:
+            from_place = first_place if index == first_piece else 0
+            to_place = last_place if index == last_piece else len(text)
+            characters[from_place:to_place] = ' ' * (to_place - from_place)
+    return ''.join(characters)
 
 
 def _in_the_code_switch_of(element: ET.Element, pieces: _InlinePieces, where: str) -> _InlinePieces:
@@ -799,6 +967,20 @@ def _source_of_a_citation(citation: ET.Element) -> str:
 def _with_a_space_between(pieces_of_each: Iterable[_InlinePieces]) -> _InlinePieces:
     return [piece for position, pieces in enumerate(pieces_of_each)
             for piece in ([_MarkedText(' ')] if position else []) + pieces]
+
+
+def _with_a_space_between_the_blocks_that_touch(pieces: _InlinePieces) -> _InlinePieces:
+    """Returns the pieces with one space where a block inside the paragraph starts right after another one's end"""
+    spaced: _InlinePieces = []
+    follows_a_block_s_end = False
+    for piece in pieces:
+        if isinstance(piece, _EdgeOfANestedBlock):
+            spaced += [_MarkedText(' ')] if piece.starts and follows_a_block_s_end else []
+            follows_a_block_s_end = not piece.starts
+        elif isinstance(piece, LostPassage) or isinstance(piece, _MarkedText) and piece.text:
+            follows_a_block_s_end = False
+        spaced.append(piece)
+    return spaced
 
 
 class _CharacterOfAText(NamedTuple):
@@ -969,7 +1151,8 @@ def _inline(element: ET.Element, where: str, tags: Tuple[str, ...], chains: _Quo
     for child in element:
         tag = _tag(child)
         if tag not in tags or tag in _LABEL_TAGS and not _is_a_label_of_another_numbering(child) \
-                or tag in _CODE_SWITCH_FOREIGN_TAGS and child.get(_XML_LANG) not in _LANGUAGE_CODES_BY_XML_LANG:
+                or tag in _CODE_SWITCH_FOREIGN_TAGS and child.get(_XML_LANG) not in _LANGUAGE_CODES_BY_XML_LANG \
+                or _is_a_verse_outside_its_holders(child, element):
             raise _not_read(child, where, 'there')
         if _is_in_a_language_not_read(child) and tag not in _READ_IN_ANY_LANGUAGE_TAGS:
             raise _in_a_language_not_read(child, where)
@@ -1020,6 +1203,8 @@ def _inline(element: ET.Element, where: str, tags: Tuple[str, ...], chains: _Quo
             read = []
         elif tag in _SOURCE_TAGS:
             read = [_MarkedText('', source_of_the_words_after=child.get('n'))]
+        elif tag in _BLOCK_INSIDE_A_PARAGRAPH_TYPES_BY_TAG:
+            read = _inline_of_a_block_inside_a_paragraph(child, where, chains, read_in_a_code_switch)
         elif tag == 'lb':
             read = [_MarkedText(' ')]
         elif tag == 'gap':
@@ -1032,6 +1217,10 @@ def _inline(element: ET.Element, where: str, tags: Tuple[str, ...], chains: _Quo
         pieces.extend(_in_the_code_switch_of(child, read, where) if is_a_code_switch else read)
         pieces.append(_MarkedText(child.tail or ''))
     return pieces
+
+
+def _is_a_verse_outside_its_holders(element: ET.Element, holder: ET.Element) -> bool:
+    return _tag(element) in ('l', 'lg') and _tag(holder) not in _HOLDERS_OF_A_VERSE_INSIDE_A_PARAGRAPH_TAGS
 
 
 def _is_a_source_with_text(element: ET.Element) -> bool:
@@ -1173,6 +1362,7 @@ def _joined(inline_pieces: _InlinePieces) -> _JoinedText:
     added_quotation_marks: List[AddedQuotationMark] = []
     renditions_typed_with_characters: List[Rendition] = []
     sources_of_the_words_after: List[SourceOfTheWordsAfter] = []
+    edges_of_nested_blocks: List[_PlacedEdgeOfANestedBlock] = []
     for position, inline_piece in enumerate(inline_pieces):
         last = joined[-1] if joined else None
         if isinstance(inline_piece, _InlineNote):
@@ -1186,6 +1376,9 @@ def _joined(inline_pieces: _InlinePieces) -> _JoinedText:
                 texts_and_shapes_of_notes_to_check_against_the_page.append((inline_piece.text, shapes))
         elif isinstance(inline_piece, LostPassage):
             joined.append(inline_piece)
+        elif isinstance(inline_piece, _EdgeOfANestedBlock):
+            edges_of_nested_blocks.append(_PlacedEdgeOfANestedBlock(
+                inline_piece.typ, inline_piece.starts, *_place_of_an_edge(joined, inline_piece.starts), len(notes)))
         elif inline_piece.text and isinstance(last, str):
             joined[-1] = last + inline_piece.text
         elif inline_piece.text:
@@ -1214,7 +1407,15 @@ def _joined(inline_pieces: _InlinePieces) -> _JoinedText:
     return _JoinedText(tuple(joined), _ranges(ranges_by_element_id_and_piece), tuple(notes),
                        tuple(added_quotation_marks), tuple(texts_and_shapes_of_notes_to_check_against_the_page),
                        _ranges(ranges_by_code_switch_id_and_piece), tuple(renditions_typed_with_characters),
-                       tuple(sources_of_the_words_after))
+                       tuple(sources_of_the_words_after), tuple(edges_of_nested_blocks))
+
+
+def _place_of_an_edge(joined: List[Union[str, LostPassage]], starts: bool) -> Tuple[int, int]:
+    """Returns the place right after the text joined so far, where a lost passage's place is its piece's start"""
+    last = joined[-1] if joined else None
+    if isinstance(last, str):
+        return len(joined) - 1, len(last)
+    return (len(joined), 0) if starts else (len(joined) - 1, 1)
 
 
 def _extend_the_range(ranges_by_element_id_and_piece: Dict[Tuple[int, int], Tuple[ET.Element, int, int]],

@@ -168,6 +168,8 @@ In `work_content_subdivisions.csv`:
   a poem, poems or its own verses, line groups, speeches and paragraphs.
   One that holds books, poems, chapters, sections, acts or scenes holds them all of one kind,
   and no verse, line group, speech or paragraph of its own.
+  A paragraph can hold verses and line groups, each a row inside its row,
+  over tokens that are the paragraph's too.
 * **The roots** are all of one type:
   books, chapters, sections, acts or poems, or the verses or the speeches of a work that its edition doesn't divide.
   A prologue or an epilogue counts as a poem or an act:
@@ -185,17 +187,21 @@ In `work_content_subdivisions.csv`:
   with a code-switch split by its own rules (section 4).
   The division that it heads keeps the edition's spelling.
   A `VERS`'s or a `PARA`'s name, split the same way with each `[...]` as one token,
-  has as many tokens as its row has between its `fromIndex` and its `toIndex`.
+  has as many tokens as its row has between its `fromIndex` and its `toIndex`,
+  with each `[...]` at a lost passage's token.
+  A paragraph's name holds the text of the verses inside it, in place.
 * **`editionLabel`:** the subdivision's TEI `n`, preserved as text.
   Books, poems, prologues, epilogues, chapters, sections, acts, scenes and verses have one
-  (`1`, `appendix`, `prologus`, `14a`, `3ff`, `pr`), and other subdivisions none.
+  (`1`, `appendix`, `prologus`, `14a`, `3ff`, `pr`), and other subdivisions none,
+  but a verse inside a paragraph, a quoted one, has none either.
 
 ## 7. Supplementary Rows
 
 In `work_content_supplementary.csv`, a row covers the tokens from its `fromIndex` to its `toIndex`,
 and its `val` holds, by its `typ`, one of these:
 
-* `NOTE`: a note's text, over the words of its lemma or else over its block;
+* `NOTE`: a note's text, over the words of its lemma
+  or else over its block, the innermost verse, line group or paragraph around it;
   a division's note, or its heading in English or another language that isn't read, over the division;
   and the producer's words for what the editor marks, over its tokens:
   `added by the editor`, `marked for deletion`, `corrected by the editor`, `sic`,

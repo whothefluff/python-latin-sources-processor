@@ -918,6 +918,26 @@ def test_a_note_covers_the_words_of_its_lemma_and_one_whose_lemma_matches_no_wor
         "note covers its block"]
 
 
+def test_a_note_without_its_lemma_inside_a_paragraph_covers_the_innermost_verse_or_line_group_that_holds_it(
+        monkeypatch, tmp_path):
+    xml = _carmina(_poem("1", '<p>Ait lex:<note>lex] rex</note> <quote><l>Si in ius vocat,<note>vocat] vocet</note> '
+                              'ito.</l> <lg><l>Ni it,<note><app><lem>Ni it</lem></app> nisi it</note> antestamino.</l>'
+                              '<note>versus om. A</note> <l>Igitur em<note>em] enim</note> capito.</l></lg></quote>'
+                              '</p>'))
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+
+    process_work.process_verse(xml, tmp_path, _CARMEN_WORK)
+    process_work.validate_csv_files(xml, tmp_path, _CARMEN_WORK)
+
+    assert _subdivision_rows(tmp_path)[2:] == [
+        ("PARA", 0, "POEM", 0, 18, None), ("VERS", 0, "PARA", 3, 9, None), ("LGRP", 0, "PARA", 10, 18, None),
+        ("VERS", 0, "LGRP", 10, 14, None), ("VERS", 1, "LGRP", 15, 18, None)]
+    assert _rows(tmp_path / "work_content_supplementary.csv", "workId") == [
+        ("NOTE", 0, 0, 18, "lex] rex"), ("NOTE", 1, 3, 9, "vocat] vocet"), ("NOTE", 2, 10, 11, "Ni it nisi it"),
+        ("NOTE", 3, 10, 18, "versus om. A"), ("NOTE", 4, 15, 18, "em] enim")]
+
+
 _CONTRACTA = """<TEI xmlns="http://www.tei-c.org/ns/1.0">
   <teiHeader><fileDesc><titleStmt><title xml:lang="lat">Contracta</title><author>Fictor</author></titleStmt>
   </fileDesc></teiHeader>
@@ -1475,6 +1495,83 @@ def test_a_common_word_that_a_verse_starts_with_a_capital_inside_a_sentence_is_c
         ("et", 0, ProperNounState.NO), ("levis", 0, ProperNounState.NO), (".", 0, pd.NA)]
 
 
+def test_a_verse_inside_a_paragraph_may_start_with_a_capital_and_goes_to_the_macronizer_in_its_paragraph_s_line(
+        monkeypatch, tmp_path):
+    _morpheus(monkeypatch, _CARMEN_ANALYSES)
+    process_work.determine_proper_noun_state.cache_clear()
+    asked = _macronizer_echoes(monkeypatch)
+    xml = _carmina('<div type="textpart" subtype="poem" n="1"><p>Roma est <quote><l>Levis et Levis</l></quote> et '
+                   '<q><lg><l>Levis</l></lg></q> est.</p><l n="1">Est levis.</l></div>')
+
+    process_work.process_verse(xml, tmp_path, _CARMEN_WORK)
+
+    contents = pd.read_csv(tmp_path / "work_contents.csv", dtype={"properNounState": "Int64"})
+    assert list(zip(contents["word"], contents["properNounState"])) == [
+        ("Roma", ProperNounState.EITHER), ("est", ProperNounState.NO), ("Levis", ProperNounState.NO),
+        ("et", ProperNounState.NO), ("Levis", ProperNounState.EITHER), ("et", ProperNounState.NO), ("“", pd.NA),
+        ("Levis", ProperNounState.NO), ("”", pd.NA), ("est", ProperNounState.NO), (".", pd.NA),
+        ("Est", ProperNounState.NO), ("levis", ProperNounState.NO), (".", pd.NA)]
+    assert asked == ["Roma est Levis et Levis et “ Levis ” est .\nEst levis ."]
+
+
+@pytest.mark.parametrize("paragraph, words, rows", [
+    ('<p>Ait: <quote><l>Roma est</l><l>levis iam</l></quote> et.</p>',
+     ["Ait", ":", "Roma", "est", "levis", "iam", "et", "."],
+     [(("PARA", 0, "POEM", 0, 7, None), "Ait: Roma est levis iam et."), (("VERS", 0, "PARA", 2, 3, None), "Roma est"),
+      (("VERS", 1, "PARA", 4, 5, None), "levis iam")]),
+    ('<p>Ait: <quote><l>Roma est</l> <l>levis iam</l></quote> et.</p>',
+     ["Ait", ":", "Roma", "est", "levis", "iam", "et", "."],
+     [(("PARA", 0, "POEM", 0, 7, None), "Ait: Roma est levis iam et."), (("VERS", 0, "PARA", 2, 3, None), "Roma est"),
+      (("VERS", 1, "PARA", 4, 5, None), "levis iam")]),
+    ('<p>Ait: <quote><l>Roma est</l>\n            <l>levis iam</l></quote> et.</p>',
+     ["Ait", ":", "Roma", "est", "levis", "iam", "et", "."],
+     [(("PARA", 0, "POEM", 0, 7, None), "Ait: Roma est levis iam et."), (("VERS", 0, "PARA", 2, 3, None), "Roma est"),
+      (("VERS", 1, "PARA", 4, 5, None), "levis iam")]),
+    ('<p>Ait: <quote><l>Roma est:</l><l>Levis iam</l></quote> et.</p>',
+     ["Ait", ":", "Roma", "est", ":", "Levis", "iam", "et", "."],
+     [(("PARA", 0, "POEM", 0, 8, None), "Ait: Roma est: Levis iam et."),
+      (("VERS", 0, "PARA", 2, 4, None), "Roma est:"), (("VERS", 1, "PARA", 5, 6, None), "Levis iam")]),
+    ('<p>Ait: <quote><l n="2">Roma est</l><l n="3">levis<note>levif</note> iam</l><l>et Roma</l></quote></p>',
+     ["Ait", ":", "Roma", "est", "levis", "iam", "et", "Roma"],
+     [(("PARA", 0, "POEM", 0, 7, None), "Ait: Roma est levis iam et Roma"),
+      (("VERS", 0, "PARA", 2, 3, None), "Roma est"), (("VERS", 1, "PARA", 4, 5, None), "levis iam"),
+      (("VERS", 2, "PARA", 6, 7, None), "et Roma")]),
+    ('<p>Ait: <quote><lg><l>Roma est</l></lg><lg><l>levis iam</l></lg></quote> et.</p>',
+     ["Ait", ":", "Roma", "est", "levis", "iam", "et", "."],
+     [(("PARA", 0, "POEM", 0, 7, None), "Ait: Roma est levis iam et."), (("LGRP", 0, "PARA", 2, 3, None), ""),
+      (("VERS", 0, "LGRP", 2, 3, None), "Roma est"), (("LGRP", 1, "PARA", 4, 5, None), ""),
+      (("VERS", 0, "LGRP", 4, 5, None), "levis iam")]),
+], ids=["two verses with nothing between them, Rolfe's Divus Iulius 30.5's shape", "the same with a space",
+        "the same with a line break and spaces", "a verse that ends with a sign, Pliny's Naturalis historia 35.10's",
+        "three verses with an n and a note", "two line groups"])
+def test_two_blocks_inside_a_paragraph_that_touch_are_a_space_apart_whatever_the_white_space_between_them(
+        monkeypatch, tmp_path, paragraph, words, rows):
+    xml = _carmina(_poem("1", paragraph))
+    _morpheus(monkeypatch, {})
+    asked = _macronizer_echoes(monkeypatch)
+
+    process_work.process_verse(xml, tmp_path, _CARMEN_WORK)
+    process_work.validate_csv_files(xml, tmp_path, _CARMEN_WORK)
+
+    names = pd.read_csv(tmp_path / "work_content_subdivisions.csv", keep_default_na=False)["name"]
+    assert list(pd.read_csv(tmp_path / "work_contents.csv")["word"]) == words
+    assert list(zip(_subdivision_rows(tmp_path), names))[2:] == rows
+    assert asked == [" ".join(words)]
+
+
+@pytest.mark.parametrize("sign", ['.', '!', '?', ':', ',', ';', ')', ']'])
+def test_a_closing_sign_right_after_a_block_inside_a_paragraph_is_the_block_s_through_the_validation(
+        monkeypatch, tmp_path, sign):
+    xml = _carmina(_poem("1", f'<p>Ait <l>Roma est</l>{sign} et.</p>'))
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+
+    process_work.process_verse(xml, tmp_path, _CARMEN_WORK)
+    process_work.validate_csv_files(xml, tmp_path, _CARMEN_WORK)
+
+    assert _subdivision_rows(tmp_path)[2:] == [("PARA", 0, "POEM", 0, 5, None), ("VERS", 0, "PARA", 1, 3, None)]
+
+
 def test_known_abbreviations_of_any_length_keep_their_period_and_end_no_sentence(monkeypatch, tmp_path):
     _morpheus(monkeypatch, {})
     _macronizer_echoes(monkeypatch)
@@ -1720,8 +1817,17 @@ _TWO_LOST_VERSES_GAPS = [{"typ": "GAP", "fromIndex": idx, "toIndex": idx} for id
      ["Expected exactly one subdivision entry for gap tag at idx 7, found 0"]),
     (_TWO_LOST_VERSES_CONTENTS[:7], _TWO_LOST_VERSES_SUBDIVISIONS[:1], _TWO_LOST_VERSES_GAPS[:1],
      ["Mismatch between the number of <gap> tags and the number of empty content entries."]),
+    (_TWO_LOST_VERSES_CONTENTS,
+     [{"typ": "PARA", "name": None, "fromIndex": 0, "toIndex": 7}, {"typ": "VERS", "name": None, "fromIndex": 2,
+                                                                    "toIndex": 3},
+      {"typ": "VERS", "name": None, "fromIndex": 7, "toIndex": 7}], _TWO_LOST_VERSES_GAPS, []),
+    (_TWO_LOST_VERSES_CONTENTS,
+     [{"typ": "VERS", "name": None, "fromIndex": 2, "toIndex": 3}, {"typ": "PARA", "name": None, "fromIndex": 3,
+                                                                    "toIndex": 7}], _TWO_LOST_VERSES_GAPS,
+     ["The verses and paragraphs around the gap tag at idx 3 overlap without one holding the other."]),
 ], ids=["both gaps", "the second gap without its gap entry", "the second gap without its verse",
-        "the second gap without its token"])
+        "the second gap without its token", "both gaps in a verse inside a paragraph",
+        "a gap in a verse and a paragraph that overlap"])
 def test_every_gap_has_its_empty_token_its_verse_and_its_gap_entry(contents, subdivisions, supplementary, errors):
     found = []
 
@@ -2153,6 +2259,24 @@ def _poem(n: str, blocks: str) -> str:
                          '</sp>')),
      _CARMEN_WORK,
      [("VERS", "Roma est.[...]"), ("SPCH", "Fictor"), ("TITL", "Fictor"), ("VERS", "[...]Levis est.[...]")]),
+    (_carmina(_poem("1", '<l n="1">‘Roma.’ ‘Est.’ ‘Levis.’</l>')
+              + _poem("2", '<p>Ut ait: <q><quote> <l>Roma est,</l> <l>levis.</l> </quote> <pb n="2"/> </q> et.</p>')),
+     _CARMEN_WORK,
+     [("VERS", "‘Roma.’ ‘Est.’ ‘Levis.’"), ("PARA", "Ut ait: ‘ Roma est, levis. ’ et."), ("VERS", "‘ Roma est,"),
+      ("VERS", "levis. ’")]),
+    (_carmina(_poem("1", '<p>Ait <quote><l>Roma est,</l> inquit, <l>levis</l></quote>. Et <lg><l>iam est</l> '
+                         '<l>levis</l></lg>(et).</p>')), _CARMEN_WORK,
+     [("PARA", "Ait Roma est, inquit, levis. Et iam est levis(et)."), ("VERS", "Roma est,"), ("VERS", "levis."),
+      ("VERS", "iam est"), ("VERS", "levis")]),
+    (_carmina(_poem("1", '<p>Ut ait: <quote><l>nam is <gap reason="omitted"/> </l> <l> <gap reason="omitted"/> </l> '
+                         '<l>est iam.</l></quote></p>')), _CARMEN_WORK,
+     [("PARA", "Ut ait: nam is [...] [...] est iam."), ("VERS", "nam is [...]"), ("VERS", "[...]"),
+      ("VERS", "est iam.")]),
+    (_carmina(_poem("1", '<p>Ait <quote><l>Roma est</l> <l>, levis</l></quote> et <quote><l>Roma <q> </q></l> '
+                         '<l><q rend="merge">est</q></l></quote>, <quote><l>Roma <q>est</q></l> '
+                         '<l><q rend="merge"> </q>levis</l></quote>.</p>')), _CARMEN_WORK,
+     [("PARA", "Ait Roma est , levis et Roma “ est”, Roma “est ”levis."), ("VERS", "Roma est"), ("VERS", ", levis"),
+      ("VERS", "Roma “"), ("VERS", "est”,"), ("VERS", "Roma “est"), ("VERS", "”levis.")]),
 ], ids=["a paragraph that is only a lost passage", "a verse that is only a lost passage",
         "a lost passage between two words", "a lost passage against the word after it",
         "two lost passages with a sign between them", "a title with whitespace after it", "a title over two lines",
@@ -2165,7 +2289,13 @@ def _poem(n: str, blocks: str) -> str:
         "lost passages straight in a poem, after a verse or a paragraph and before the first verse",
         "Latin headings in a row, with one in English and a page break among them",
         "the edition's title page and a commentary beside it",
-        "lost passages straight in a line group and in a speech, one of them after its speaker"])
+        "lost passages straight in a line group and in a speech, one of them after its speaker",
+        "verses inside a paragraph with the marks of a quotation around them, in the work's pair, past white space "
+        "and a page break",
+        "a line group inside a paragraph, words between a quotation's verses, a sign right after them and a "
+        "bracket that opens right after a verse",
+        "verses inside a paragraph, one with a lost passage at its end and one that is only a lost passage",
+        "verses inside a paragraph that start with a sign or with a mark added to a quotation, or end with one"])
 def test_validation_passes_an_edition_with(monkeypatch, tmp_path, xml, work, names):
     _morpheus(monkeypatch, {})
     _macronizer_echoes(monkeypatch)
@@ -2296,6 +2426,25 @@ def _division(subtype: str, n: str, parts: str) -> str:
      _CARMEN_WORK._replace(cited_division_subtypes=('chapter',), notes_checked_against_the_page=[('1', 'Roma.')]),
      [("CHAP", 0, None, 0, 4, "1"), ("PARA", 0, "CHAP", 0, 4, None)],
      [("", "1"), ("Levis", "1"), ("est", "1"), (".", "1"), ("", "1")]),
+    (_carmina(_poem("1", '<p>Non vacat mihi. <quote rend="align(blockquote)"><l>Adspice qui coeant,</l> '
+                         '<l>Ferrum acuant portis.</l></quote> Magno animo est.</p>')
+              + _poem("2", '<l n="1">Roma est.</l>')),
+     _CARMEN_WORK,
+     [("BOOK", 0, None, 0, 18, "1"), ("POEM", 0, "BOOK", 0, 15, "1"), ("PARA", 0, "POEM", 0, 15, None),
+      ("VERS", 0, "PARA", 4, 7, None), ("VERS", 1, "PARA", 8, 11, None), ("POEM", 1, "BOOK", 16, 18, "2"),
+      ("VERS", 0, "POEM", 16, 18, "1")],
+     [("Non", "1.1"), ("vacat", "1.1"), ("mihi", "1.1"), (".", "1.1"), ("Adspice", "1.1"), ("qui", "1.1"),
+      ("coeant", "1.1"), (",", "1.1"), ("Ferrum", "1.1"), ("acuant", "1.1"), ("portis", "1.1"), (".", "1.1"),
+      ("Magno", "1.1"), ("animo", "1.1"), ("est", "1.1"), (".", "1.1"), ("Roma", "1.2.1"), ("est", "1.2.1"),
+      (".", "1.2.1")]),
+    (_edition_of(_division("section", "1", '<p>Ut ait: <quote><l>nam is <gap reason="omitted"/> </l> '
+                                          '<l> <gap reason="omitted"/> </l> <lg><l>est <gap reason="lost"/></l></lg>'
+                                          '</quote> et.</p>')),
+     _CARMEN_WORK._replace(cited_division_subtypes=('section',)),
+     [("SECT", 0, None, 0, 10, "1"), ("PARA", 0, "SECT", 0, 10, None), ("VERS", 0, "PARA", 3, 5, None),
+      ("VERS", 1, "PARA", 6, 6, None), ("LGRP", 0, "PARA", 7, 8, None), ("VERS", 0, "LGRP", 7, 8, None)],
+     [("Ut", "1"), ("ait", "1"), (":", "1"), ("nam", "1"), ("is", "1"), ("", "1"), ("", "1"), ("est", "1"), ("", "1"),
+      ("et", "1"), (".", "1")]),
 ], ids=["verses straight in a book", "chapters straight in the edition, of paragraphs and of sections",
         "sections straight in the edition", "sections straight in a book", "a poem of a preface and a poem",
         "verses straight in the edition, with printed marks",
@@ -2307,7 +2456,10 @@ def _division(subtype: str, n: str, parts: str) -> str:
         "a scene of verses beside a scene of speeches", "a poem's headings under its book's",
         "a lost passage straight in a scene",
         "lost passages straight in a chapter, after a paragraph and before one past a page break, a milestone, a line "
-        "break and a note"])
+        "break and a note",
+        "verses without a label inside a paragraph beside a numbered verse, Seneca's letter 49.7's shape",
+        "lost passages in the innermost block, at a verse's end, in a verse of their own and in a verse of a line "
+        "group"])
 def test_a_work_passes_validation_with(monkeypatch, tmp_path, xml, work, subdivisions, references):
     _morpheus(monkeypatch, {})
     _macronizer_echoes(monkeypatch)
@@ -2680,6 +2832,27 @@ def test_validation_refuses_a_verse_or_a_paragraph_whose_row_has_another_number_
         process_work.validate_csv_files(_MIXTA, tmp_path, _CARMEN_WORK)
 
 
+@pytest.mark.parametrize("moved, error", [
+    ([(4, "toIndex", 5), (4, "fromIndex", 5)],
+     "The VERS at 1.1 (idx 5) has 'levis' at idx 5, where its name has '[...]': '[...]'"),
+    ([(5, "toIndex", 5), (5, "fromIndex", 4)],
+     "The VERS at 1.1 (idx 4) has '[...]' at idx 4, where its name has 'levis': 'levis iam'"),
+], ids=["a lost line's verse on the word after it, Seneca's letter 115.5's shape",
+        "a verse on the lost line before it"])
+def test_validation_refuses_a_verse_or_a_paragraph_whose_name_has_a_lost_passage_where_its_row_has_none(
+        monkeypatch, tmp_path, moved, error):
+    xml = _carmina(_poem("1", '<p>Ait: <quote><l>Roma est</l> <l><gap reason="omitted"/></l> <l>levis iam</l></quote>'
+                              '</p>'))
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+    process_work.process_verse(xml, tmp_path, _CARMEN_WORK)
+    for from_index, column, value in moved:
+        _set_in_the_csv(tmp_path, from_index, column, value)
+
+    with pytest.raises(ValueError, match="^" + re.escape(f"Validation errors found:\n    {error}") + "$"):
+        process_work.validate_csv_files(xml, tmp_path, _CARMEN_WORK)
+
+
 def _subdivisions(*rows):
     """Returns the subdivisions of one work, each given as (node, typ, cnt, parent)"""
     return pd.DataFrame([("w", *row) for row in rows], columns=["workId", "node", "typ", "cnt", "parent"])
@@ -2739,22 +2912,28 @@ def test_subdivisions_are_counted_among_their_siblings_of_the_same_type(subdivis
 
 
 def _labelled_subdivisions(*rows):
-    """Returns the subdivisions of one work, each given as (node, typ, editionLabel)"""
-    return pd.DataFrame([("w", *row) for row in rows], columns=["workId", "node", "typ", "editionLabel"])
+    """Returns the subdivisions of one work, each given as (node, typ, editionLabel, parent)"""
+    return pd.DataFrame([("w", *row) for row in rows], columns=["workId", "node", "typ", "editionLabel", "parent"])
 
 
-_EVERY_TYPE_LABELLED_AS_THE_EDITION = [("b1", "BOOK", "appendix"), ("p1", "POEM", "14a"), ("p2", "PROL", "prologus"),
-                                       ("p3", "EPIL", "epilogus"), ("c1", "CHAP", "1"), ("s1", "SECT", "1"),
-                                       ("a2", "ACT", "1"), ("s2", "SCEN", "pr"), ("v1", "VERS", "3ff"),
-                                       ("t1", "TITL", None), ("a1", "PARA", None)]
+_EVERY_TYPE_LABELLED_AS_THE_EDITION = [("b1", "BOOK", "appendix", None), ("p1", "POEM", "14a", "b1"),
+                                       ("p2", "PROL", "prologus", "b1"), ("p3", "EPIL", "epilogus", "b1"),
+                                       ("c1", "CHAP", "1", None), ("s1", "SECT", "1", "c1"), ("a2", "ACT", "1", None),
+                                       ("s2", "SCEN", "pr", "a2"), ("v1", "VERS", "3ff", "p1"),
+                                       ("t1", "TITL", None, "p1"), ("a1", "PARA", None, "s1")]
 
 
 @pytest.mark.parametrize("subdivisions, errors", [
     (_labelled_subdivisions(*_EVERY_TYPE_LABELLED_AS_THE_EDITION), []),
-    (_labelled_subdivisions(("v1", "VERS", None)), ["VERS v1 has no editionLabel."]),
-    (_labelled_subdivisions(("t1", "TITL", "1")),
+    (_labelled_subdivisions(("v1", "VERS", None, None)), ["VERS v1 has no editionLabel."]),
+    (_labelled_subdivisions(("t1", "TITL", "1", None)),
      ["TITL t1 has an editionLabel, which only BOOK, POEM, PROL, EPIL, CHAP, SECT, ACT, SCEN, VERS have."]),
-], ids=["every type", "a verse without one", "a title with one"])
+    (_labelled_subdivisions(("a1", "PARA", None, None), ("v1", "VERS", None, "a1"), ("g1", "LGRP", None, "a1"),
+                            ("v2", "VERS", None, "g1")), []),
+    (_labelled_subdivisions(("s1", "SECT", "1", None), ("g1", "LGRP", None, "s1"), ("v1", "VERS", None, "g1")),
+     ["VERS v1 has no editionLabel."]),
+], ids=["every type", "a verse without one", "a title with one", "verses inside a paragraph without one",
+        "a verse in a line group without one"])
 def test_the_divisions_that_the_edition_numbers_and_verses_have_an_edition_label_and_other_subdivisions_none(
         subdivisions, errors):
     found = []

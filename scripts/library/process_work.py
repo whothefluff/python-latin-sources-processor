@@ -38,7 +38,8 @@ from scripts.library.util.spelling import (
     respell_macronized, spellings_of, token_spellings_of,
 )
 from scripts.library.util.tei_edition import (
-    TEI_NAMESPACE, CodeSwitch, Division, LostPassage, NoteToCheckAgainstThePage, Rendition, TextBlock, read_edition,
+    TEI_NAMESPACE, CodeSwitch, Division, LostPassage, NestedBlock, NoteToCheckAgainstThePage, Rendition, TextBlock,
+    read_edition,
 )
 from scripts.library.util.text_normalization import ictus_bit_mask, normalize_digraphs, without_ictus_marks
 from scripts.library.util.token_classification import TokenType, get_token_type
@@ -447,13 +448,15 @@ def _process_text_segments(
         work: WorkConfiguration,
         tagged_numerals: Set[int],
         idxs_in_another_language: Set[int],
+        idxs_that_start_a_nested_block: Set[int],
 ) -> Tuple[int, int, int, bool, bool]:
     """
     Two independent context flags are threaded through, on purpose:
 
     - is_capitalization_forgivable: poetic convention capitalizes a line's first
       word regardless of grammar. Reset by the caller at the start of every
-      line/head. Only feeds the proper-noun heuristic.
+      line/head, and here at the first token of a verse inside a paragraph. Only
+      feeds the proper-noun heuristic.
     - starts_new_sentence: real sentence boundary, driven only by actual
       terminal punctuation (plus a forced reset at book/poem starts). NOT reset
       per verse line — Latin verse sentences routinely run over several lines.
@@ -461,6 +464,9 @@ def _process_text_segments(
     prev_word_was_capitalized = False
 
     for segment, masks in zip(segments, masks_of_the_tokens):
+
+        if fragment_index in idxs_that_start_a_nested_block:
+            is_capitalization_forgivable = True
 
         if starts_new_sentence:
             sentence_idx += 1
@@ -887,7 +893,7 @@ class _Numbering:
 
     def add_block(self, block: TextBlock, cnt: int, path: str, parent_path: str | None, in_a_code_switch: bool):
         segments: list = []
-        places_of_segments: List[Tuple[int, int] | None] = []
+        places_of_tokens: List[Tuple[int, int]] = []
         positions_in_another_language: Set[int] = set()
         masks_of_the_tokens: List[_CharacterMasks] = []
         marked: List[Tuple[str, int, int]] = []  # each note over characters of a piece, and its first and last segment
@@ -898,16 +904,16 @@ class _Numbering:
         whens_of_the_dates: List[Tuple[str, List[int]]] = []
         edition_expansions_and_positions: List[Tuple[str, List[int]]] = []
         contraction_positions: List[int] = []
-        place_in_name_by_mark: Dict[int, int] = {}
+        places_in_the_pieces_by_mark: Dict[int, Tuple[int, int]] = {}
         for index, piece in enumerate(block.pieces):
             if isinstance(piece, LostPassage):
                 segments.append(None)
-                places_of_segments.append(None)
+                places_of_tokens.append((index, 0))
                 masks_of_the_tokens.append(_CharacterMasks(0, 0, 0, 0, 0))
                 continue
             piece_segments = _segments_of_a_piece(piece, [(0, len(piece))] if in_a_code_switch else
                                                   _code_switch_ranges_in_a_piece(index, piece, block.code_switches))
-            places_of_segments.extend((index, segment.start) for segment in piece_segments)
+            places_of_tokens.extend((index, segment.start) for segment in piece_segments)
             renditions_of_the_piece = [rendition for rendition in block.renditions if rendition.piece == index]
             positions_in_another_language.update(len(segments) + position for position, segment
                                                  in enumerate(piece_segments) if segment.is_in_another_language)
@@ -972,7 +978,7 @@ class _Numbering:
                             is_contraction_apostrophe=len(segments) + position - 1 in contraction_positions,
                             is_in_another_language=segment.is_in_another_language,
                             textpart_id=textpart_id, reference=reference, words_around=words_around))
-                    place_in_name_by_mark[idx] = block.place_in_name_of_the_mark_at(index, segment.start)
+                    places_in_the_pieces_by_mark[idx] = (index, segment.start)
             texts_and_masks = [_text_and_masks(segment, piece, renditions_of_the_piece,
                                                self.work.spellings_by_printed_word) for segment in piece_segments]
             tagged_numeral_positions.update(len(segments) + position for position, (text, masks)
@@ -981,6 +987,7 @@ class _Numbering:
             segments.extend(text for text, _ in texts_and_masks)
             masks_of_the_tokens.extend(masks for _, masks in texts_and_masks)
         first, last = self.next_index, self.next_index + len(segments) - 1
+        places_of_segments = [None if segment is None else place for segment, place in zip(segments, places_of_tokens)]
         if block.deleted:
             self.add_supplementary("NOTE", first, last, _NOTES_BY_EDITORIAL_MARK['deletion'])
         lost_passages = iter(piece for piece in block.pieces if isinstance(piece, LostPassage))
@@ -1016,9 +1023,15 @@ class _Numbering:
                _with_a_straight_apostrophe_in_each_abbreviation(block.name), self.node_of(parent_path),
                first, last, block.edition_label]
         self.subdivisions.append(row)
+        nested_rows = self.add_nested_blocks(block, block.nested_blocks, path, places_of_tokens, first)
+        nested_rows_with_a_name = [(nested, nested_row) for nested, nested_row in nested_rows
+                                   if nested_row[4] is not None]
         self.token_ranges_of_blocks.append(_TokenRange(first, last))
-        for idx, place in place_in_name_by_mark.items():
-            self.places_in_names_by_mark[idx] = [(row, place)] + (
+        for idx, (piece, place_in_piece) in places_in_the_pieces_by_mark.items():
+            place = block.place_in_name_of_the_mark_at(piece, place_in_piece)
+            self.places_in_names_by_mark[idx] = [(row, place)] + [
+                (nested_row, nested.place_in_its_name_of_the_mark_at(block.pieces, piece, place_in_piece))
+                for nested, nested_row in nested_rows_with_a_name if nested.holds(piece, place_in_piece)] + (
                 [(self.rows_named_by_title[id(block)], place)] if id(block) in self.rows_named_by_title else [])
         starts_new_sentence = self.starts_new_sentence or self.next_block_starts_sentence or block.typ == 'TITL'
         self.next_block_starts_sentence = False
@@ -1037,19 +1050,45 @@ class _Numbering:
             self.work,
             {first + position for position in tagged_numeral_positions},
             self.idxs_in_another_language,
+            {nested_row[6] for _, nested_row in nested_rows},
         )
         self.lengths_of_numerals_by_idx_of_the_word_that_each_starts.update(
             (first + position, length)
             for position, length in lengths_of_numerals_by_position_of_the_word_that_each_starts.items())
         self.check_expansions(first, edition_expansions_and_positions, contraction_positions,
                               lengths_of_numerals_by_position_of_the_word_that_each_starts)
+        # The rows come parent first, so a note's innermost block is the last one to hold it
+        tokens_of_the_innermost_block_by_note = {note_index: (nested_row[6], nested_row[7])
+                                                 for nested, nested_row in nested_rows
+                                                 for note_index in nested.indexes_of_the_notes_inside}
         for note_index, note in enumerate(block.notes):
             if note.lemma is not None and note.lemma_match is None:
                 logging.warning("%s %s: the note's lemma %r matches no words before it, so the note covers its block",
                                 self.work.edition_urn, block.reference, note.lemma)
             covered = covered_by_note_index.get(note_index)
-            from_index, to_index = (first + covered[0], first + covered[-1]) if covered else (first, last)
+            from_index, to_index = (first + covered[0], first + covered[-1]) if covered \
+                else tokens_of_the_innermost_block_by_note.get(note_index) or (first, last)
             self.add_supplementary("NOTE", from_index, to_index, note.text)
+
+    def add_nested_blocks(self, block: TextBlock, nested_blocks: Tuple[NestedBlock, ...], parent_path: str,
+                          places_of_tokens: List[Tuple[int, int]], first: int) -> List[Tuple[NestedBlock, list]]:
+        """Adds the rows of the blocks inside a paragraph, or inside one of them, each counted among its siblings of the
+        same type, and returns each block with its row"""
+        counts: Dict[str, int] = defaultdict(int)
+        rows: List[Tuple[NestedBlock, list]] = []
+        for nested in nested_blocks:
+            cnt = counts[nested.typ]
+            counts[nested.typ] += 1
+            path = f'{parent_path}/{nested.typ} {cnt}'
+            held = [position for position, place in enumerate(places_of_tokens) if nested.holds(*place)]
+            name = _with_a_straight_apostrophe_in_each_abbreviation(nested.name_in(block.pieces)) \
+                if nested.typ != 'LGRP' else None
+            row = [self.work_id, self.node_of(path), nested.typ, cnt, name, self.node_of(parent_path), first + held[0],
+                   first + held[-1], None]
+            self.subdivisions.append(row)
+            rows.append((nested, row))
+            rows.extend(self.add_nested_blocks(block, nested.nested_blocks, path, places_of_tokens, first))
+        return rows
 
     def check_expansions(self, first: int, edition_expansions_and_positions: List[Tuple[str, List[int]]],
                          contraction_positions: List[int],
@@ -1475,8 +1514,8 @@ def validate_csv_files(xml_string, output_dir, work: WorkConfiguration):
                     work_contents_df.to_dict('records'), work)
     check_title_names_against_their_tokens(errors, work_content_subdivisions_df, work_contents_df,
                                            work_content_supplementary_df)
-    check_verse_and_paragraph_names_against_the_number_of_their_tokens(errors, work_content_subdivisions_df,
-                                                                       work_contents_df, work_content_supplementary_df)
+    check_verse_and_paragraph_names_against_the_number_and_the_lost_passages_of_their_tokens(
+        errors, work_content_subdivisions_df, work_contents_df, work_content_supplementary_df)
     check_proper_noun_states(errors, work_contents_df)
     check_macronization_coverage(errors, work_contents_df, work_macronizations_df, unambiguous_macronizations_df)
     check_masks_within_their_words(errors, work_macronizations_df)
@@ -1556,15 +1595,27 @@ def check_subdivisions_without_a_parent_are_of_one_type(errors, work_content_sub
 
 def check_edition_labels(errors, work_content_subdivisions_df):
     """Checks that books, poems, prologues, epilogues, chapters, sections, acts, scenes and verses have an editionLabel,
-    and other subdivisions none."""
+    but for a verse inside a paragraph, and other subdivisions none."""
     subdivisions = work_content_subdivisions_df
-    labelled = subdivisions['typ'].isin(SUBDIVISION_TYPES_WITH_EDITION_LABELS)
+    labelled = subdivisions['typ'].isin(SUBDIVISION_TYPES_WITH_EDITION_LABELS) & ~subdivisions['node'].isin(
+        _nodes_inside_a_paragraph(subdivisions))
     has_label = subdivisions['editionLabel'].notnull()
     for typ, node in zip(subdivisions[labelled & ~has_label]['typ'], subdivisions[labelled & ~has_label]['node']):
         errors.append(f"{typ} {node} has no editionLabel.")
     for typ, node in zip(subdivisions[~labelled & has_label]['typ'], subdivisions[~labelled & has_label]['node']):
         errors.append(f"{typ} {node} has an editionLabel, which only "
                       f"{', '.join(SUBDIVISION_TYPES_WITH_EDITION_LABELS)} have.")
+
+
+def _nodes_inside_a_paragraph(work_content_subdivisions_df) -> Set[str]:
+    parents = dict(zip(work_content_subdivisions_df['node'], work_content_subdivisions_df['parent']))
+    types = dict(zip(work_content_subdivisions_df['node'], work_content_subdivisions_df['typ']))
+
+    def is_inside_a_paragraph(node: str) -> bool:
+        parent = parents[node]
+        return parent in types and (types[parent] == 'PARA' or is_inside_a_paragraph(parent))
+
+    return {node for node in parents if is_inside_a_paragraph(node)}
 
 
 def check_title_names_against_their_tokens(errors, work_content_subdivisions_df, work_contents_df,
@@ -1582,9 +1633,8 @@ def check_title_names_against_their_tokens(errors, work_content_subdivisions_df,
                           f"are {', '.join(map(repr, tokens))}.")
 
 
-def check_verse_and_paragraph_names_against_the_number_of_their_tokens(errors, work_content_subdivisions_df,
-                                                                         work_contents_df,
-                                                                         work_content_supplementary_df):
+def check_verse_and_paragraph_names_against_the_number_and_the_lost_passages_of_their_tokens(
+        errors, work_content_subdivisions_df, work_contents_df, work_content_supplementary_df):
     """The reader draws a verse or a paragraph from its row's tokens, which no other check ties to the row"""
     words_by_idx = dict(zip(work_contents_df['idx'], work_contents_df['word']))
     references_by_idx = dict(zip(work_contents_df['idx'], work_contents_df['sourceReference']))
@@ -1593,12 +1643,20 @@ def check_verse_and_paragraph_names_against_the_number_of_their_tokens(errors, w
                                                 & work_content_subdivisions_df['name'].notna()]
     for typ, name, first, last in zip(named_blocks['typ'], named_blocks['name'], named_blocks['fromIndex'],
                                       named_blocks['toIndex']):
-        tokens_of_the_row = last - first + 1
-        tokens_in_the_name = len(_split_like_its_tokens(
-            name, _tokens_of_a_row(first, last, words_by_idx, idxs_in_another_language)))
-        if tokens_in_the_name != tokens_of_the_row:
-            errors.append(f"The {typ} at {references_by_idx[first]} (idx {first}) has {tokens_of_the_row} tokens, and "
-                          f"its name splits into {tokens_in_the_name}: {name!r}")
+        tokens_of_the_row = _tokens_of_a_row(first, last, words_by_idx, idxs_in_another_language)
+        pieces_of_the_name = _split_like_its_tokens(name, tokens_of_the_row)
+        first_lost_passage_out_of_place = next(
+            (position for position, (piece, token) in enumerate(zip(pieces_of_the_name, tokens_of_the_row))
+             if (piece == _EXPECTED_LOST_PASSAGE_IN_A_NAME) != token.is_a_lost_passage), None)
+        if len(pieces_of_the_name) != len(tokens_of_the_row):
+            errors.append(f"The {typ} at {references_by_idx[first]} (idx {first}) has {len(tokens_of_the_row)} tokens, "
+                          f"and its name splits into {len(pieces_of_the_name)}: {name!r}")
+        elif first_lost_passage_out_of_place is not None:
+            idx = first + first_lost_passage_out_of_place
+            token = _EXPECTED_LOST_PASSAGE_IN_A_NAME if tokens_of_the_row[first_lost_passage_out_of_place] \
+                .is_a_lost_passage else words_by_idx[idx]
+            errors.append(f"The {typ} at {references_by_idx[first]} (idx {first}) has {token!r} at idx {idx}, where "
+                          f"its name has {pieces_of_the_name[first_lost_passage_out_of_place]!r}: {name!r}")
 
 
 def _idxs_in_another_language(work_content_supplementary_df) -> Set[int]:
@@ -1775,13 +1833,24 @@ class _QuotationChains(NamedTuple):
     closing: Set[int]
 
 
+class _ExpectedEdge(NamedTuple):
+    """Where a verse or a line group inside a paragraph starts or ends among the paragraph's items"""
+    element: ET.Element
+    starts: bool
+
+
 _ExpectedItem = Union[str, _ExpectedAddedMark, _ExpectedLostPassage, _ExpectedApostropheInAnotherLanguage]
+_ExpectedItemOrEdge = Union[_ExpectedItem, _ExpectedEdge]
 # Repeated from the walker, since the checks read the edition with code of their own
 _GREEK_XML_LANGS = ('grc', 'greek')
 _XML_LANGS_OF_CODE_SWITCHES = (*_GREEK_XML_LANGS, 'latpunic')
+_BLOCKS_INSIDE_A_PARAGRAPH = (f'{_TEI}l', f'{_TEI}lg')
+#: The reader prints a space after each of these signs, and none before
+_CLOSING_SIGNS = '.!?:,;)]'
 
 
-def _expected_items(element: ET.Element, chains: _QuotationChains, in_a_code_switch: bool) -> List[_ExpectedItem]:
+def _expected_items(element: ET.Element, chains: _QuotationChains,
+                    in_a_code_switch: bool) -> List[_ExpectedItemOrEdge]:
     """Reads the element by the checks' own rules, not by the walker's code, so that they don't share its mistakes,
     a character at a time, with the marks around each chain of <q>s. A line break separates two words, a label of
     another numbering is left out like its milestone, and a source (<bibl>) like a note. A <choice> holds only its
@@ -1798,9 +1867,9 @@ def _expected_items(element: ET.Element, chains: _QuotationChains, in_a_code_swi
     if element.tag == f'{_TEI}choice':
         return [item for reading in element if reading.tag not in (f'{_TEI}reg', f'{_TEI}sic')
                 for item in _expected_items(reading, chains, in_a_code_switch)]
-    items: List[_ExpectedItem] = _expected_characters(element.text or '', in_a_code_switch)
+    items: List[_ExpectedItemOrEdge] = _expected_characters(element.text or '', in_a_code_switch)
     for child in element:
-        items += [*_expected_items(child, chains, in_a_code_switch),
+        items += [*_with_its_edges(child, _expected_items(child, chains, in_a_code_switch)),
                   *_expected_characters(child.tail or '', in_a_code_switch)]
     if element.tag == f'{_TEI}num' and not in_a_code_switch:
         items = _expected_numeral_items(items)
@@ -1811,7 +1880,12 @@ def _expected_items(element: ET.Element, chains: _QuotationChains, in_a_code_swi
     return _in_greek_script(items, element) if starts_a_greek_code_switch else items
 
 
-def _in_greek_script(items: List[_ExpectedItem], element: ET.Element) -> List[_ExpectedItem]:
+def _with_its_edges(element: ET.Element, items: List[_ExpectedItemOrEdge]) -> List[_ExpectedItemOrEdge]:
+    return [_ExpectedEdge(element, True), *items, _ExpectedEdge(element, False)] \
+        if element.tag in _BLOCKS_INSIDE_A_PARAGRAPH else items
+
+
+def _in_greek_script(items: List[_ExpectedItemOrEdge], element: ET.Element) -> List[_ExpectedItemOrEdge]:
     """Returns a Greek code-switch's items with their text in Greek script, converted all at once"""
     # The tests of the function pin every element of the corpus in beta code to its Greek script,
     # so a second converter in the checks would catch nothing more
@@ -1824,11 +1898,11 @@ def _is_in_a_language_read(element: ET.Element) -> bool:
     return element.get(_XML_LANG, 'lat') in ('lat', *_XML_LANGS_OF_CODE_SWITCHES)
 
 
-def _expected_characters(text: str, in_a_code_switch: bool) -> List[_ExpectedItem]:
+def _expected_characters(text: str, in_a_code_switch: bool) -> List[_ExpectedItemOrEdge]:
     return [_expected_character(character, in_a_code_switch) for character in text]
 
 
-def _expected_character(character: str, in_a_code_switch: bool) -> _ExpectedItem:
+def _expected_character(character: str, in_a_code_switch: bool) -> _ExpectedItemOrEdge:
     return _ExpectedApostropheInAnotherLanguage(character) if in_a_code_switch and character in ("'", '’') \
         else character
 
@@ -1837,7 +1911,7 @@ _COMBINING_OVERLINE = '\u0305'
 _FRAME_BAR = '|'
 
 
-def _expected_numeral_items(items: List[_ExpectedItem]) -> List[_ExpectedItem]:
+def _expected_numeral_items(items: List[_ExpectedItemOrEdge]) -> List[_ExpectedItemOrEdge]:
     """Reads a numeral's characters in Unicode's compatibility form, which gives its Roman numeral characters their
     letters, without the overlines that the edition types after its letters, or the two bars of a frame around them"""
     read = [character for item in items
@@ -1878,11 +1952,19 @@ def _quotation_chains(body: ET.Element) -> _QuotationChains:
     return _QuotationChains(opening, set(last_elements.values()))
 
 
+class _ExpectedNestedBlock(NamedTuple):
+    """A verse or a line group inside a paragraph, and its range of the paragraph's items"""
+    element: ET.Element
+    start: int
+    end: int
+
+
 class _ExpectedBlock(NamedTuple):
     """A verse, paragraph, title or speaker in the checks' own reading"""
     element: ET.Element
     div_id: int | None
     items: List[_ExpectedItem]
+    nested_blocks: Tuple[_ExpectedNestedBlock, ...]
 
 
 def _blocks_outside_notes(body: ET.Element) -> Iterator[Tuple[ET.Element, int | None, ET.Element, bool]]:
@@ -1981,16 +2063,93 @@ def _expected_blocks(root: ET.Element) -> List[_ExpectedBlock]:
     blocks: List[_ExpectedBlock] = []
     holder_of_the_last_block: ET.Element | None = None
     for element, div_id, holder, in_a_code_switch in _blocks_outside_notes(body):
-        items = [*[_ExpectedLostPassage()] * beside.at_the_start.get(id(element), 0),
-                 *_expected_items(element, chains, in_a_code_switch),
-                 *[_ExpectedLostPassage()] * beside.at_the_end.get(id(element), 0)]
+        items_and_edges = _expected_with_a_space_between_the_blocks_that_touch([
+            *[_ExpectedLostPassage()] * beside.at_the_start.get(id(element), 0),
+            *_expected_items(element, chains, in_a_code_switch),
+            *[_ExpectedLostPassage()] * beside.at_the_end.get(id(element), 0)])
+        items = _without_edges(items_and_edges)
         follows_a_heading = holder is holder_of_the_last_block and blocks[-1].element.tag == f'{_TEI}head'
         if element.tag == f'{_TEI}head' and follows_a_heading:
             blocks[-1] = blocks[-1]._replace(items=[*blocks[-1].items, ' ', *items])
         else:
-            blocks.append(_ExpectedBlock(element, div_id, items))
+            blocks.append(_ExpectedBlock(element, div_id, items, _expected_nested_blocks(items_and_edges, items)))
         holder_of_the_last_block = holder
     return blocks
+
+
+def _without_edges(items: List[_ExpectedItemOrEdge]) -> List[_ExpectedItem]:
+    kept: List[_ExpectedItem] = []
+    # In a comprehension, PyCharm 2025.1+ drops the `not` and narrows item to _ExpectedEdge
+    for item in items:
+        if not isinstance(item, _ExpectedEdge):
+            kept.append(item)
+    return kept
+
+
+def _expected_with_a_space_between_the_blocks_that_touch(
+        items: List[_ExpectedItemOrEdge]) -> List[_ExpectedItemOrEdge]:
+    """Returns the items with one space where a block inside the paragraph starts right after another one's end"""
+    spaced: List[_ExpectedItemOrEdge] = []
+    for item in items:
+        before = spaced[-1] if spaced else None
+        if isinstance(item, _ExpectedEdge) and item.starts and isinstance(before, _ExpectedEdge) and not before.starts:
+            spaced.append(' ')
+        spaced.append(item)
+    return spaced
+
+
+def _expected_nested_blocks(items_and_edges: List[_ExpectedItemOrEdge],
+                            items: List[_ExpectedItem]) -> Tuple[_ExpectedNestedBlock, ...]:
+    """Returns the blocks inside a paragraph in reading order, each with the marks added to a quotation and the closing
+    signs that touch it"""
+    edges_and_their_positions = [(item, position - sum(isinstance(each, _ExpectedEdge)
+                                                       for each in items_and_edges[:position]))
+                                 for position, item in enumerate(items_and_edges) if isinstance(item, _ExpectedEdge)]
+    starts = {id(edge.element): position for edge, position in edges_and_their_positions if edge.starts}
+    ends = {id(edge.element): position for edge, position in edges_and_their_positions if not edge.starts}
+    return tuple(_ExpectedNestedBlock(
+        edge.element,
+        _expected_start_before_the_marks_that_touch_it(items, starts[id(edge.element)], set(ends.values())),
+        _expected_end_after_the_marks_and_signs_that_touch_it(items, ends[id(edge.element)], set(starts.values())))
+        for edge, _ in edges_and_their_positions if edge.starts)
+
+
+def _expected_start_before_the_marks_that_touch_it(items: List[_ExpectedItem], start: int, ends: Set[int]) -> int:
+    """Returns the position of the first opening mark added before the block with nothing but white space between, or
+    the block's start where there's none, without crossing another block's end"""
+    position, first = start, start
+    while position > 0 and position not in ends and (_is_white_space(items[position - 1])
+                                                     or _is_an_added_mark(items[position - 1], opens=True)):
+        position -= 1
+        first = position if _is_an_added_mark(items[position], opens=True) else first
+    return first
+
+
+def _expected_end_after_the_marks_and_signs_that_touch_it(items: List[_ExpectedItem], end: int,
+                                                          starts: Set[int]) -> int:
+    """Returns the position after the last closing mark added after the block and the closing signs right after them,
+    with only white space between, or the block's end where there's none, without crossing another block's start"""
+    position, last = end, end
+    while position < len(items) and position not in starts and (_is_white_space(items[position])
+                                                                or _is_an_added_mark(items[position], opens=False)):
+        last = position + 1 if _is_an_added_mark(items[position], opens=False) else last
+        position += 1
+    while position < len(items) and position not in starts and _is_a_closing_sign(items[position]):
+        position += 1
+        last = position
+    return last
+
+
+def _is_white_space(item: _ExpectedItem) -> bool:
+    return isinstance(item, str) and item.isspace()
+
+
+def _is_a_closing_sign(item: _ExpectedItem) -> bool:
+    return isinstance(item, str) and item in _CLOSING_SIGNS
+
+
+def _is_an_added_mark(item: _ExpectedItem, opens: bool) -> bool:
+    return isinstance(item, _ExpectedAddedMark) and item.opens == opens
 
 
 def _mark_places(blocks: List[_ExpectedBlock]) -> List[_MarkPlace]:
@@ -2011,10 +2170,14 @@ _EXPECTED_LOST_PASSAGE_IN_A_NAME = '[...]'
 
 def _expected_block_texts(blocks: List[_ExpectedBlock],
                           mark_characters: Dict[_MarkPlace, str]) -> List[_ExpectedBlockText]:
-    return [_ExpectedBlockText(expected_block.element, _with_single_spaces_inside_and_none_around(''.join(
+    """Returns each block's text, and after it each verse or paragraph inside it, in reading order"""
+    return [_ExpectedBlockText(element, _with_single_spaces_inside_and_none_around(''.join(
                 _expected_item_text(item, _MarkPlace(block, position), mark_characters)
-                for position, item in enumerate(expected_block.items))))
-            for block, expected_block in enumerate(blocks)]
+                for position, item in enumerate(expected_block.items[start:end], start=start))))
+            for block, expected_block in enumerate(blocks)
+            for element, start, end in ((expected_block.element, 0, len(expected_block.items)),
+                                        *expected_block.nested_blocks)
+            if element.tag in _BLOCK_TYPES_BY_TAG]
 
 
 def _expected_item_text(item: _ExpectedItem, place: _MarkPlace, mark_characters: Dict[_MarkPlace, str]) -> str:
@@ -2132,7 +2295,7 @@ def _reading_of_printed_mark(items: List[_ExpectedItem], position: int, answer: 
     return reading
 
 
-def _character_at(items: List[_ExpectedItem], position: int) -> str:
+def _character_at(items: Sequence[_ExpectedItemOrEdge], position: int) -> str:
     """Returns '“' for an added mark, which is punctuation, and '' for a lost passage or past an edge"""
     item = items[position] if 0 <= position < len(items) else None
     return item if isinstance(item, str) else item.character if isinstance(item, _ExpectedApostropheInAnotherLanguage) \
@@ -2147,11 +2310,15 @@ def validate_gap_tags(errors, xml_string, subdivisions, contents, supp_entries):
         errors.append("Mismatch between the number of <gap> tags and the number of empty content entries.")
 
     for idx in gap_indices:
-        verses_or_paragraphs_holding_it = [sub for sub in subdivisions if sub['typ'] in ('VERS', 'PARA') and
-                                           sub['fromIndex'] <= idx <= sub['toIndex']]
-        if len(verses_or_paragraphs_holding_it) != 1:
-            errors.append(f"Expected exactly one subdivision entry for gap tag at idx {idx}, "
-                          f"found {len(verses_or_paragraphs_holding_it)}")
+        ranges_holding_it = sorted(((sub['fromIndex'], sub['toIndex']) for sub in subdivisions
+                                    if sub['typ'] in ('VERS', 'PARA') and sub['fromIndex'] <= idx <= sub['toIndex']),
+                                   key=lambda each: each[1] - each[0])
+        if not ranges_holding_it:
+            errors.append(f"Expected exactly one subdivision entry for gap tag at idx {idx}, found 0")
+        elif any(not (outer[0] <= inner[0] and inner[1] <= outer[1])
+                 for inner, outer in itertools.pairwise(ranges_holding_it)):
+            errors.append(f"The verses and paragraphs around the gap tag at idx {idx} overlap without one holding the "
+                          f"other.")
 
     for idx in gap_indices:
         matching_supp_entries = [entry for entry in supp_entries if entry['fromIndex'] == idx and

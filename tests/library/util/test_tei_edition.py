@@ -6,9 +6,9 @@ from typing import cast
 import pytest
 
 from scripts.library.util.tei_edition import (AddedQuotationMark, Citation, Date, Division, EditorialMark, Expansion,
-                                              LemmaMatch, LostPassage, Misprint, Note, NoteToCheckAgainstThePage,
-                                              Numeral, RegularizedSpelling, Rendition, CodeSwitch,
-                                              SourceOfTheWordsAfter, TextBlock, WorkTitle, read_edition)
+                                              LemmaMatch, LostPassage, Misprint, NestedBlock, Note,
+                                              NoteToCheckAgainstThePage, Numeral, RegularizedSpelling, Rendition,
+                                              CodeSwitch, SourceOfTheWordsAfter, TextBlock, WorkTitle, read_edition)
 
 _BOOKS_AND_POEMS = ('book', 'poem')
 _POEMS = ('poem',)
@@ -64,10 +64,10 @@ def _verse(n: str, reference: str, *pieces, deleted=False, notes=(), marks=(), e
 
 def _paragraph(reference: str, *pieces, notes=(), marks=(), numerals=(), added_quotation_marks=(),
                notes_to_check_against_the_page=(), misprints=(), code_switches=(), renditions=(),
-               work_titles=(), dates=(), citations=(), sources_of_the_words_after=()) -> TextBlock:
+               work_titles=(), dates=(), citations=(), sources_of_the_words_after=(), nested_blocks=()) -> TextBlock:
     return TextBlock('PARA', None, reference, pieces, False, _notes(notes), marks, numerals, (),
                      added_quotation_marks, (), notes_to_check_against_the_page, misprints, code_switches,
-                     renditions, work_titles, dates, citations, sources_of_the_words_after)
+                     renditions, work_titles, dates, citations, sources_of_the_words_after, nested_blocks)
 
 
 def _title(reference: str, text: str) -> TextBlock:
@@ -1929,3 +1929,178 @@ def test_a_body_without_one_edition_raises():
 
     with pytest.raises(ValueError, match=re.escape('The body must hold one <div type="edition"> and nothing else.')):
         read_edition(root, _POEMS, {}, {})
+
+
+def test_a_verse_or_a_line_group_inside_a_paragraph_is_a_block_inside_it_over_its_own_text_with_no_label():
+    edition = _edition(_section('1', '<p>Non vacat. <quote><l>Adspice qui coeant,</l> <l n="2">Ferrum acuant.</l>'
+                                     '</quote> Magno animo <lg><l>Roma est</l> <l>levis.</l></lg> est.</p>'))
+
+    assert read_edition(edition, _SECTIONS, {}, {}) == (
+        Division('SECT', '1', (_paragraph(
+            '1', 'Non vacat. Adspice qui coeant, Ferrum acuant. Magno animo Roma est levis. est.',
+            nested_blocks=(NestedBlock('VERS', 0, 11, 0, 30), NestedBlock('VERS', 0, 31, 0, 45),
+                           NestedBlock('LGRP', 0, 58, 0, 73, (NestedBlock('VERS', 0, 58, 0, 66),
+                                                               NestedBlock('VERS', 0, 67, 0, 73))))),), ()),)
+
+
+def test_a_verse_inside_a_paragraph_holds_the_marks_added_around_it_and_the_closing_signs_right_after_it():
+    edition = _edition(_section('1', '<p>Ut tu <q>naufragio <quote><l>saxis fixus,</l> <l>latere penderes,</l></quote>'
+                                     '</q> ut ait, et: <q><quote><l>Non ulla,</l></quote> ait</q> illud Acci:<quote> '
+                                     '<l>Probae datae</l> <l>Fruges énitent</l> </quote>, sic animi.</p>'))
+
+    assert read_edition(edition, _SECTIONS, {}, {}) == (
+        Division('SECT', '1', (_paragraph(
+            '1', 'Ut tu “naufragio saxis fixus, latere penderes,” ut ait, et: “Non ulla, ait” illud Acci: Probae datae '
+                 'Fruges énitent , sic animi.',
+            added_quotation_marks=(AddedQuotationMark(True, None, 0, 6, 7), AddedQuotationMark(False, None, 0, 46, 47),
+                                   AddedQuotationMark(True, None, 0, 60, 61),
+                                   AddedQuotationMark(False, None, 0, 74, 75)),
+            nested_blocks=(NestedBlock('VERS', 0, 17, 0, 29), NestedBlock('VERS', 0, 30, 0, 47),
+                           NestedBlock('VERS', 0, 60, 0, 70), NestedBlock('VERS', 0, 88, 0, 100),
+                           NestedBlock('VERS', 0, 101, 0, 117))),), ()),)
+
+
+@pytest.mark.parametrize("paragraph, pieces, added_quotation_marks, nested_blocks", [
+    ('<p>Ut ait: <q><quote><l>nam is <gap reason="omitted"/></l></quote></q>. Et.</p>',
+     ('Ut ait: “nam is ', LostPassage('omitted'), '”. Et.'),
+     (AddedQuotationMark(True, None, 0, 8, 9), AddedQuotationMark(False, None, 2, 0, 1)),
+     (NestedBlock('VERS', 0, 8, 2, 2),)),
+    ('<p>Ait <quote><l>Roma est</l> <l>, levis</l></quote> et.</p>', ('Ait Roma est , levis et.',), (),
+     (NestedBlock('VERS', 0, 4, 0, 12), NestedBlock('VERS', 0, 13, 0, 20))),
+    ('<p>Ait <quote><l>Roma <q> </q></l> <l><q rend="merge">est</q></l></quote> et.</p>',
+     ('Ait Roma “  est” et.',), (AddedQuotationMark(True, None, 0, 9, 10), AddedQuotationMark(False, None, 0, 15, 16)),
+     (NestedBlock('VERS', 0, 4, 0, 11), NestedBlock('VERS', 0, 12, 0, 16))),
+    ('<p>Ait <quote><l>Roma <q>est</q></l> <l><q rend="merge"> </q>levis</l></quote> et.</p>',
+     ('Ait Roma “est  ”levis et.',),
+     (AddedQuotationMark(True, None, 0, 9, 10), AddedQuotationMark(False, None, 0, 15, 16)),
+     (NestedBlock('VERS', 0, 4, 0, 13), NestedBlock('VERS', 0, 14, 0, 21))),
+], ids=["the mark and the sign after a verse that ends with a lost passage", "a sign that starts the verse after",
+        "a mark added at a verse's end", "a mark added at a verse's start, after white space"])
+def test_a_verse_inside_a_paragraph_takes_no_mark_or_sign_of_another_verse(paragraph, pieces, added_quotation_marks,
+                                                                          nested_blocks):
+    assert read_edition(_edition(_section('1', paragraph)), _SECTIONS, {}, {}) == (
+        Division('SECT', '1', (_paragraph('1', *pieces, added_quotation_marks=added_quotation_marks,
+                                          nested_blocks=nested_blocks),), ()),)
+
+
+def test_a_line_group_inside_a_paragraph_holds_line_groups_like_one_straight_in_a_division():
+    edition = _edition(_section('1', '<p>Roma <lg><l>est</l> <lg><l>levis</l></lg></lg></p>'))
+
+    assert read_edition(edition, _SECTIONS, {}, {}) == (
+        Division('SECT', '1', (_paragraph(
+            '1', 'Roma est levis',
+            nested_blocks=(NestedBlock('LGRP', 0, 5, 0, 14, (
+                NestedBlock('VERS', 0, 5, 0, 8),
+                NestedBlock('LGRP', 0, 9, 0, 14, (NestedBlock('VERS', 0, 9, 0, 14),)))),)),), ()),)
+
+
+def test_a_mark_added_around_a_line_group_inside_a_paragraph_is_its_and_its_verse_s():
+    edition = _edition(_section('1', '<p>Ut ait: <q><lg><l>Roma est</l> <l>levis.</l></lg></q> et.</p>'))
+
+    assert read_edition(edition, _SECTIONS, {}, {}) == (
+        Division('SECT', '1', (_paragraph(
+            '1', 'Ut ait: “Roma est levis.” et.',
+            added_quotation_marks=(AddedQuotationMark(True, None, 0, 8, 9), AddedQuotationMark(False, None, 0, 24, 25)),
+            nested_blocks=(NestedBlock('LGRP', 0, 8, 0, 25, (NestedBlock('VERS', 0, 8, 0, 17),
+                                                              NestedBlock('VERS', 0, 18, 0, 25))),)),), ()),)
+
+
+def test_a_lost_passage_at_the_edge_of_a_verse_inside_a_paragraph_is_the_verse_s_and_a_lost_line_is_a_verse():
+    edition = _edition(_section('1', '<p>Ut ait: <quote><l>nam is <gap reason="omitted"/></l> '
+                                     '<l> <gap reason="omitted"/> </l> <l><gap reason="lost"/> est</l></quote> '
+                                     'et.</p>'))
+
+    assert read_edition(edition, _SECTIONS, {}, {}) == (
+        Division('SECT', '1', (_paragraph(
+            '1', 'Ut ait: nam is ', LostPassage('omitted'), '  ', LostPassage('omitted'), '  ', LostPassage('lost'),
+            ' est et.',
+            nested_blocks=(NestedBlock('VERS', 0, 8, 1, 1), NestedBlock('VERS', 2, 1, 4, 1),
+                           NestedBlock('VERS', 4, 2, 6, 4))),), ()),)
+
+
+@pytest.mark.parametrize("body, cited, error", [
+    (_section('1', '<p>Roma <quote><l/></quote> est.</p>'), _SECTIONS, "the edition > section 1 > p > l has no text."),
+    (_section('1', '<p>Roma <lg>est <l>levis</l></lg></p>'), _SECTIONS,
+     "the edition > section 1 > p > lg has text outside its parts, which isn't read."),
+    (_poem('1', '<l n="1">Roma <q><l>est</l></q></l>'), _POEMS,
+     "the edition > poem 1 > l 1 holds <l>, which isn't read there."),
+    (_section('1', '<p>Roma <quote><l>est <q><l>levis</l></q></l></quote></p>'), _SECTIONS,
+     "the edition > section 1 > p > l holds <l>, which isn't read there."),
+    (_poem('1', '<head>Roma <lg><l>est</l></lg></head><l n="1">levis</l>'), _POEMS,
+     "the edition > poem 1 > head holds <lg>, which isn't read there."),
+    (_section('1', '<p>Roma <hi rend="italic"><l>est</l></hi></p>'), _SECTIONS,
+     "the edition > section 1 > p holds <l>, which isn't read there."),
+    (_section('1', '<p>Roma <persName><lg><l>est</l></lg></persName></p>'), _SECTIONS,
+     "the edition > section 1 > p holds <lg>, which isn't read there."),
+], ids=["an empty verse inside a paragraph", "a line group with text of its own inside a paragraph",
+        "a verse inside a verse", "a verse inside a verse inside a paragraph", "a line group inside a title",
+        "a verse in a paragraph's italics", "a line group in a paragraph's name"])
+def test_a_verse_or_a_line_group_that_is_no_block_inside_a_paragraph_raises(body, cited, error):
+    with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
+        read_edition(_edition(body), cited, {}, {})
+
+
+def test_a_hyphen_at_the_end_of_a_verse_inside_a_paragraph_is_read():
+    edition = _edition(_section('1', '<p>Roma <quote><l>horribile ulti-</l> <l>mosque Britannos</l></quote> est.</p>'))
+
+    assert read_edition(edition, _SECTIONS, {}, {}) == (
+        Division('SECT', '1', (_paragraph(
+            '1', 'Roma horribile ulti- mosque Britannos est.',
+            nested_blocks=(NestedBlock('VERS', 0, 5, 0, 20), NestedBlock('VERS', 0, 21, 0, 37))),), ()),)
+
+
+@pytest.mark.parametrize("paragraph, error", [
+    ('<p>Roma <quote><l>ali-quando</l></quote> est.</p>',
+     "the edition > section 1 > p has a hyphen after a letter in its text, in 'ali-quando', which can only be the "
+     "edition's mistake."),
+    ('<p>ut simulanti trans- <quote><l>Roma est</l></quote></p>',
+     "the edition > section 1 > p has a hyphen after a letter in its text, in 'simulanti trans-', which can only be "
+     "the edition's mistake."),
+], ids=["in a verse inside a paragraph, before a letter", "in a paragraph's own text, before a verse"])
+def test_a_hyphen_inside_a_paragraph_raises_by_the_rule_of_the_block_that_holds_it(paragraph, error):
+    with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
+        read_edition(_edition(_section('1', paragraph)), _SECTIONS, {}, {})
+
+
+_TWO_VERSES_THAT_TOUCH = (NestedBlock('VERS', 0, 4, 0, 12), NestedBlock('VERS', 0, 13, 0, 18))
+
+
+@pytest.mark.parametrize("paragraph, block", [
+    ('<p>Ait <quote><l>Roma est</l><l>levis</l></quote> et.</p>',
+     _paragraph('1', 'Ait Roma est levis et.', nested_blocks=_TWO_VERSES_THAT_TOUCH)),
+    ('<p>Ait <quote><l>Roma est</l><note>Roma] Rome</note><l>levis</l></quote> et.</p>',
+     _paragraph('1', 'Ait Roma est levis et.', notes=('Roma] Rome',), nested_blocks=_TWO_VERSES_THAT_TOUCH)),
+    ('<p>Ait <quote><l>Roma est</l><bibl n="Enn. ann. 1"/><l>levis</l></quote> et.</p>',
+     _paragraph('1', 'Ait Roma est levis et.',
+                sources_of_the_words_after=(SourceOfTheWordsAfter('Enn. ann. 1', 0, 12),),
+                nested_blocks=_TWO_VERSES_THAT_TOUCH)),
+    ('<p>Ait <quote><lg><l>Roma est</l></lg><lg><l>levis</l></lg></quote> et.</p>',
+     _paragraph('1', 'Ait Roma est levis et.', nested_blocks=(
+         NestedBlock('LGRP', 0, 4, 0, 12, (NestedBlock('VERS', 0, 4, 0, 12),)),
+         NestedBlock('LGRP', 0, 13, 0, 18, (NestedBlock('VERS', 0, 13, 0, 18),))))),
+    ('<p>Ait <quote><l>Roma est</l><gap reason="lost"/><l>levis</l></quote> et.</p>',
+     _paragraph('1', 'Ait Roma est', LostPassage('lost'), 'levis et.',
+                nested_blocks=(NestedBlock('VERS', 0, 4, 0, 12), NestedBlock('VERS', 2, 0, 2, 5)))),
+], ids=["two verses", "two verses with a note between them", "two verses with an empty source between them",
+        "two line groups", "two verses with a lost passage between them, which takes no space"])
+def test_two_blocks_inside_a_paragraph_that_touch_get_a_space_between_them(paragraph, block):
+    assert read_edition(_edition(_section('1', paragraph)), _SECTIONS, {}, {}) == (Division('SECT', '1', (block,), ()),)
+
+
+def test_a_sign_at_the_end_of_a_verse_inside_a_paragraph_against_the_text_after_it_raises():
+    with pytest.raises(ValueError, match="^" + re.escape(
+            "the edition > section 1 > p has a closing sign straight before a letter, in 'Roma est.Levis et.', which "
+            "isn't read yet.") + "$"):
+        read_edition(_edition(_section('1', '<p>Ait <quote><l>Roma est.</l></quote>Levis et.</p>')), _SECTIONS, {},
+                     {})
+
+
+def test_a_block_inside_a_paragraph_holds_the_notes_inside_it_and_inside_its_blocks():
+    edition = _edition(_section('1', '<p>Ait<note>a</note> <quote><lg><l>Roma<note>b</note> est</l><note>c</note> '
+                                     '<l>levis</l></lg></quote> et<note>d</note>.</p>'))
+
+    assert read_edition(edition, _SECTIONS, {}, {}) == (
+        Division('SECT', '1', (_paragraph(
+            '1', 'Ait Roma est levis et.', notes=('a', 'b', 'c', 'd'),
+            nested_blocks=(NestedBlock('LGRP', 0, 4, 0, 18, (NestedBlock('VERS', 0, 4, 0, 12, (), (1,)),
+                                                             NestedBlock('VERS', 0, 13, 0, 18)), (1, 2)),)),), ()),)

@@ -56,11 +56,23 @@ The script performs the following key functions:
     ends the verse or the paragraph right before it,
     or starts the first part after it where no part stands before it and that part is a verse or a paragraph,
     and raises anywhere else.
+    A verse or a line group straight in a paragraph, in a quotation inside it (`<q>` or `<quote>`) or in a line group
+    is a row inside the paragraph's row, over its own tokens, which are the paragraph's too, in place,
+    with no edition label and the paragraph's reference: a quoted verse counts no line of the work's.
+    It holds the marks added to a quotation that begins or ends with it, white space aside,
+    and the closing signs right after it (`.`, `!`, `?`, `:`, `,`, `;`, `)` or `]`):
+    a book prints each mark with its verse, and the reader starts a line at each block's start.
+    One that is only a lost passage is a verse of its own.
+    Where one starts right after another one's end, notes aside, a space stands between the two:
+    TEI gives the white space between two verses no meaning, so an edition can write none.
+    A verse or a line group inside a verse or a title raises,
+    and so do an empty one inside a paragraph, a line group with text of its own there,
+    and one in any other element of a paragraph's text.
     A digit in the text of a verse or of a paragraph raises:
     no edition prints one there, so it can only be the edition's mistake.
     A title can have a digit, but one inside a Greek element raises, since it can only be the edition's mistake.
-    Outside a code-switch, a hyphen right after a letter in a paragraph raises too,
-    and in a verse one with a letter after it, white space aside:
+    Outside a code-switch, a hyphen right after a letter in a paragraph's own text raises too,
+    and in a verse, inside a paragraph too, one with a letter after it in the verse, white space aside:
     the hyphen of a printed line that cuts a word in two, since a poet can divide a word at a verse's end alone.
     A combining mark outside a code-switch raises in any verse, title or paragraph, since no rule reads one yet,
     but for an overline typed after a letter inside a `<num>`:
@@ -270,6 +282,8 @@ The script performs the following key functions:
     Prudentius's Praefatio is cited by line alone, so the heading of its one book is at `1`, with its first verse.
 9.  **Performs Macronization**: It queries a local Macronization API
     to determine the correct vowel lengths for every word in the text.
+    It gets a line for each verse, title and paragraph, with the blocks inside a paragraph in its line,
+    so that it gets each word once.
     Its lines leave out each code-switch, with its signs.
 10. **Handles Ambiguity**: It intelligently separates macronization results into two categories:
     -   **Unambiguous Macronizations**: Words with stable vowel lengths are stored in a global, reusable CSV.
@@ -321,11 +335,13 @@ The script performs the following key functions:
         and a subdivision has one title at most, numbered 0, as the reader's unique index requires.
     -   Subdivisions without a parent: all of one type, where a prologue or an epilogue counts as a poem or an act,
         so that one that lost its parent doesn't reach the reader.
-    -   Edition labels: books, poems, prologues, epilogues and verses have one, and other subdivisions none.
+    -   Edition labels: books, poems, prologues, epilogues and verses have one, but for a verse inside a paragraph,
+        and other subdivisions none.
     -   Subdivision parent-child range containment.
     -   The edition's text against the CSVs, by the checks' own reading and not the walker's.
         The verses, paragraphs, titles and speakers of the body outside notes
-        are compared with their rows, one to one and in order, and the error names the first that differs.
+        are compared with their rows, one to one and in order, each verse inside a paragraph after the paragraph,
+        and the error names the first one with a difference.
         The checks join a division's headings in a row into one title by their own code,
         without the headings that become notes.
         A verse, a paragraph or a title is named after its text,
@@ -333,13 +349,16 @@ The script performs the following key functions:
         labels of another numbering and sources (`<bibl>`),
         with one space for each run of whitespace or line break between words and none around it,
         and with `[...]` where a passage is lost, so one that is only a lost passage is named `[...]`.
+        A verse inside a paragraph has the marks added to a quotation and the closing signs that touch it,
+        and a space after another one that it touches, by the checks' own code too.
         A title is compared with the name of the division that it heads, which keeps the edition's spelling.
         Its own row's name is spelled like its tokens, and is compared with them:
         split the way that text splits into tokens, it's their words, in order,
         with the words under a `LANG` row split by a code-switch's rules.
         A verse's or a paragraph's name, split the same way with each `[...]` as one token,
-        has as many tokens as its row.
+        has as many tokens as its row, with each `[...]` at a lost passage's token.
         Every `<gap>` there is a lost passage, with its verse or paragraph and its gap entry,
+        the innermost of those around it, which have to hold one another,
         and the checks place one straight in a division by their own code.
         The checks add the quotation marks and write the printed ones by their own code,
         from the configuration's same answers, so a mark lost, added, moved or of the wrong pair fails them.
