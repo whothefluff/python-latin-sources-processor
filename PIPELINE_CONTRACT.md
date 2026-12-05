@@ -168,7 +168,7 @@ In `work_content_subdivisions.csv`:
   a poem, poems or its own verses, line groups, speeches and paragraphs.
   One that holds books, poems, chapters, sections, acts or scenes holds them all of one kind,
   and no verse, line group, speech or paragraph of its own.
-  A paragraph can hold verses and line groups, each a row inside its row,
+  A paragraph can hold verses, line groups and the paragraphs of a quotation, each a row inside its row,
   over tokens that are the paragraph's too.
 * **The roots** are all of one type:
   books, chapters, sections, acts or poems, or the verses or the speeches of a work that its edition doesn't divide.
@@ -189,7 +189,7 @@ In `work_content_subdivisions.csv`:
   A `VERS`'s or a `PARA`'s name, split the same way with each `[...]` as one token,
   has as many tokens as its row has between its `fromIndex` and its `toIndex`,
   with each `[...]` at a lost passage's token.
-  A paragraph's name holds the text of the verses inside it, in place.
+  A paragraph's name holds the text of the verses and paragraphs inside it, in place.
 * **`editionLabel`:** the subdivision's TEI `n`, preserved as text.
   Books, poems, prologues, epilogues, chapters, sections, acts, scenes and verses have one
   (`1`, `appendix`, `prologus`, `14a`, `3ff`, `pr`), and other subdivisions none,

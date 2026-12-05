@@ -59,20 +59,23 @@ The script performs the following key functions:
     A verse or a line group straight in a paragraph, in a quotation inside it (`<q>` or `<quote>`) or in a line group
     is a row inside the paragraph's row, over its own tokens, which are the paragraph's too, in place,
     with no edition label and the paragraph's reference: a quoted verse counts no line of the work's.
-    It holds the marks added to a quotation that begins or ends with it, white space aside,
+    So is a paragraph straight in a quotation (`<q>` or `<quote>`) inside a paragraph,
+    which can hold verses, line groups and quotations of paragraphs in its turn.
+    Each holds the marks added to a quotation that begins or ends with it, white space aside,
     and the closing signs right after it (`.`, `!`, `?`, `:`, `,`, `;`, `)` or `]`):
     a book prints each mark with its verse, and the reader starts a line at each block's start.
     One that is only a lost passage is a verse of its own.
     Where one starts right after another one's end, notes aside, a space stands between the two:
     TEI gives the white space between two verses no meaning, so an edition can write none.
-    A verse or a line group inside a verse or a title raises,
+    A verse, a line group or a paragraph inside a verse or a title raises,
     and so do an empty one inside a paragraph, a line group with text of its own there,
-    and one in any other element of a paragraph's text.
+    a verse or a line group in any other element of a paragraph's text, and a paragraph anywhere else in a paragraph.
     A digit in the text of a verse or of a paragraph raises:
     no edition prints one there, so it can only be the edition's mistake.
     A title can have a digit, but one inside a Greek element raises, since it can only be the edition's mistake.
     Outside a code-switch, a hyphen right after a letter in a paragraph's own text raises too,
-    and in a verse, inside a paragraph too, one with a letter after it in the verse, white space aside:
+    and in a verse's own text one with a letter after it, white space aside,
+    each block inside a paragraph by its own rule:
     the hyphen of a printed line that cuts a word in two, since a poet can divide a word at a verse's end alone.
     A combining mark outside a code-switch raises in any verse, title or paragraph, since no rule reads one yet,
     but for an overline typed after a letter inside a `<num>`:
@@ -340,7 +343,8 @@ The script performs the following key functions:
     -   Subdivision parent-child range containment.
     -   The edition's text against the CSVs, by the checks' own reading and not the walker's.
         The verses, paragraphs, titles and speakers of the body outside notes
-        are compared with their rows, one to one and in order, each verse inside a paragraph after the paragraph,
+        are compared with their rows, one to one and in order,
+        each verse or paragraph inside a paragraph after the paragraph,
         and the error names the first one with a difference.
         The checks join a division's headings in a row into one title by their own code,
         without the headings that become notes.
@@ -349,7 +353,8 @@ The script performs the following key functions:
         labels of another numbering and sources (`<bibl>`),
         with one space for each run of whitespace or line break between words and none around it,
         and with `[...]` where a passage is lost, so one that is only a lost passage is named `[...]`.
-        A verse inside a paragraph has the marks added to a quotation and the closing signs that touch it,
+        A verse or a paragraph inside a paragraph
+        has the marks added to a quotation and the closing signs that touch it,
         and a space after another one that it touches, by the checks' own code too.
         A title is compared with the name of the division that it heads, which keeps the edition's spelling.
         Its own row's name is spelled like its tokens, and is compared with them:

@@ -938,6 +938,23 @@ def test_a_note_without_its_lemma_inside_a_paragraph_covers_the_innermost_verse_
         ("NOTE", 3, 10, 18, "versus om. A"), ("NOTE", 4, 15, 18, "em] enim")]
 
 
+def test_a_note_without_its_lemma_inside_a_paragraph_of_a_quotation_inside_a_paragraph_covers_that_paragraph(
+        monkeypatch, tmp_path):
+    xml = _carmina(_poem("1", '<p>Exponenda est: <quote><p>Philippus Aristoteli salutem dicit.<note>dicit] om. A</note>'
+                              '</p> <p>Filium mihi genitum<note><app><lem>genitum</lem></app> natum B</note> scito.</p>'
+                              '</quote></p>'))
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+
+    process_work.process_verse(xml, tmp_path, _CARMEN_WORK)
+    process_work.validate_csv_files(xml, tmp_path, _CARMEN_WORK)
+
+    assert _subdivision_rows(tmp_path)[2:] == [
+        ("PARA", 0, "POEM", 0, 12, None), ("PARA", 0, "PARA", 3, 7, None), ("PARA", 1, "PARA", 8, 12, None)]
+    assert _rows(tmp_path / "work_content_supplementary.csv", "workId") == [
+        ("NOTE", 0, 3, 7, "dicit] om. A"), ("NOTE", 1, 10, 10, "genitum natum B")]
+
+
 _CONTRACTA = """<TEI xmlns="http://www.tei-c.org/ns/1.0">
   <teiHeader><fileDesc><titleStmt><title xml:lang="lat">Contracta</title><author>Fictor</author></titleStmt>
   </fileDesc></teiHeader>
@@ -2277,6 +2294,13 @@ def _poem(n: str, blocks: str) -> str:
                          '<l><q rend="merge"> </q>levis</l></quote>.</p>')), _CARMEN_WORK,
      [("PARA", "Ait Roma est , levis et Roma “ est”, Roma “est ”levis."), ("VERS", "Roma est"), ("VERS", ", levis"),
       ("VERS", "Roma “"), ("VERS", "est”,"), ("VERS", "Roma “est"), ("VERS", "”levis.")]),
+    (_carmina(_poem("1", '<p>Exponenda est: <quote><p>Philippus Aristoteli salutem dicit.</p> <p>Filium mihi genitum '
+                         'scito.</p></quote></p><p>Tum ego animo: <q>\n <p>Anne adhuc eget?</p>\n <p>Quid igitur '
+                         'censes? exclamare:</p>\n </q>\n</p>')), _CARMEN_WORK,
+     [("PARA", "Exponenda est: Philippus Aristoteli salutem dicit. Filium mihi genitum scito."),
+      ("PARA", "Philippus Aristoteli salutem dicit."), ("PARA", "Filium mihi genitum scito."),
+      ("PARA", "Tum ego animo: “ Anne adhuc eget? Quid igitur censes? exclamare: ”"), ("PARA", "“ Anne adhuc eget?"),
+      ("PARA", "Quid igitur censes? exclamare: ”")]),
 ], ids=["a paragraph that is only a lost passage", "a verse that is only a lost passage",
         "a lost passage between two words", "a lost passage against the word after it",
         "two lost passages with a sign between them", "a title with whitespace after it", "a title over two lines",
@@ -2295,7 +2319,8 @@ def _poem(n: str, blocks: str) -> str:
         "a line group inside a paragraph, words between a quotation's verses, a sign right after them and a "
         "bracket that opens right after a verse",
         "verses inside a paragraph, one with a lost passage at its end and one that is only a lost passage",
-        "verses inside a paragraph that start with a sign or with a mark added to a quotation, or end with one"])
+        "verses inside a paragraph that start with a sign or with a mark added to a quotation, or end with one",
+        "the paragraphs of a quotation inside a paragraph, Gellius's letter and the Consolatio's speech"])
 def test_validation_passes_an_edition_with(monkeypatch, tmp_path, xml, work, names):
     _morpheus(monkeypatch, {})
     _macronizer_echoes(monkeypatch)
@@ -2445,6 +2470,13 @@ def _division(subtype: str, n: str, parts: str) -> str:
       ("VERS", 1, "PARA", 6, 6, None), ("LGRP", 0, "PARA", 7, 8, None), ("VERS", 0, "LGRP", 7, 8, None)],
      [("Ut", "1"), ("ait", "1"), (":", "1"), ("nam", "1"), ("is", "1"), ("", "1"), ("", "1"), ("est", "1"), ("", "1"),
       ("et", "1"), (".", "1")]),
+    (_edition_of(_division("section", "1", '<p>Ait: <quote><p>Roma est: <quote><l>levis <gap reason="lost"/></l>'
+                                          '</quote></p></quote> et.</p>')),
+     _CARMEN_WORK._replace(cited_division_subtypes=('section',)),
+     [("SECT", 0, None, 0, 8, "1"), ("PARA", 0, "SECT", 0, 8, None), ("PARA", 0, "PARA", 2, 6, None),
+      ("VERS", 0, "PARA", 5, 6, None)],
+     [("Ait", "1"), (":", "1"), ("Roma", "1"), ("est", "1"), (":", "1"), ("levis", "1"), ("", "1"), ("et", "1"),
+      (".", "1")]),
 ], ids=["verses straight in a book", "chapters straight in the edition, of paragraphs and of sections",
         "sections straight in the edition", "sections straight in a book", "a poem of a preface and a poem",
         "verses straight in the edition, with printed marks",
@@ -2459,7 +2491,8 @@ def _division(subtype: str, n: str, parts: str) -> str:
         "break and a note",
         "verses without a label inside a paragraph beside a numbered verse, Seneca's letter 49.7's shape",
         "lost passages in the innermost block, at a verse's end, in a verse of their own and in a verse of a line "
-        "group"])
+        "group",
+        "a lost passage in a verse inside two paragraphs"])
 def test_a_work_passes_validation_with(monkeypatch, tmp_path, xml, work, subdivisions, references):
     _morpheus(monkeypatch, {})
     _macronizer_echoes(monkeypatch)

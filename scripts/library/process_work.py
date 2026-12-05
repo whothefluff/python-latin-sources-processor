@@ -455,7 +455,7 @@ def _process_text_segments(
 
     - is_capitalization_forgivable: poetic convention capitalizes a line's first
       word regardless of grammar. Reset by the caller at the start of every
-      line/head, and here at the first token of a verse inside a paragraph. Only
+      line/head, and here at the first token of a block inside a paragraph. Only
       feeds the proper-noun heuristic.
     - starts_new_sentence: real sentence boundary, driven only by actual
       terminal punctuation (plus a forced reset at book/poem starts). NOT reset
@@ -1834,7 +1834,7 @@ class _QuotationChains(NamedTuple):
 
 
 class _ExpectedEdge(NamedTuple):
-    """Where a verse or a line group inside a paragraph starts or ends among the paragraph's items"""
+    """Where a verse, a line group or a paragraph inside a paragraph starts or ends among the paragraph's items"""
     element: ET.Element
     starts: bool
 
@@ -1844,7 +1844,7 @@ _ExpectedItemOrEdge = Union[_ExpectedItem, _ExpectedEdge]
 # Repeated from the walker, since the checks read the edition with code of their own
 _GREEK_XML_LANGS = ('grc', 'greek')
 _XML_LANGS_OF_CODE_SWITCHES = (*_GREEK_XML_LANGS, 'latpunic')
-_BLOCKS_INSIDE_A_PARAGRAPH = (f'{_TEI}l', f'{_TEI}lg')
+_BLOCKS_INSIDE_A_PARAGRAPH = (f'{_TEI}l', f'{_TEI}lg', f'{_TEI}p')
 #: The reader prints a space after each of these signs, and none before
 _CLOSING_SIGNS = '.!?:,;)]'
 
@@ -1953,7 +1953,7 @@ def _quotation_chains(body: ET.Element) -> _QuotationChains:
 
 
 class _ExpectedNestedBlock(NamedTuple):
-    """A verse or a line group inside a paragraph, and its range of the paragraph's items"""
+    """A verse, a line group or a paragraph inside a paragraph, and its range of the paragraph's items"""
     element: ET.Element
     start: int
     end: int

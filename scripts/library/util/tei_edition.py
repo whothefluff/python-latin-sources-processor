@@ -50,7 +50,7 @@ _DIVISION_KINDS_TYPED_BY_N = ('poem', 'act')
 _DIVISION_KINDS_BY_TYPE = {_DIVISION_TYPES_BY_KIND[kind]: kind for kind in _NUMBERED_DIVISION_KINDS}
 _BLOCK_TYPES_BY_TAG = {'head': 'TITL', 'speaker': 'TITL', 'l': 'VERS', 'p': 'PARA'}
 #: The blocks that a paragraph's text can hold, each a row inside the paragraph's
-_BLOCK_INSIDE_A_PARAGRAPH_TYPES_BY_TAG = {'l': 'VERS', 'lg': 'LGRP'}
+_BLOCK_INSIDE_A_PARAGRAPH_TYPES_BY_TAG = {'l': 'VERS', 'lg': 'LGRP', 'p': 'PARA'}
 #: Layout and numberings between the parts of the edition or of a division, which are left out wherever they are
 _LEFT_OUT_BETWEEN_PARTS_TAGS = ('milestone', 'lb', 'pb')
 _TITLE_PAGE_TAGS = ('head', 'docAuthor')
@@ -93,9 +93,12 @@ _LABEL_TAGS = ('label',)
 _INLINE_TAGS = (*_READ_AS_TEXT_TAGS, *_QUOTATION_TAGS, *_READ_EACH_IN_ITS_OWN_WAY_TAGS, *_LEFT_OUT_TAGS, *_LABEL_TAGS)
 _INLINE_TAGS_OF_A_PARAGRAPH = (*_INLINE_TAGS, *_BLOCK_INSIDE_A_PARAGRAPH_TYPES_BY_TAG)
 _INLINE_TAGS_BY_TYPE_OF_A_BLOCK_INSIDE_A_PARAGRAPH = {'VERS': _INLINE_TAGS,
-                                                      'LGRP': ('l', 'lg', *_LEFT_OUT_TAGS, 'lb', 'note')}
+                                                      'LGRP': ('l', 'lg', *_LEFT_OUT_TAGS, 'lb', 'note'),
+                                                      'PARA': _INLINE_TAGS_OF_A_PARAGRAPH}
 #: A verse or a line group stands inside a paragraph only straight in it, in a quotation or in a line group
 _HOLDERS_OF_A_VERSE_INSIDE_A_PARAGRAPH_TAGS = ('p', *_QUOTATION_TAGS, 'quote', 'lg')
+#: A paragraph stands inside a paragraph only as a quotation's
+_HOLDERS_OF_A_PARAGRAPH_INSIDE_A_PARAGRAPH_TAGS = (*_QUOTATION_TAGS, 'quote')
 _LEFT_OUT_OF_AN_ABBREVIATION_TAGS = ('expan',)
 #: A misprint's correction can hold a word that the print brackets for deletion
 _READ_IN_A_CORRECTION_BESIDE_ITS_MISPRINT_TAGS = ('del',)
@@ -254,8 +257,8 @@ class NoteToCheckAgainstThePage(NamedTuple):
 
 
 class NestedBlock(NamedTuple):
-    """A verse or a line group inside a paragraph, with the blocks inside it: from a place in one of the paragraph's
-    pieces to a place in the same piece or a later one, where a lost passage's place is its piece's start"""
+    """A verse, a line group or a paragraph inside a paragraph, with the blocks inside it: from a place in one of the
+    paragraph's pieces to a place in the same piece or a later one, where a lost passage's place is its piece's start"""
     typ: str
     first_piece: int
     start: int
@@ -833,7 +836,8 @@ def _inline_of_a_block(element: ET.Element, read: ET.Element, where: str, tags: 
 
 def _inline_of_a_block_inside_a_paragraph(element: ET.Element, where: str, chains: _QuotationChains,
                                           in_a_code_switch: bool) -> _InlinePieces:
-    """Returns the pieces of a verse or a line group inside a paragraph, between the edges of its start and its end"""
+    """Returns the pieces of a verse, a line group or a paragraph inside a paragraph, between the edges of its start and
+    its end"""
     typ = _BLOCK_INSIDE_A_PARAGRAPH_TYPES_BY_TAG[_tag(element)]
     where = f"{where} > {_tag(element)}"
     if typ == 'LGRP':
@@ -1152,7 +1156,8 @@ def _inline(element: ET.Element, where: str, tags: Tuple[str, ...], chains: _Quo
         tag = _tag(child)
         if tag not in tags or tag in _LABEL_TAGS and not _is_a_label_of_another_numbering(child) \
                 or tag in _CODE_SWITCH_FOREIGN_TAGS and child.get(_XML_LANG) not in _LANGUAGE_CODES_BY_XML_LANG \
-                or _is_a_verse_outside_its_holders(child, element):
+                or _is_a_verse_outside_its_holders(child, element) \
+                or _is_a_paragraph_outside_a_quotation(child, element):
             raise _not_read(child, where, 'there')
         if _is_in_a_language_not_read(child) and tag not in _READ_IN_ANY_LANGUAGE_TAGS:
             raise _in_a_language_not_read(child, where)
@@ -1221,6 +1226,10 @@ def _inline(element: ET.Element, where: str, tags: Tuple[str, ...], chains: _Quo
 
 def _is_a_verse_outside_its_holders(element: ET.Element, holder: ET.Element) -> bool:
     return _tag(element) in ('l', 'lg') and _tag(holder) not in _HOLDERS_OF_A_VERSE_INSIDE_A_PARAGRAPH_TAGS
+
+
+def _is_a_paragraph_outside_a_quotation(element: ET.Element, holder: ET.Element) -> bool:
+    return _tag(element) == 'p' and _tag(holder) not in _HOLDERS_OF_A_PARAGRAPH_INSIDE_A_PARAGRAPH_TAGS
 
 
 def _is_a_source_with_text(element: ET.Element) -> bool:

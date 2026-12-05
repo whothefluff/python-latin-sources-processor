@@ -2056,7 +2056,11 @@ def test_a_hyphen_at_the_end_of_a_verse_inside_a_paragraph_is_read():
     ('<p>ut simulanti trans- <quote><l>Roma est</l></quote></p>',
      "the edition > section 1 > p has a hyphen after a letter in its text, in 'simulanti trans-', which can only be "
      "the edition's mistake."),
-], ids=["in a verse inside a paragraph, before a letter", "in a paragraph's own text, before a verse"])
+    ('<p>Roma <quote><p>ulti- mosque</p></quote></p>',
+     "the edition > section 1 > p has a hyphen after a letter in its text, in 'ulti- mosque', which can only be the "
+     "edition's mistake."),
+], ids=["in a verse inside a paragraph, before a letter", "in a paragraph's own text, before a verse",
+        "in a paragraph inside a paragraph, before a space"])
 def test_a_hyphen_inside_a_paragraph_raises_by_the_rule_of_the_block_that_holds_it(paragraph, error):
     with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
         read_edition(_edition(_section('1', paragraph)), _SECTIONS, {}, {})
@@ -2104,3 +2108,47 @@ def test_a_block_inside_a_paragraph_holds_the_notes_inside_it_and_inside_its_blo
             '1', 'Ait Roma est levis et.', notes=('a', 'b', 'c', 'd'),
             nested_blocks=(NestedBlock('LGRP', 0, 4, 0, 18, (NestedBlock('VERS', 0, 4, 0, 12, (), (1,)),
                                                              NestedBlock('VERS', 0, 13, 0, 18)), (1, 2)),)),), ()),)
+
+
+def test_the_paragraphs_of_a_quotation_inside_a_paragraph_are_blocks_inside_it_with_the_marks_that_touch_them():
+    edition = _edition(_section('1', '<p>Exponenda est: <quote><p>Philippus Aristoteli salutem dicit.</p> '
+                                     '<p>Filium mihi genitum scito.</p></quote></p>')
+                       + _section('2', '<p>Tum ego animo: <q>\n <p>Anne adhuc eget?</p>\n '
+                                       '<p>Quid igitur censes? exclamare:</p>\n </q>\n</p>'))
+
+    assert read_edition(edition, _SECTIONS, {}, {}) == (
+        Division('SECT', '1', (_paragraph(
+            '1', 'Exponenda est: Philippus Aristoteli salutem dicit. Filium mihi genitum scito.',
+            nested_blocks=(NestedBlock('PARA', 0, 15, 0, 50), NestedBlock('PARA', 0, 51, 0, 77))),), ()),
+        Division('SECT', '2', (_paragraph(
+            '2', 'Tum ego animo: “\n Anne adhuc eget?\n Quid igitur censes? exclamare:\n ”\n',
+            added_quotation_marks=(AddedQuotationMark(True, None, 0, 15, 16),
+                                   AddedQuotationMark(False, None, 0, 68, 69)),
+            nested_blocks=(NestedBlock('PARA', 0, 15, 0, 34), NestedBlock('PARA', 0, 36, 0, 69))),), ()))
+
+
+def test_a_paragraph_inside_a_paragraph_holds_verses_and_a_lost_passage_belongs_to_the_innermost_block():
+    edition = _edition(_section('1', '<p>Ait: <quote><p>Roma est: <quote><l>levis <gap reason="lost"/></l></quote>'
+                                     '</p></quote> et.</p>'))
+
+    assert read_edition(edition, _SECTIONS, {}, {}) == (
+        Division('SECT', '1', (_paragraph(
+            '1', 'Ait: Roma est: levis ', LostPassage('lost'), ' et.',
+            nested_blocks=(NestedBlock('PARA', 0, 5, 1, 1, (NestedBlock('VERS', 0, 15, 1, 1),)),)),), ()),)
+
+
+@pytest.mark.parametrize("body, cited, error", [
+    (_section('1', '<p>Roma <p>est</p></p>'), _SECTIONS,
+     "the edition > section 1 > p holds <p>, which isn't read there."),
+    (_section('1', '<p>Roma <q><hi rend="italic"><p>est</p></hi></q></p>'), _SECTIONS,
+     "the edition > section 1 > p holds <p>, which isn't read there."),
+    (_section('1', '<p>Roma <quote><p>est <p>levis</p></p></quote></p>'), _SECTIONS,
+     "the edition > section 1 > p > p holds <p>, which isn't read there."),
+    (_section('1', '<p>Roma <quote><p> </p></quote></p>'), _SECTIONS, "the edition > section 1 > p > p has no text."),
+    (_poem('1', '<l n="1">Roma <q><p>est</p></q></l>'), _POEMS,
+     "the edition > poem 1 > l 1 holds <p>, which isn't read there."),
+], ids=["straight in a paragraph", "in a rendition inside a quotation", "straight in a paragraph inside a paragraph",
+        "empty, in a quotation", "in a quotation inside a verse"])
+def test_a_paragraph_that_isn_t_straight_in_a_quotation_inside_a_paragraph_raises(body, cited, error):
+    with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
+        read_edition(_edition(body), cited, {}, {})
