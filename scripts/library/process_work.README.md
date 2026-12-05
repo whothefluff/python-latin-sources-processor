@@ -67,8 +67,9 @@ The script performs the following key functions:
     that letter is overlined, and the overline leaves the text.
     Two bars typed around all of a `<num>`'s letters put them in a box, and leave the text too,
     with the overlines that make the box's top (`|ⅽ̅ⅹ̅|`).
-    Two bars around an overline outside a `<num>` raise, through a note, a page break or a milestone too
-    (`|<hi rend="overline">XIII</hi>|`), since no rule reads them there yet.
+    A bar that touches an overline outside a `<num>` raises, on its left or on its right,
+    through a note, a page break or a milestone too (`|<hi rend="overline">XIII</hi>|`),
+    since no rule reads one there yet.
     Inside a `<num>`, Unicode's Roman numeral characters are their letters (`ⅹ` is `x`),
     and one outside a `<num>` raises, since no rule reads one there.
     A closing sign (`.`, `!`, `?`, `:`, `,`, `;`, `)` or `]`) straight before a letter raises in the text of any block,

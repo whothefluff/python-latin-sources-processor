@@ -1411,21 +1411,15 @@ def test_a_roman_numeral_character_outside_a_numeral_raises():
 @pytest.mark.parametrize("paragraph, words", [
     ('a Gadibus |<hi rend="overline">XIII</hi>|. Lusitania', 'Gadibus |XIII|. Lusitania'),
     ('templum HS |<hi rend="overline">CCCC</hi><note>CCCC J.</note>| manibus', 'HS |CCCC| manibus'),
-], ids=["straight", "through a note"])
-def test_two_bars_around_an_overline_outside_a_numeral_raise(paragraph, words):
+    ('a Gadibus |<hi rend="overline">XIII</hi> passuum', 'Gadibus |XIII passuum'),
+    ('a Gadibus <hi rend="overline">XIII</hi>| passuum', 'Gadibus XIII| passuum'),
+    ('HS |<hi rend="overline">CXLVII</hi><note><hi rend="overline">CXLVII</hi>| J.</note> domo', 'HS |CXLVII domo'),
+], ids=["two bars", "two bars through a note", "a bar before it", "a bar after it", "its other bar in a note"])
+def test_a_bar_that_touches_an_overline_outside_a_numeral_raises(paragraph, words):
     with pytest.raises(ValueError, match="^" + re.escape(
-            f"the edition > chapter 1 > p has two bars around an overline outside a <num>, in {words!r}, which isn't "
-            f"read yet.") + "$"):
+            f"the edition > chapter 1 > p has a bar that touches an overline outside a <num>, in {words!r}, which "
+            f"isn't read yet.") + "$"):
         read_edition(_edition(_chapter('1', f'<p>{paragraph}</p>')), _CHAPTERS, {}, {})
-
-
-@pytest.mark.parametrize("paragraph, text, start", [
-    ('|<hi rend="overline">XIII</hi> passuum', '|XIII passuum', 1),
-    ('<hi rend="overline">XIII</hi>| passuum', 'XIII| passuum', 0),
-], ids=["a bar before it", "a bar after it"])
-def test_an_overline_with_a_bar_on_one_side_alone_is_read(paragraph, text, start):
-    assert read_edition(_edition(_chapter('1', f'<p>{paragraph}</p>')), _CHAPTERS, {}, {}) == (
-        Division('CHAP', '1', (_paragraph('1', text, renditions=(Rendition('overline', 0, start, start + 4),)),), ()),)
 
 
 def test_a_title_in_a_sentence_is_read_as_its_text_in_its_range_in_greek_too():

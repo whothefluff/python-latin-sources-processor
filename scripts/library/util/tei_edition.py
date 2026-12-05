@@ -726,10 +726,10 @@ def _block(elements: Sequence[ET.Element], typ: str, where: str, cited: Tuple[st
     renditions = (*(Rendition(rendition, piece, start, end) for marking, piece, start, end in joined.marked_ranges
                     if (rendition := _rendition_of(marking)) is not None),
                   *joined.renditions_typed_with_characters)
-    overline_between_two_bars = _first_overline_between_two_bars(joined.pieces, renditions)
-    if overline_between_two_bars is not None:
-        raise ValueError(f"{where} has two bars around an overline outside a <num>, in "
-                         f"{_words_around(overline_between_two_bars)!r}, which isn't read yet.")
+    overline_that_touches_a_bar = _first_overline_that_touches_a_bar(joined.pieces, renditions)
+    if overline_that_touches_a_bar is not None:
+        raise ValueError(f"{where} has a bar that touches an overline outside a <num>, in "
+                         f"{_words_around(overline_that_touches_a_bar)!r}, which isn't read yet.")
     capitals_and_small_capitals = tuple(Rendition(rendition, piece, start, end)
                                         for marking, piece, start, end in joined.marked_ranges
                                         for rendition in _renditions_read_as_text_of(marking))
@@ -930,16 +930,16 @@ def _first_roman_numeral_character(pieces: Tuple[Union[str, LostPassage], ...]) 
                  for place, character in enumerate(piece) if _is_a_roman_numeral_character(character)), None)
 
 
-def _first_overline_between_two_bars(pieces: Tuple[Union[str, LostPassage], ...],
-                                     renditions: Tuple[Rendition, ...]) -> _CharacterOfAText | None:
+def _first_overline_that_touches_a_bar(pieces: Tuple[Union[str, LostPassage], ...],
+                                       renditions: Tuple[Rendition, ...]) -> _CharacterOfAText | None:
     return next((_CharacterOfAText(piece, rendition.start)
                  for index, piece in enumerate(pieces) if isinstance(piece, str)
                  for rendition in renditions if (rendition.kind, rendition.piece) == ('overline', index)
-                 and _is_between_two_bars(piece, rendition.start, rendition.end)), None)
+                 and _touches_a_bar(piece, rendition.start, rendition.end)), None)
 
 
-def _is_between_two_bars(text: str, start: int, end: int) -> bool:
-    return text[start - 1:start] == _FRAME_BAR == text[end:end + 1]
+def _touches_a_bar(text: str, start: int, end: int) -> bool:
+    return _FRAME_BAR in (text[start - 1:start], text[end:end + 1])
 
 
 def _words_around(character: _CharacterOfAText) -> str:
