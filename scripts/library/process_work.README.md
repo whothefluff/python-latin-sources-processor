@@ -259,8 +259,10 @@ The script performs the following key functions:
     to determine if the word is a common noun (0), a proper noun (1), or could be either (2),
     based on both its dictionary form and its context in the text.
     Morpheus never sees a word in a code-switch, which has no state.
-    Abbreviations are forced to their abbreviation's state,
-    1 for a name's (`C.`) and 0 for a common noun's (`tr.`, for tribunus); numerals to state 0.
+    An abbreviation gets the state of its expansion, which is written by hand (step 6):
+    1 where it starts with a capital (`S.` for Spurius) and 0 where it starts with a small letter (`S.` for salutem),
+    and none before the expansion is written, when the work's one error is the missing expansion (step 13).
+    Numerals are forced to state 0.
 5.  **Detects Enclitics**: During morphological analysis, the script detects fused enclitics
     (`-que`, `-ne`, `-ve`, `-ue`, `-dum`) by comparing Morpheus's returned surface forms against the full token.
     When the full token is absent from the surface forms but a stem + clitic decomposition matches,
@@ -400,7 +402,7 @@ The script performs the following key functions:
         They take a ’ or a ' in a code-switch for an apostrophe, by their own code too,
         and convert beta code with the walker's own function, whose tests pin every such element of the corpus.
     -   Languages: no two `LANG` rows of a work share a token, since the reader gives each the language of its row.
-    -   Proper noun states: its abbreviation's for every abbreviation, 0 for every numeral,
+    -   Proper noun states: its expansion's for every abbreviation with one, 0 for every numeral,
         none for punctuation, editorial marks and other tokens.
         Words without one, which Morpheus has no analysis for, are logged for review.
     -   Macronization coverage (every word token has its own macronization,

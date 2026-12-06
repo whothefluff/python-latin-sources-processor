@@ -122,8 +122,9 @@ Marks for them wait for a use of notes that needs them.
 
 * `wordIdx` increments if and ONLY if `tokenType <= 3`.
   Punctuation and editorial marks export a null/empty `wordIdx`.
-* `tokenType == 2` (Abbreviations) are forced to their abbreviation's `properNounState`:
-  1 for a name's (`L.`), 0 for a common noun's (`tr.`).
+* `tokenType == 2` (Abbreviations) have the `properNounState` of their expansion, which is written by hand:
+  1 where it starts with a capital (`L.`, `Lūcius`), 0 where it starts with a small letter (`S.`, `salūtem`).
+  So one spelling can have both (`S.`, `Spurius`).
 * `tokenType == 3` (Numerals) are forced to `properNounState = 0`.
 * A word with an expansion keeps a word's `properNounState`.
 

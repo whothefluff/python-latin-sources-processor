@@ -1753,6 +1753,26 @@ def test_tr_and_pl_are_abbreviations_of_common_nouns_that_keep_their_period_and_
         ("facit", TokenType.WORD, "0", 0, ""), (".", TokenType.PUNCTUATION, "", 0, "")]
 
 
+def test_an_abbreviation_has_the_proper_noun_state_of_its_expansion_and_none_without_one(monkeypatch, tmp_path):
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+    xml = _carmina('<div type="textpart" subtype="poem" n="1"><l n="1">Cicero S. D. S. Tito, M. Tito.</l></div>')
+    work = _CARMEN_WORK._replace(expansions={1: 'salūtem', 2: 'dīcit', 3: 'Spuriō'})
+
+    process_work.process_verse(xml, tmp_path, work)
+
+    contents = pd.read_csv(tmp_path / "work_contents.csv", keep_default_na=False)
+    assert list(zip(contents["word"], contents["tokenType"], contents["properNounState"], contents["expansion"])) == [
+        ("Cicero", TokenType.WORD, "2", ""), ("S.", TokenType.ABBREVIATION, "0", "salūtem"),
+        ("D.", TokenType.ABBREVIATION, "0", "dīcit"), ("S.", TokenType.ABBREVIATION, "1", "Spuriō"),
+        ("Tito", TokenType.WORD, "2", ""), (",", TokenType.PUNCTUATION, "", ""), ("M.", TokenType.ABBREVIATION, "", ""),
+        ("Tito", TokenType.WORD, "2", ""), (".", TokenType.PUNCTUATION, "", "")]
+    with pytest.raises(ValueError, match="^" + re.escape(
+            "Validation errors found:\n    Found 1 abbreviation/numeral tokens missing an 'expansion'. Add them to the "
+            "work configuration's expansions: 'M.' at idx 6") + "$"):
+        process_work.validate_csv_files(xml, tmp_path, work)
+
+
 def test_tr_and_pl_with_a_capital_are_a_word_and_a_period(monkeypatch, tmp_path):
     _morpheus(monkeypatch, {})
     _macronizer_echoes(monkeypatch)
@@ -3131,35 +3151,38 @@ def test_validation_refuses_a_prologue_that_lost_its_book(monkeypatch, tmp_path)
         process_work.validate_csv_files(xml, tmp_path, work)
 
 
-@pytest.mark.parametrize("word, token_type, proper_noun_state, errors", [
-    ("Fictor", TokenType.WORD, ProperNounState.EITHER, []),
-    ("Fictor", TokenType.WORD, None, ["Found 1 words without a properNounState: 'Fictor' at index 0"]),
-    ("C.", TokenType.ABBREVIATION, ProperNounState.YES, []),
-    ("C.", TokenType.ABBREVIATION, None,
-     ["Found 1 abbreviations without their abbreviation's properNounState: 'C.' at index 0 needs 1"]),
-    ("C.", TokenType.ABBREVIATION, ProperNounState.NO,
-     ["Found 1 abbreviations without their abbreviation's properNounState: 'C.' at index 0 needs 1"]),
-    ("tr.", TokenType.ABBREVIATION, ProperNounState.NO, []),
-    ("tr.", TokenType.ABBREVIATION, ProperNounState.YES,
-     ["Found 1 abbreviations without their abbreviation's properNounState: 'tr.' at index 0 needs 0"]),
-    ("XII", TokenType.NUMERAL, ProperNounState.NO, []),
-    ("XII", TokenType.NUMERAL, ProperNounState.YES,
+@pytest.mark.parametrize("word, token_type, proper_noun_state, expansion, errors", [
+    ("Fictor", TokenType.WORD, ProperNounState.EITHER, None, []),
+    ("Fictor", TokenType.WORD, None, None, ["Found 1 words without a properNounState: 'Fictor' at index 0"]),
+    ("S.", TokenType.ABBREVIATION, ProperNounState.YES, "Spurius", []),
+    ("S.", TokenType.ABBREVIATION, None, "Spurius",
+     ["Found 1 abbreviations without their expansion's properNounState: 'S.' at index 0 needs 1"]),
+    ("S.", TokenType.ABBREVIATION, ProperNounState.NO, "Spurius",
+     ["Found 1 abbreviations without their expansion's properNounState: 'S.' at index 0 needs 1"]),
+    ("S.", TokenType.ABBREVIATION, ProperNounState.NO, "salūtem", []),
+    ("S.", TokenType.ABBREVIATION, ProperNounState.YES, "salūtem",
+     ["Found 1 abbreviations without their expansion's properNounState: 'S.' at index 0 needs 0"]),
+    ("S.", TokenType.ABBREVIATION, None, None, []),
+    ("XII", TokenType.NUMERAL, ProperNounState.NO, "duodecim", []),
+    ("XII", TokenType.NUMERAL, ProperNounState.YES, "duodecim",
      ["Found 1 numerals whose properNounState isn't 0: 'XII' at index 0"]),
-    (".", TokenType.PUNCTUATION, None, []),
-    (".", TokenType.PUNCTUATION, ProperNounState.NO,
+    (".", TokenType.PUNCTUATION, None, None, []),
+    (".", TokenType.PUNCTUATION, ProperNounState.NO, None,
      ["Found 1 non-word tokens with a properNounState that should be NULL."]),
-    ("†", TokenType.EDITORIAL, ProperNounState.YES,
+    ("†", TokenType.EDITORIAL, ProperNounState.YES, None,
      ["Found 1 non-word tokens with a properNounState that should be NULL."]),
-    ("Sex.", TokenType.OTHER, ProperNounState.YES,
+    ("Sex.", TokenType.OTHER, ProperNounState.YES, None,
      ["Found 1 non-word tokens with a properNounState that should be NULL."]),
-], ids=["a word without an analysis", "a word without a state", "a name's abbreviation",
-        "an abbreviation without a state", "a name's abbreviation as a common noun", "a common noun's abbreviation",
-        "a common noun's abbreviation as a name", "a numeral", "a numeral as a name", "punctuation",
+], ids=["a word without an analysis", "a word without a state", "an abbreviation of a name",
+        "an abbreviation of a name without a state", "an abbreviation of a name as a common noun",
+        "an abbreviation of a common noun", "an abbreviation of a common noun as a name",
+        "an abbreviation without its expansion", "a numeral", "a numeral as a name", "punctuation",
         "punctuation with a state", "an editorial mark with a state", "another token with a state"])
 def test_abbreviations_numerals_and_other_tokens_have_their_proper_noun_states(word, token_type, proper_noun_state,
-                                                                                errors):
+                                                                                expansion, errors):
     contents = pd.DataFrame({"idx": [0], "word": [word], "tokenType": [int(token_type)],
-                             "properNounState": pd.array([proper_noun_state], dtype="Int64")})
+                             "properNounState": pd.array([proper_noun_state], dtype="Int64"),
+                             "expansion": [expansion]})
     found = []
 
     process_work.check_proper_noun_states(found, contents)

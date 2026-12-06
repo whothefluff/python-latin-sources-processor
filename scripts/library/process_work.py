@@ -24,7 +24,7 @@ import requests
 from scripts.common.macrons import strip_macrons
 from scripts.common.publishing import publish
 from scripts.common.services import MACRONIZER_URL, MORPHEUS_URL
-from scripts.library.util.abbreviations import KNOWN_ABBREVIATIONS, PROPER_NOUN_STATE_BY_ABBREVIATION
+from scripts.library.util.abbreviations import KNOWN_ABBREVIATIONS
 from scripts.library.util.beta_code import in_greek_script
 from scripts.library.util.csv_reading import read_csv_with_only_empty_fields_as_missing
 from scripts.library.util.proper_noun import (
@@ -468,9 +468,11 @@ def _process_text_segments(
             raise ValueError(f"{work.edition_urn}: the {rendition} rendition at {source_ref} covers '{segment}' (idx "
                              f"{fragment_index}), a token of type {int(t_type)}, but only a numeral takes an overline "
                              f"or a box.")
+        expansion = work.expansions.get(fragment_index) if t_type <= 3 else None
 
         if t_type == TokenType.ABBREVIATION:
-            context_dependent_state = PROPER_NOUN_STATE_BY_ABBREVIATION[segment.removesuffix(".")]
+            context_dependent_state = None if expansion is None \
+                else _proper_noun_state_by_the_expansion_s_first_letter(expansion)
         elif t_type == TokenType.NUMERAL:
             context_dependent_state = ProperNounState.NO
 
@@ -483,7 +485,6 @@ def _process_text_segments(
 
         # A word printed short has its whole word as its expansion, and so no enclitic of its own
         enclitic = None
-        expansion = work.expansions.get(fragment_index) if t_type <= 3 else None
         if t_type == TokenType.WORD and expansion is None:
             enclitic = find_enclitic(segment, work.letter_convention)
 
@@ -510,6 +511,10 @@ def _process_text_segments(
         fragment_index += 1
 
     return fragment_index, sentence_idx, word_idx, is_capitalization_forgivable, starts_new_sentence
+
+
+def _proper_noun_state_by_the_expansion_s_first_letter(expansion: str) -> ProperNounState:
+    return ProperNounState.YES if expansion[:1].isupper() else ProperNounState.NO
 
 
 def _token_type_in_a_code_switch(segment: str) -> TokenType:
@@ -2439,22 +2444,23 @@ def _described_row(row: dict, subdivisions_by_node: Dict[str, dict], contents: L
 
 def check_proper_noun_states(errors, work_contents_df):
     """Every word must have a properNounState, which its case and position give it even without an analysis, every
-    abbreviation its own, every numeral 0, and punctuation, editorial marks and other tokens none."""
+    abbreviation its expansion's, every numeral 0, and punctuation, editorial marks and other tokens none."""
     words = work_contents_df[work_contents_df['tokenType'] == int(TokenType.WORD)]
     unknown = words[words['properNounState'].isnull()]
     if not unknown.empty:
         errors.append(f"Found {len(unknown)} words without a properNounState: "
                       + ', '.join(f"'{word}' at index {idx}" for word, idx in zip(unknown['word'], unknown['idx'])))
 
-    abbreviations = work_contents_df[work_contents_df['tokenType'] == int(TokenType.ABBREVIATION)]
-    states_from_the_abbreviation_list = abbreviations['word'].map(
-        lambda word: int(PROPER_NOUN_STATE_BY_ABBREVIATION[word.removesuffix(".")]))
-    wrong = abbreviations[
-        abbreviations['properNounState'].ne(states_from_the_abbreviation_list).fillna(True).astype(bool)]
+    abbreviations_with_an_expansion = work_contents_df[
+        (work_contents_df['tokenType'] == int(TokenType.ABBREVIATION)) & work_contents_df['expansion'].notna()]
+    states_of_the_expansions = abbreviations_with_an_expansion['expansion'].map(
+        lambda expansion: int(_proper_noun_state_by_the_expansion_s_first_letter(expansion)))
+    wrong = abbreviations_with_an_expansion[abbreviations_with_an_expansion['properNounState'].ne(
+        states_of_the_expansions).fillna(True).astype(bool)]
     if not wrong.empty:
-        errors.append(f"Found {len(wrong)} abbreviations without their abbreviation's properNounState: "
+        errors.append(f"Found {len(wrong)} abbreviations without their expansion's properNounState: "
                       + ', '.join(f"'{word}' at index {idx} needs {state}" for word, idx, state in zip(
-                          wrong['word'], wrong['idx'], states_from_the_abbreviation_list[wrong.index])))
+                          wrong['word'], wrong['idx'], states_of_the_expansions[wrong.index])))
 
     numerals = work_contents_df[work_contents_df['tokenType'] == int(TokenType.NUMERAL)]
     wrong = numerals[numerals['properNounState'].ne(int(ProperNounState.NO)).fillna(True).astype(bool)]
