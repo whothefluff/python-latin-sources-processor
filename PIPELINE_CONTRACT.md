@@ -163,19 +163,22 @@ so they compare directly with the morphology forms:
 In `work_content_subdivisions.csv`:
 
 * **Types:** `BOOK`, `POEM`, `PROL`, `EPIL`, `CHAP` (a chapter),
-  `SECT` (a section of a chapter, of a book or of the work), `ACT`, `SCEN` (a scene of an act),
-  `LGRP` (a group of lines, `<lg>`), `SPCH` (a speech, `<sp>`, whose `TITL` is its speaker), `TITL`, `VERS` and `PARA`.
-* **What holds what:** a book holds poems, chapters, sections, or its own verses, line groups and paragraphs;
+  `SECT` (a section of a chapter, of a book, of a letter or of the work), `ACT`, `SCEN` (a scene of an act),
+  `LETT` (a letter, whose `TITL` is its greeting), `LGRP` (a group of lines, `<lg>`),
+  `SPCH` (a speech, `<sp>`, whose `TITL` is its speaker), `TITL`, `VERS` and `PARA`.
+* **What holds what:** a book holds poems, chapters, sections, letters, or its own verses, line groups and paragraphs;
   a chapter, sections, or paragraphs, verses and line groups;
   a section, paragraphs, verses and line groups;
+  a letter, sections, or its own verses, line groups and paragraphs;
   a poem, poems or its own verses, line groups, speeches and paragraphs.
-  One that holds books, poems, chapters, sections, acts or scenes holds them all of one kind,
+  One that holds books, poems, chapters, sections, acts, scenes or letters holds them all of one kind,
   and no verse, line group, speech or paragraph of its own.
   A paragraph can hold verses, line groups and the paragraphs of a quotation, each a row inside its row,
   over tokens that are the paragraph's too,
   and a quote that the edition indents, with text and no block inside, is such a paragraph.
 * **The roots** are all of one type:
-  books, chapters, sections, acts or poems, or the verses or the speeches of a work that its edition doesn't divide.
+  books, chapters, sections, acts, poems or letters,
+  or the verses or the speeches of a work that its edition doesn't divide.
   A prologue or an epilogue counts as a poem or an act:
   a play's prologue is an act that the configuration types `PROL` by its n, like Amphitruo's,
   and an edition's `prologue` or `preface` a poem typed `PROL`, like Persius's or the Psychomachia's.
@@ -195,7 +198,7 @@ In `work_content_subdivisions.csv`:
   with each `[...]` at a lost passage's token.
   A paragraph's name holds the text of the verses and paragraphs inside it, in place.
 * **`editionLabel`:** the subdivision's TEI `n`, preserved as text.
-  Books, poems, prologues, epilogues, chapters, sections, acts, scenes and verses have one
+  Books, poems, prologues, epilogues, chapters, sections, acts, scenes, letters and verses have one
   (`1`, `appendix`, `prologus`, `14a`, `3ff`, `pr`), and other subdivisions none,
   but a verse that prose quotes has none either:
   one inside a paragraph, or straight in a section or a chapter, line groups aside.
@@ -208,6 +211,8 @@ and its `val` holds, by its `typ`, one of these:
 * `NOTE`: a note's text, over the words of its lemma
   or else over its block, the innermost verse, line group or paragraph around it;
   a division's note, or its heading in English or another language that isn't read, over the division;
+  a letter's dateline, where and when the editor dates the letter, over the letter,
+  with nothing for a lost passage in it;
   and the producer's words for what the editor marks, over its tokens:
   `added by the editor`, `marked for deletion`, `corrected by the editor`, `sic`,
   `regularized as …` and `printed as …`.
@@ -221,7 +226,8 @@ and its `val` holds, by its `typ`, one of these:
 * `WORK`: the work that a title in the text names, over the title's words:
   the URN of the work's edition (`urn:cts:latinLit:phi0474.phi040.perseus-lat2` for Cicero's `Oratore`),
   or the title's words, one space between each two, where the corpus lacks the work.
-* `DATE`: the `when` of a date in the text, over the date's words, character for character: `-0065`.
+* `DATE`: the `when` of a date in the text, over the date's words,
+  or of a date in a letter's dateline, over the letter, character for character: `-0065`.
   So `val` is text in every row.
 * `BIBL`: the source that the edition gives for a quotation, over the quotation's words,
   with a lost passage between two of them and none at either end, across its parts in a division too.

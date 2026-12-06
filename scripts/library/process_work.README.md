@@ -23,12 +23,13 @@ The script performs the following key functions:
 
 1.  **Parses** the TEI XML file of the work (`util/tei_edition.py`):
     its divisions, each with divisions of one kind or with text of its own, never both
-    (the edition holds books, poems, chapters, sections or acts, or its own verses and speeches;
-    a book, poems, chapters, sections, or its own verses, line groups and paragraphs;
+    (the edition holds books, poems, chapters, sections, acts or letters, or its own verses and speeches;
+    a book, poems, chapters, sections, letters, or its own verses, line groups and paragraphs;
     a chapter, sections or paragraphs, and verses that its prose quotes;
     a poem, poems or its own verses and paragraphs;
     an act, scenes;
     a scene, speeches and its own verses;
+    a letter, sections or its own verses, line groups and paragraphs;
     a section, paragraphs and verses that its prose quotes);
     line groups (`<lg>`, also nested) and speeches (`<sp>`, whose `<speaker>` is their title);
     verses, titles and paragraphs, each with the text of its quotations (`<q>`, `<quote>`, `<cit>`),
@@ -93,9 +94,9 @@ The script performs the following key functions:
     A verse, a line group or a paragraph inside a verse or a title raises,
     and so do an empty one inside a paragraph, a line group with text of its own there,
     a verse or a line group in any other element of a paragraph's text, and a paragraph anywhere else in a paragraph.
-    A digit in the text of a verse or of a paragraph raises:
+    A digit raises in the text of a verse, of a paragraph or of a letter's title:
     no edition prints one there, so it can only be the edition's mistake.
-    A title can have a digit, but one inside a Greek element raises, since it can only be the edition's mistake.
+    Any other title can have a digit, but one inside a Greek element raises, since it can only be the edition's mistake.
     Outside a code-switch, a hyphen right after a letter in a paragraph's own text raises too,
     and in a verse's own text one with a letter after it, white space aside,
     each block inside a paragraph by its own rule:
@@ -175,6 +176,12 @@ The script performs the following key functions:
     A lemma that matches nothing is logged as a warning that names the work,
     for whoever processes it to fix in the source.
     An empty note raises, with a target or without one: the edition fills it or leaves it out.
+    A letter's opener (`<label rend="opener">`) holds its greeting (`<seg rend="salute">`), its title like a heading,
+    and its dateline (`<seg rend="dateline">`), where and when the editor dates the letter:
+    a supplementary note over the letter, with nothing for a lost passage in it,
+    and a `DATE` row over the letter for the `when` of each date in it.
+    An opener inside a paragraph, by its `rend` or its `n`, is the paragraph's text, with its greeting,
+    and one elsewhere raises, and so does a dateline inside a paragraph.
     Any other label raises too,
     and the error for one without a type names the edition's fix: a type, or the element that it stands for.
     A note with more than one lemma raises, and so does one with a lemma outside a verse, title or paragraph.
@@ -195,7 +202,7 @@ The script performs the following key functions:
     where the edition uses that subtype for another kind of division than the dataset does:
     Ausonius's Parentalia has each of its poems in a `section`,
     so with `{'section': 'POEM'}` its sections are poems, which hold verses and are prologues where their `n` says so.
-    Only the subtypes that are read can be configured (book, poem, chapter, section, act, scene).
+    Only the subtypes that are read can be configured (book, poem, chapter, section, act, scene, letter).
     Any other structure raises, rather than being guessed at,
     and so do typography of any other `rend`, an overline or a box around anything but a numeral's letters,
     and a `<num>` with another word in its `rend`, since each can change the text's meaning:
@@ -231,7 +238,7 @@ The script performs the following key functions:
     (a ’ after a letter can be either), the work's `unsettled_printed_marks` says,
     and where code can't follow the printed marks before a tagged quotation
     (a ‘, a straight mark, a ’ after no letter, in its textpart,
-    the innermost book, poem, chapter, section, act or scene that holds it, or the edition when none does:
+    the innermost book, poem, chapter, section, act, scene or letter that holds it, or the edition when none does:
     a line group or a speech isn't one),
     `quotations_inside_printed_marks_by_idx_of_the_opening_mark` says whether the quotation is inside one;
     the work fails without an answer and with one that nothing reads.
@@ -300,7 +307,8 @@ The script performs the following key functions:
 7.  **Computes Sentence and Word Indices**: A `sentenceIdx` (per work)
     increments on sentence-terminal punctuation (`.`, `!`, `?`) and at forced boundaries:
     a title, the block after it, whether or not the title ends with a period,
-    and the first block of a poem, prologue or epilogue.
+    the first block of a poem, prologue, epilogue or letter,
+    and the word after an opener inside a paragraph, whether or not the opener ends with a period.
     A `wordIdx` (per sentence) increments only for tokens with `tokenType` ≤ 3,
     and is `NULL` for punctuation, editorial markers, and other non-word tokens.
 8.  **Generates Source References**: Each token receives a CTS-style `sourceReference` string
@@ -368,17 +376,19 @@ The script performs the following key functions:
         and a subdivision has one title at most, numbered 0, as the reader's unique index requires.
     -   Subdivisions without a parent: all of one type, where a prologue or an epilogue counts as a poem or an act,
         so that one that lost its parent doesn't reach the reader.
-    -   Edition labels: books, poems, prologues, epilogues and verses have one,
+    -   Edition labels: books, poems, prologues, epilogues, chapters, sections, acts, scenes, letters and verses
+        have one,
         but for a verse that prose quotes, inside a paragraph or straight in a section or a chapter, line groups aside,
         and other subdivisions none.
     -   Subdivision parent-child range containment.
     -   The edition's text against the CSVs, by the checks' own reading and not the walker's.
-        The verses, paragraphs, titles and speakers of the body outside notes
+        The verses, paragraphs, titles and speakers of the body outside notes and letters' datelines
         are compared with their rows, one to one and in order,
         each verse or paragraph inside a paragraph after the paragraph,
         and the error names the first one with a difference.
         The checks join a division's headings in a row into one title by their own code,
-        without the headings that become notes.
+        without the headings that become notes,
+        and a letter's greeting is a title for them too.
         A verse, a paragraph or a title is named after its text,
         without notes, expansions, regularized spellings, misprints beside their corrections,
         labels of another numbering and sources (`<bibl>`),

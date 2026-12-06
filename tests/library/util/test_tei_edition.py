@@ -5,8 +5,9 @@ from typing import cast
 
 import pytest
 
-from scripts.library.util.tei_edition import (AddedQuotationMark, Citation, Date, Division, EditorialMark, Expansion,
-                                              Indent, LemmaMatch, LostPassage, Misprint, NestedBlock, Note,
+from scripts.library.util.tei_edition import (AddedQuotationMark, Citation, Date, Division, EditorialMark,
+                                              EndOfAnOpener, Expansion, Indent, LemmaMatch, LostPassage, Misprint,
+                                              NestedBlock, Note,
                                               NoteToCheckAgainstThePage, Numeral, QuotedParts, RegularizedSpelling,
                                               Rendition, CodeSwitch, SourceOfTheWordsAfter, TextBlock, WorkTitle,
                                               read_edition)
@@ -18,6 +19,8 @@ _BOOKS = ('book',)
 _CHAPTERS = ('chapter',)
 _BOOKS_AND_SECTIONS = ('book', 'section')
 _SECTIONS = ('section',)
+_BOOKS_LETTERS_AND_SECTIONS = ('book', 'letter', 'section')
+_LETTERS = ('letter',)
 _LINES_ONLY = ()
 
 
@@ -50,6 +53,10 @@ def _scene(n: str, content: str) -> str:
     return f'<div type="textpart" subtype="scene" n="{n}">{content}</div>'
 
 
+def _letter(n: str, content: str) -> str:
+    return f'<div type="textpart" subtype="letter" n="{n}">{content}</div>'
+
+
 def _notes(notes) -> tuple:
     """Returns the notes, each text that covers its whole block as a Note"""
     return tuple(Note(note) if isinstance(note, str) else note for note in notes)
@@ -66,10 +73,11 @@ def _verse(n: str | None, reference: str, *pieces, marked_for_deletion=False, no
 def _paragraph(reference: str, *pieces, notes=(), marks=(), numerals=(), added_quotation_marks=(),
                notes_to_check_against_the_page=(), misprints=(), code_switches=(), renditions=(),
                work_titles=(), dates=(), citations=(), sources_of_the_words_after=(), nested_blocks=(),
-               indents=()) -> TextBlock:
+               indents=(), ends_of_openers=()) -> TextBlock:
     return TextBlock('PARA', None, reference, pieces, False, _notes(notes), marks, numerals, (),
                      added_quotation_marks, (), notes_to_check_against_the_page, misprints, code_switches,
-                     renditions, work_titles, dates, citations, sources_of_the_words_after, nested_blocks, indents)
+                     renditions, work_titles, dates, citations, sources_of_the_words_after, nested_blocks, indents,
+                     ends_of_openers)
 
 
 def _title(reference: str, text: str) -> TextBlock:
@@ -555,8 +563,8 @@ def test_sections_that_the_configuration_types_as_poems_are_poems_in_a_book_and_
 @pytest.mark.parametrize("body, division_types_by_subtype_used_for_another_kind, error", [
     (_book('2', '<div type="textpart" subtype="chaper" n="pr"><p>Seneca Novato salutem.</p></div>'),
      {'chaper': 'CHAP'},
-     'the edition > book 2 holds <div type="textpart" subtype="chaper">, but only poems, chapters and sections are '
-     'read there.'),
+     'the edition > book 2 holds <div type="textpart" subtype="chaper">, but only poems, chapters, sections and '
+     'letters are read there.'),
     ('<div type="textpart" subtype="section"><l n="1">Roma</l></div>', _SECTIONS_ARE_POEMS,
      "A section in the edition has no n."),
     (_section('1', '<l>Roma est.</l>'), _SECTIONS_ARE_POEMS, "A line in the edition > section 1 has no n."),
@@ -648,16 +656,16 @@ def test_the_books_of_a_printed_volume_are_the_edition_s_cited_straight_through_
 @pytest.mark.parametrize("body, error", [
     (_printed_volume('1', '<div type="textpart" subtype="index"><head>Index notarum.</head>'
                           '<p>V = Veronensis saec. V.</p></div>' + _book('1', '<p>facturusne</p>')),
-     'the edition holds <div type="textpart" subtype="index">, but only books, poems, chapters, sections and acts are '
-     'read there.'),
+     'the edition holds <div type="textpart" subtype="index">, but only books, poems, chapters, sections, acts '
+     'and letters are read there.'),
     (_printed_volume('1', 'Titus Livius' + _book('1', '<p>facturusne</p>')),
      "the edition > part 1 has text outside its parts, which isn't read."),
     (_book('1', _printed_volume('1', _chapter('1', '<p>facturusne</p>'))),
-     'the edition > book 1 holds <div type="textpart" subtype="part">, but only poems, chapters and sections are '
-     'read there.'),
+     'the edition > book 1 holds <div type="textpart" subtype="part">, but only poems, chapters, sections and '
+     'letters are read there.'),
     (_printed_volume('1', _printed_volume('2', _book('1', '<p>facturusne</p>'))),
-     'the edition holds <div type="textpart" subtype="part">, but only books, poems, chapters, sections and acts are '
-     'read there.'),
+     'the edition holds <div type="textpart" subtype="part">, but only books, poems, chapters, sections, acts '
+     'and letters are read there.'),
 ], ids=["an index in a printed volume", "a printed volume's own text", "a printed volume inside a book",
         "a printed volume inside a printed volume"])
 def test_a_printed_volume_s_index_or_text_or_one_inside_a_division_raises(body, error):
@@ -1558,11 +1566,11 @@ def test_typography_of_another_rend_raises(typography, opening_tag):
     (_poem('1', _book('1', '<l n="1">Roma</l>')), _POEMS,
      'the edition > poem 1 holds <div type="textpart" subtype="book">, but only poems are read there.'),
     (_book('1', _book('2', _poem('1', '<l n="1">Roma</l>'))), _POEMS,
-     'the edition > book 1 holds <div type="textpart" subtype="book">, but only poems, chapters and sections are read '
-     'there.'),
+     'the edition > book 1 holds <div type="textpart" subtype="book">, but only poems, chapters, sections and letters '
+     'are read there.'),
     ('<div type="textpart" subtype="speech" n="1"><p>Roma</p></div>', _POEMS,
-     'the edition holds <div type="textpart" subtype="speech">, but only books, poems, chapters, sections and acts are '
-     'read there.'),
+     'the edition holds <div type="textpart" subtype="speech">, but only books, poems, chapters, sections, acts '
+     'and letters are read there.'),
     (_poem('1', '<lg><sp><speaker>Damon</speaker><l n="1">Roma</l></sp></lg>'), _POEMS,
      "the edition > poem 1 > lg holds <sp>, which isn't read in a line group."),
     (_poem('1', '<lg><p>Roma est.</p></lg>'), _POEMS, "the edition > poem 1 > lg holds <p>, which isn't read in a line "
@@ -1584,8 +1592,8 @@ def test_typography_of_another_rend_raises(typography, opening_tag):
      'the edition > book 1 > chapter 1 holds <div type="textpart" subtype="chapter">, but only sections are read '
      'there.'),
     (_scene('1', '<sp><speaker>Sosia</speaker><l n="1">Roma</l></sp>'), _LINES_ONLY,
-     'the edition holds <div type="textpart" subtype="scene">, but only books, poems, chapters, sections and acts are '
-     'read there.'),
+     'the edition holds <div type="textpart" subtype="scene">, but only books, poems, chapters, sections, acts '
+     'and letters are read there.'),
     ('<div type="textpart" subtype="act">' + _scene('1', '<sp><l n="1">Roma</l></sp>') + '</div>', _LINES_ONLY,
      "An act in the edition has no n."),
     (_poem('1', '<sp><speaker>Sosia</speaker></sp>'), _POEMS, "the edition > poem 1 > sp has no text."),
@@ -2342,3 +2350,138 @@ def test_a_word_of_a_quote_s_a_q_s_or_a_foreign_s_rend_outside_its_closed_list_r
 ])
 def test_each_word_of_a_quote_s_or_a_q_s_closed_list_is_read(quotation):
     read_edition(_edition(_section('1', f'<p>Ait {quotation} et.</p>')), _SECTIONS, {}, {})
+
+
+def test_a_letter_s_greeting_is_its_title_and_its_dateline_a_note_with_the_when_of_its_date():
+    edition = _edition(_book('4', _letter('1', '<label rend="opener"> <seg rend="dateline">Scr. in Laterio aut '
+                                               '<placeName>Arcano Q. Ciceronis</placeName> circ. Non. Apr. a. '
+                                               '<date when="-0049">705 (49)</date>.</seg> <seg rend="salute">M. '
+                                               'CICERO S. D. SER. SVLPICIO.</seg></label>'
+                                               + _section('1', '<p>Cum ego.</p>'))
+                                  + _letter('2', '<label rend="opener"> <seg rend="dateline">Scr. in Formiano '
+                                                 '<date>v K. Apr.</date> a. 705 (49).</seg> <seg rend="salute">CICERO '
+                                                 'IMP. S. D. CAESARI IMP.</seg></label>'
+                                                 + _section('1', '<p>Ut legi.</p>'))
+                                  + _letter('3', '<head rend="align(center)" type="salutatio">Seneca Lucilio suo '
+                                                 'salutem</head>' + _section('1', '<p>Ita fac.</p>'))))
+
+    assert read_edition(edition, _BOOKS_LETTERS_AND_SECTIONS, {}, {}) == (
+        Division('BOOK', '4', (
+            Division('LETT', '1', (_title('4.1', 'M. CICERO S. D. SER. SVLPICIO.'),
+                                   Division('SECT', '1', (_paragraph('4.1.1', 'Cum ego.'),), ())),
+                     ('Scr. in Laterio aut Arcano Q. Ciceronis circ. Non. Apr. a. 705 (49).',),
+                     whens_of_the_letter_s_dateline=('-0049',)),
+            Division('LETT', '2', (_title('4.2', 'CICERO IMP. S. D. CAESARI IMP.'),
+                                   Division('SECT', '1', (_paragraph('4.2.1', 'Ut legi.'),), ())),
+                     ('Scr. in Formiano v K. Apr. a. 705 (49).',)),
+            Division('LETT', '3', (_title('4.3', 'Seneca Lucilio suo salutem'),
+                                   Division('SECT', '1', (_paragraph('4.3.1', 'Ita fac.'),), ())), ())), ()),)
+
+
+def test_a_letter_straight_in_the_edition_holds_verses_line_groups_and_paragraphs_of_its_own():
+    edition = _edition(_letter('19', '<head>Ausonius Paulino</head><p>Ausonius Paulino sal.</p><l n="1">Ver erat</l>'
+                                     '<lg><l n="2">et Roma</l></lg>') + _letter('20', '<l n="1">Roma est</l>'))
+
+    assert read_edition(edition, _LETTERS, {}, {}) == (
+        Division('LETT', '19', (_title('19', 'Ausonius Paulino'), _paragraph('19', 'Ausonius Paulino sal.'),
+                                _verse('1', '19.1', 'Ver erat'),
+                                Division('LGRP', None, (_verse('2', '19.2', 'et Roma'),), ())), ()),
+        Division('LETT', '20', (_verse('1', '20.1', 'Roma est'),), ()))
+
+
+def test_a_letter_reads_its_lost_passage_and_note_and_leaves_out_its_milestone_line_break_and_page_break():
+    edition = _edition(_letter('20', '<milestone unit="vulgate-letter" n="1"/><head>PATER AD FILIUM</head><lb/>'
+                                     '<note xml:lang="ger">Corellius überlebt Domitian um einen Tag.</note>'
+                                     '<gap reason="omitted"/><l n="1">debeo et hanc nostris</l><pb n="p.2"/>'
+                                     '<l n="2">historiam</l>'))
+
+    assert read_edition(edition, _LETTERS, {}, {}) == (Division('LETT', '20', (
+        _title('20', 'PATER AD FILIUM'), _verse('1', '20.1', LostPassage('omitted'), 'debeo et hanc nostris'),
+        _verse('2', '20.2', 'historiam')), ('Corellius überlebt Domitian um einen Tag.',),
+        (NoteToCheckAgainstThePage('20', 'Corellius überlebt Domitian um einen Tag.', ('outside any block',)),)),)
+
+
+def test_an_opener_inside_a_paragraph_is_its_text_with_its_greeting_and_the_place_where_it_ends():
+    edition = _edition(_section('3', '<p n="1"><label n="opener"><add>Theodosius Ausonio salutem.</add></label> Amor '
+                                     'meus.</p><p>Misit: <quote rend="single"><label rend="opener"> <seg '
+                                     'rend="salute">CAESAR OPPIO salutem</seg> </label> veni.</quote></p>'))
+
+    assert read_edition(edition, _SECTIONS, {}, {}) == (
+        Division('SECT', '3', (_paragraph('3', 'Theodosius Ausonio salutem. Amor meus.',
+                                          marks=(EditorialMark('addition', 0, 0, 27),),
+                                          ends_of_openers=(EndOfAnOpener(0, 27),)),
+                               _paragraph('3', 'Misit:  CAESAR OPPIO salutem  veni.',
+                                          ends_of_openers=(EndOfAnOpener(0, 29),))), ()),)
+
+
+@pytest.mark.parametrize("body, cited, error", [
+    (_letter('1', '<label rend="opener"><seg rend="dateline">Scr. Romae.</seg> <emph rend="salute">M. CICERO S. D. '
+                  'P. LENTVLO PROCOS.</emph></label>' + _section('1', '<p>Ego.</p>')), _LETTERS,
+     "the edition > letter 1 > label holds <emph>, which isn't read there."),
+    (_letter('1', '<label rend="opener">Scr. Romae. <seg rend="salute">Cicero Attico salutem</seg></label>'
+                  + _section('1', '<p>Ego.</p>')), _LETTERS,
+     "the edition > letter 1 > label has text outside its parts, which isn't read."),
+    (_letter('31', '<l n="18">ut fecere</l><label>Ausonio Paulinus</label><l n="19">Quid abdicatas</l>'), _LETTERS,
+     "the edition > letter 31 holds a <label> without a type, which the edition should give one, or the element that "
+     "it stands for."),
+    (_letter('1', '<head>Ad Atticum</head><label rend="opener"><seg rend="salute">Cicero Attico salutem</seg></label>'
+                  + _section('1', '<p>Ego.</p>')), _LETTERS,
+     "the edition > letter 1 has a title after its text or another title."),
+    (_letter('1', '<label rend="opener"><seg rend="salute">Cicero Attico salutem</seg></label><head>Ad Atticum</head>'
+                  + _section('1', '<p>Ego.</p>')), _LETTERS,
+     "the edition > letter 1 has a title after its text or another title."),
+    (_letter('1', _section('1', '<p>Ego.</p>') + '<label rend="opener"><seg rend="salute">Cicero Attico '
+                                                  'salutem</seg></label>'), _LETTERS,
+     "the edition > letter 1 has a title after its text or another title."),
+    (_section('1', '<p>Amor <label rend="opener"><seg rend="dateline">Scr. Romae.</seg></label> meus.</p>'), _SECTIONS,
+     "the edition > section 1 > p holds <seg>, which isn't read there."),
+    (_section('1', '<p>Amor <seg rend="salute">Caesar Oppio salutem</seg> meus.</p>'), _SECTIONS,
+     "the edition > section 1 > p holds <seg>, which isn't read there."),
+    (_section('1', '<l>Amor <label rend="opener"><seg rend="salute">Caesar Oppio salutem</seg></label></l>'), _SECTIONS,
+     "the edition > section 1 > l holds a <label> without a type, which the edition should give one, or the element "
+     "that it stands for."),
+    ('<label rend="opener">Diocletiano Augusto Aelius Spartianus suus sal.</label>' + _section('1', '<p>Ego.</p>'),
+     _SECTIONS,
+     "the edition holds a <label> without a type, which the edition should give one, or the element that it stands "
+     "for."),
+    (_section('1', '<label type="opener">Item eiusdem ad eundem</label><p>Postulas.</p>'), _SECTIONS,
+     "the edition > section 1 holds <label>, which isn't read in a section."),
+    (_section('1', '<p>Postulas: <label type="opener">Item eiusdem ad eundem</label> Ego.</p>'), _SECTIONS,
+     "the edition > section 1 > p holds <label>, which isn't read there."),
+], ids=["an opener's greeting in an emph", "an opener's text outside its greeting and its dateline",
+        "a label in a letter that isn't its opener", "a greeting after a heading", "a heading after a greeting",
+        "an opener after the letter's text", "a dateline inside a paragraph", "a greeting outside an opener",
+        "an opener inside a verse", "an opener straight in the edition", "an opener straight in a section",
+        "a label of the type opener inside a paragraph"])
+def test_an_opener_outside_a_letter_s_parts_and_outside_a_paragraph_s_text_or_with_other_parts_raises(body, cited,
+                                                                                                         error):
+    with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
+        read_edition(_edition(body), cited, {}, {})
+
+
+@pytest.mark.parametrize("body, error", [
+    ('<div type="textpart" subtype="letter">' + _section('1', '<p>Ego.</p>') + '</div>',
+     "A letter in the edition has no n."),
+    (_letter('1', _letter('2', _section('1', '<p>Ego.</p>'))),
+     'the edition > letter 1 holds <div type="textpart" subtype="letter">, but only sections are read there.'),
+    (_letter('1', _chapter('2', _section('1', '<p>Ego.</p>'))),
+     'the edition > letter 1 holds <div type="textpart" subtype="chapter">, but only sections are read there.'),
+], ids=["a letter without n", "a letter of letters", "a letter of chapters"])
+def test_a_letter_without_n_or_of_another_kind_of_division_than_sections_raises(body, error):
+    with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
+        read_edition(_edition(body), _LETTERS, {}, {})
+
+
+@pytest.mark.parametrize("body, error", [
+    (_letter('27', '<head>AN EUNDEM CUM ILLE AD ALIA MAGIS RESPONDERET NEQUE SE VENTURUM POL1.ICERETUR</head>'
+                   '<l n="1">discutimus, Pauline, iugum</l>'),
+     "the edition > letter 27 > head has a digit in its text, in 'VENTURUM POL1.ICERETUR', which can only be the "
+     "edition's mistake."),
+    (_letter('17', '<label rend="opener"><seg rend="salute">CICERO S. D. SER. 5VLPICIO.</seg></label>'
+                   + _section('1', '<p>Curius a me diligitur.</p>')),
+     "the edition > letter 17 > seg has a digit in its text, in 'SER. 5VLPICIO.', which can only be the edition's "
+     "mistake."),
+], ids=["a heading", "a greeting"])
+def test_a_digit_in_a_letter_s_title_raises(body, error):
+    with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
+        read_edition(_edition(body), _LETTERS, {}, {})

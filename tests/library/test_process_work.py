@@ -1808,6 +1808,88 @@ def test_the_capitals_of_a_letter_s_greeting_are_abbreviations_that_keep_their_p
         ("est", TokenType.WORD, 0), (".", TokenType.PUNCTUATION, 0)]
 
 
+_EPISTULAE = _carmina('<div type="textpart" subtype="letter" n="1"><label rend="opener"> <seg rend="dateline">Scr. '
+                      'Romae a. <date when="-0065">689 (65)</date>.</seg> <seg rend="salute">Cicero Attico '
+                      'salutem</seg></label><div type="textpart" subtype="section" n="1"><p>Ita est</p></div></div>'
+                      '<div type="textpart" subtype="letter" n="2"><div type="textpart" subtype="section" n="1">'
+                      '<p>Roma est.</p></div></div>')
+_EPISTULAE_WORK = _CARMEN_WORK._replace(cited_division_subtypes=('book', 'letter', 'section'))
+
+
+def test_a_letter_s_greeting_is_its_title_its_dateline_a_note_with_a_date_over_it_and_the_letter_starts_a_sentence(
+        monkeypatch, tmp_path):
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+
+    process_work.process_verse(_EPISTULAE, tmp_path, _EPISTULAE_WORK)
+    process_work.validate_csv_files(_EPISTULAE, tmp_path, _EPISTULAE_WORK)
+
+    assert _subdivision_rows(tmp_path) == [
+        ("BOOK", 0, None, 0, 7, "1"), ("LETT", 0, "BOOK", 0, 4, "1"), ("TITL", 0, "LETT", 0, 2, None),
+        ("SECT", 0, "LETT", 3, 4, "1"), ("PARA", 0, "SECT", 3, 4, None), ("LETT", 1, "BOOK", 5, 7, "2"),
+        ("SECT", 0, "LETT", 5, 7, "1"), ("PARA", 0, "SECT", 5, 7, None)]
+    assert pd.read_csv(tmp_path / "work_content_supplementary.csv", dtype=str).drop(
+        columns="workId").values.tolist() == [["NOTE", "0", "0", "4", "Scr. Romae a. 689 (65)."],
+                                              ["DATE", "0", "0", "4", "-0065"]]
+    contents = pd.read_csv(tmp_path / "work_contents.csv")
+    assert list(zip(contents["word"], contents["sentenceIdx"])) == [
+        ("Cicero", 0), ("Attico", 0), ("salutem", 0), ("Ita", 1), ("est", 1), ("Roma", 2), ("est", 2), (".", 2)]
+
+
+def test_a_lost_passage_in_a_dateline_is_nothing_in_its_note_and_no_token(monkeypatch, tmp_path):
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+    xml = _carmina('<div type="textpart" subtype="letter" n="9">\n<label rend="opener">\n<seg rend="dateline">Scr. '
+                   'Romae. in. Quint., <gap reason="lost" rend=" . . . "/> , ut videtur a. <date when="-0043">711 '
+                   '(43)</date>.</seg>\n<seg rend="salute">Cicero Bruto salutem</seg> </label>\n<div type="textpart" '
+                   'subtype="section" n="1">\n<p rend="align(indent)"> fungerer eo officio.</p></div></div>')
+
+    process_work.process_verse(xml, tmp_path, _EPISTULAE_WORK)
+    process_work.validate_csv_files(xml, tmp_path, _EPISTULAE_WORK)
+
+    assert pd.read_csv(tmp_path / "work_content_supplementary.csv", dtype=str).drop(
+        columns="workId").values.tolist() == [
+        ["NOTE", "0", "0", "6", "Scr. Romae. in. Quint.,  , ut videtur a. 711 (43)."], ["DATE", "0", "0", "6", "-0043"]]
+
+
+@pytest.mark.parametrize("greeting, words", [
+    ('CAESAR IMP. CICERONI IMP. salutem DIC.',
+     [("Misit", 0), (":", 0), ("CAESAR", 0), ("IMP.", 0), ("CICERONI", 0), ("IMP.", 0), ("salutem", 0), ("DIC.", 0),
+      ("recte", 1), ("auguraris", 1), (".", 1)]),
+    ('MATIVS ET TREBATIVS CICERONI IMP. salutem',
+     [("Misit", 0), (":", 0), ("MATIVS", 0), ("ET", 0), ("TREBATIVS", 0), ("CICERONI", 0), ("IMP.", 0),
+      ("salutem", 0), ("recte", 1), ("auguraris", 1), (".", 1)]),
+    ('CICERO DOLABELLAE COS. suo.',
+     [("Misit", 0), (":", 0), ("CICERO", 0), ("DOLABELLAE", 0), ("COS.", 0), ("suo", 0), (".", 0), ("recte", 1),
+      ("auguraris", 1), (".", 1)]),
+], ids=["a greeting that ends with an abbreviation", "a greeting that ends with salutem",
+        "a greeting that ends with a period"])
+def test_the_word_after_an_opener_inside_a_paragraph_starts_a_sentence_with_a_period_before_it_or_without(
+        monkeypatch, tmp_path, greeting, words):
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+    xml = _carmina(_poem("1", f'<p>Misit: <quote><label rend="opener"><seg rend="salute">{greeting}</seg></label> '
+                              f'recte auguraris.</quote></p>'))
+
+    process_work.process_verse(xml, tmp_path, _CARMEN_WORK)
+
+    contents = pd.read_csv(tmp_path / "work_contents.csv")
+    assert list(zip(contents["word"], contents["sentenceIdx"])) == words
+
+
+def test_the_word_after_an_opener_inside_a_paragraph_may_start_with_a_capital(monkeypatch, tmp_path):
+    _morpheus(monkeypatch, {"rurene": _entry("rus", ("ru_r", "e"))})
+    _macronizer_echoes(monkeypatch)
+    xml = _carmina(_poem("1", '<p>Misit: <quote><label rend="opener"><seg rend="salute">HIRTIVS CICERONI suo '
+                              'salutem</seg></label> Rurene redierim.</quote></p>'))
+
+    process_work.process_verse(xml, tmp_path, _CARMEN_WORK)
+
+    contents = pd.read_csv(tmp_path / "work_contents.csv", dtype={"properNounState": "Int64"})
+    assert list(zip(contents["word"], contents["properNounState"]))[6:] == [
+        ("Rurene", ProperNounState.NO), ("redierim", ProperNounState.NO), (".", pd.NA)]
+
+
 def test_a_list_of_words_gets_the_macronizations_of_its_words_and_not_of_the_et_between_them(monkeypatch):
     _macronizer_answers(monkeypatch, [("et", "et", 0), (" ", " ", 0), ("Levis", "Lēvis", 0), (" ", " ", 0),
                                       ("et", "et", 0), (" ", " ", 0), ("Venere", "Venere", 2)])
@@ -3093,7 +3175,8 @@ def _labelled_subdivisions(*rows):
 _EVERY_TYPE_LABELLED_AS_THE_EDITION = [("b1", "BOOK", "appendix", None), ("p1", "POEM", "14a", "b1"),
                                        ("p2", "PROL", "prologus", "b1"), ("p3", "EPIL", "epilogus", "b1"),
                                        ("c1", "CHAP", "1", None), ("s1", "SECT", "1", "c1"), ("a2", "ACT", "1", None),
-                                       ("s2", "SCEN", "pr", "a2"), ("v1", "VERS", "3ff", "p1"),
+                                       ("s2", "SCEN", "pr", "a2"), ("l1", "LETT", "11A", "b1"),
+                                       ("v1", "VERS", "3ff", "p1"),
                                        ("t1", "TITL", None, "p1"), ("a1", "PARA", None, "s1")]
 
 
@@ -3101,7 +3184,7 @@ _EVERY_TYPE_LABELLED_AS_THE_EDITION = [("b1", "BOOK", "appendix", None), ("p1", 
     (_labelled_subdivisions(*_EVERY_TYPE_LABELLED_AS_THE_EDITION), []),
     (_labelled_subdivisions(("v1", "VERS", None, None)), ["VERS v1 has no editionLabel."]),
     (_labelled_subdivisions(("t1", "TITL", "1", None)),
-     ["TITL t1 has an editionLabel, which only BOOK, POEM, PROL, EPIL, CHAP, SECT, ACT, SCEN, VERS have."]),
+     ["TITL t1 has an editionLabel, which only BOOK, POEM, PROL, EPIL, CHAP, SECT, ACT, SCEN, LETT, VERS have."]),
     (_labelled_subdivisions(("a1", "PARA", None, None), ("v1", "VERS", None, "a1"), ("g1", "LGRP", None, "a1"),
                             ("v2", "VERS", None, "g1")), []),
     (_labelled_subdivisions(("p1", "POEM", "1", None), ("g1", "LGRP", None, "p1"), ("v1", "VERS", None, "g1")),
@@ -3109,7 +3192,7 @@ _EVERY_TYPE_LABELLED_AS_THE_EDITION = [("b1", "BOOK", "appendix", None), ("p1", 
     (_labelled_subdivisions(("s1", "SECT", "1", None), ("v1", "VERS", None, "s1"), ("c1", "CHAP", "1", None),
                             ("g1", "LGRP", None, "c1"), ("v2", "VERS", None, "g1")), []),
     (_labelled_subdivisions(("s1", "SECT", "1", None), ("v1", "VERS", "1", "s1")),
-     ["VERS v1 has an editionLabel, which only BOOK, POEM, PROL, EPIL, CHAP, SECT, ACT, SCEN, VERS have."]),
+     ["VERS v1 has an editionLabel, which only BOOK, POEM, PROL, EPIL, CHAP, SECT, ACT, SCEN, LETT, VERS have."]),
 ], ids=["every type", "a verse without one", "a title with one", "verses inside a paragraph without one",
         "a verse in a line group of a poem without one",
         "verses straight in a section and in a line group of a chapter without one", "a verse in a section with one"])

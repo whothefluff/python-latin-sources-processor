@@ -15,11 +15,12 @@ _XML_LANG = '{http://www.w3.org/XML/1998/namespace}lang'
 _LANGUAGE_CODES_BY_XML_LANG = {'grc': 'grc', 'greek': 'grc', 'latpunic': 'xpu-Latn'}
 
 _DIVISION_KINDS_BY_HOLDER: Dict[str, Tuple[str, ...]] = {
-    'edition': ('book', 'poem', 'chapter', 'section', 'act'),
-    'book': ('poem', 'chapter', 'section'),
+    'edition': ('book', 'poem', 'chapter', 'section', 'act', 'letter'),
+    'book': ('poem', 'chapter', 'section', 'letter'),
     'poem': ('poem',),
     'chapter': ('section',),
     'act': ('scene',),
+    'letter': ('section',),
 }
 _PARTS_BY_DIVISION_KIND: Dict[str, Tuple[str, ...]] = {
     'edition': ('div', 'l', 'sp', 'gap', 'milestone', 'lb', 'pb'),
@@ -29,18 +30,20 @@ _PARTS_BY_DIVISION_KIND: Dict[str, Tuple[str, ...]] = {
     'section': ('head', 'l', 'lg', 'p', 'quote', 'cit', 'gap', 'note', 'milestone', 'lb', 'pb'),
     'act': ('head', 'div', 'note', 'milestone', 'lb', 'pb'),
     'scene': ('head', 'sp', 'l', 'gap', 'note', 'milestone', 'lb', 'pb'),
+    'letter': ('head', 'label', 'div', 'l', 'lg', 'p', 'gap', 'note', 'milestone', 'lb', 'pb'),
     'lg': ('head', 'l', 'lg', 'gap', 'note', 'milestone', 'lb', 'pb'),
     'sp': ('speaker', 'l', 'lg', 'p', 'gap', 'note', 'milestone', 'lb', 'pb'),
 }
 _DIVISION_TYPES_BY_KIND = {'book': 'BOOK', 'poem': 'POEM', 'chapter': 'CHAP', 'section': 'SECT', 'act': 'ACT',
-                           'scene': 'SCEN', 'lg': 'LGRP', 'sp': 'SPCH'}
+                           'scene': 'SCEN', 'letter': 'LETT', 'lg': 'LGRP', 'sp': 'SPCH'}
 _DIVISION_KIND_NAMES = {'edition': 'edition', 'book': 'book', 'poem': 'poem', 'chapter': 'chapter',
-                        'section': 'section', 'act': 'act', 'scene': 'scene', 'lg': 'line group', 'sp': 'speech'}
+                        'section': 'section', 'act': 'act', 'scene': 'scene', 'letter': 'letter', 'lg': 'line group',
+                        'sp': 'speech'}
 #: Every edition means these subtypes the same way
 _POEM_TYPES_BY_FOLDED_SUBTYPE = {'satire': 'POEM', 'prologue': 'PROL', 'preface': 'PROL'}
 #: Nothing of the work's: the edition cites the books inside a printed volume straight through it
 _PRINTED_VOLUME_SUBTYPE = 'part'
-_NUMBERED_DIVISION_KINDS = ('book', 'poem', 'chapter', 'section', 'act', 'scene')
+_NUMBERED_DIVISION_KINDS = ('book', 'poem', 'chapter', 'section', 'act', 'scene', 'letter')
 _DIVISION_KINDS_TYPED_BY_N = ('poem', 'act')
 _DIVISION_KINDS_BY_TYPE = {_DIVISION_TYPES_BY_KIND[kind]: kind for kind in _NUMBERED_DIVISION_KINDS}
 _BLOCK_TYPES_BY_TAG = {'head': 'TITL', 'speaker': 'TITL', 'l': 'VERS', 'p': 'PARA'}
@@ -87,6 +90,9 @@ _LEFT_OUT_TAGS = ('milestone', 'pb', 'space')
 #: A note may be in any language, and a heading in a language that isn't read becomes a note
 _READ_IN_ANY_LANGUAGE_TAGS = ('head', 'note')
 _LABEL_TAGS = ('label',)
+_SEGMENT_TAGS = ('seg',)
+_GREETING_REND = 'salute'
+_DATELINE_REND = 'dateline'
 _INLINE_TAGS = (*_READ_AS_TEXT_TAGS, *_QUOTATION_TAGS, *_READ_EACH_IN_ITS_OWN_WAY_TAGS, *_LEFT_OUT_TAGS, *_LABEL_TAGS)
 _INLINE_TAGS_OF_A_PARAGRAPH = (*_INLINE_TAGS, *_BLOCK_INSIDE_A_PARAGRAPH_TYPES_BY_TAG)
 _INLINE_TAGS_BY_TYPE_OF_A_BLOCK_INSIDE_A_PARAGRAPH = {'VERS': _INLINE_TAGS,
@@ -216,6 +222,12 @@ class SourceOfTheWordsAfter(NamedTuple):
     place: int
 
 
+class EndOfAnOpener(NamedTuple):
+    """Where an opener ends in a paragraph's text: a place in one of the paragraph's pieces"""
+    piece: int
+    place: int
+
+
 class CodeSwitch(NamedTuple):
     """A passage of a block's text in another language than Latin"""
     language: str
@@ -314,6 +326,7 @@ class TextBlock(NamedTuple):
     sources_of_the_words_after: Tuple[SourceOfTheWordsAfter, ...] = ()
     nested_blocks: Tuple[NestedBlock, ...] = ()
     indents: Tuple[Indent, ...] = ()
+    ends_of_openers: Tuple[EndOfAnOpener, ...] = ()
 
     @property
     def name(self) -> str:
@@ -366,7 +379,7 @@ class QuotedParts(NamedTuple):
 
 
 class Division(NamedTuple):
-    """A book, poem, prologue, epilogue, chapter, section, act, scene, line group or speech"""
+    """A book, poem, prologue, epilogue, chapter, section, act, scene, letter, line group or speech"""
     typ: str
     edition_label: str | None
     parts: Tuple[Union['Division', TextBlock], ...]
@@ -374,6 +387,7 @@ class Division(NamedTuple):
     notes_to_check_against_the_page: Tuple[NoteToCheckAgainstThePage, ...] = ()
     code_switch_language: str | None = None
     quoted_parts: Tuple[QuotedParts, ...] = ()
+    whens_of_the_letter_s_dateline: Tuple[str, ...] = ()
 
     @property
     def title(self) -> TextBlock | None:
@@ -395,6 +409,7 @@ class _MarkedText(NamedTuple):
     code_switch_element: ET.Element | None = None
     rendition_typed_with_characters: str | None = None
     source_of_the_words_after: str | None = None
+    ends_an_opener: bool = False
 
 
 class _QuotationChains(NamedTuple):
@@ -459,6 +474,7 @@ class _JoinedText(NamedTuple):
     sources_of_the_words_after: Tuple[SourceOfTheWordsAfter, ...]
     edges_of_nested_blocks: Tuple[_PlacedEdgeOfANestedBlock, ...]
     edges_of_indents: Tuple[_PlacedEdgeOfAnIndent, ...]
+    ends_of_openers: Tuple[EndOfAnOpener, ...]
 
 
 def read_edition(root: ET.Element, cited_division_subtypes: Tuple[str, ...], types_by_n: Dict[str, str],
@@ -624,7 +640,8 @@ def _division(element: ET.Element, kind: str, where: str, cited: Tuple[str, ...]
                             division_types_by_subtype_used_for_another_kind, chains,
                             in_a_code_switch or language is not None, verses_are_quoted, in_greek)
     return Division(typ, n if kind in _NUMBERED_DIVISION_KINDS else None, read.parts, read.notes,
-                    read.notes_to_check_against_the_page, language, read.quoted_parts)
+                    read.notes_to_check_against_the_page, language, read.quoted_parts,
+                    read.whens_of_the_letter_s_dateline)
 
 
 def _language_of_a_code_switch(element: ET.Element, in_a_code_switch: bool, where: str) -> str | None:
@@ -660,6 +677,7 @@ class _PartsAndNotes(NamedTuple):
     notes: Tuple[str, ...]
     notes_to_check_against_the_page: Tuple[NoteToCheckAgainstThePage, ...]
     quoted_parts: Tuple[QuotedParts, ...]
+    whens_of_the_letter_s_dateline: Tuple[str, ...]
 
 
 def _parts_and_notes(children: List[ET.Element], holder: str, where: str, cited: Tuple[str, ...],
@@ -668,7 +686,7 @@ def _parts_and_notes(children: List[ET.Element], holder: str, where: str, cited:
                      in_a_code_switch: bool,
                      verses_are_quoted: bool = False, in_greek: bool = False) -> _PartsAndNotes:
     """Returns the divisions and blocks that the children of the edition or of a division are, its title first, with
-    the blocks of the quotations that it reads through, its notes, and its notes to check against the page"""
+    the blocks of the quotations that it reads through, its notes, its notes to check against the page and its dates"""
     _raise_on_parts_not_read(children, holder, where)
     division_kind = _single_division_kind_held(children, holder, where, division_types_by_subtype_used_for_another_kind)
     part_with_the_division_s_own_text = next(
@@ -681,10 +699,11 @@ def _parts_and_notes(children: List[ET.Element], holder: str, where: str, cited:
     parts: List[Union[Division, TextBlock]] = []
     notes: List[str] = []
     notes_to_check_against_the_page: List[NoteToCheckAgainstThePage] = []
-    # A speaker, or the headings in a row before the first part, but not the ones that become notes
+    # A speaker, a letter's greeting, or the headings in a row before the first part, but not the ones that become notes
     title_elements: List[ET.Element] = []
     lost_passages_before_the_first_block: List[LostPassage] = []
     quoted_parts: List[QuotedParts | None] = []
+    whens_of_the_letter_s_dateline: List[str] = []
 
     def read(child: ET.Element, child_in_a_code_switch: bool, child_in_greek: bool):
         tag = _tag(child)
@@ -708,9 +727,11 @@ def _parts_and_notes(children: List[ET.Element], holder: str, where: str, cited:
         elif tag == 'head' and _is_in_a_language_not_read(child):
             notes.append(''.join(child.itertext()).strip())
         elif tag in ('head', 'speaker'):
-            if parts or lost_passages_before_the_first_block or tag == 'speaker' and title_elements:
-                raise ValueError(f"{where} has a title after its text or another title.")
-            title_elements.append(child)
+            add_to_the_title(child)
+        elif _is_an_opener(child):
+            read_the_opener(child)
+        elif tag in _LABEL_TAGS:
+            raise _not_read(child, where, f"in {_name_with_its_article(_DIVISION_KIND_NAMES[holder])}")
         elif tag in ('div', 'lg', 'sp') and lost_passages_before_the_first_block:
             raise _lost_passage_of_no_block(where)
         elif tag == 'div':
@@ -728,6 +749,26 @@ def _parts_and_notes(children: List[ET.Element], holder: str, where: str, cited:
             lost_passages_before_the_first_block.clear()
         elif tag in _QUOTATIONS_READ_THROUGH_TAGS:
             read_through(child, child_in_a_code_switch, child_in_greek)
+
+    def add_to_the_title(element: ET.Element):
+        """Adds a heading to the headings before it, or else takes the element for the whole title"""
+        is_a_heading_after_headings = _tag(element) == 'head' and all(_tag(each) == 'head' for each in title_elements)
+        if parts or lost_passages_before_the_first_block or title_elements and not is_a_heading_after_headings:
+            raise ValueError(f"{where} has a title after its text or another title.")
+        title_elements.append(element)
+
+    def read_the_opener(opener: ET.Element):
+        """Reads a letter's greeting as its title, and its dateline as its note, with the when of each date in it"""
+        opener_s_where = f"{where} > {_tag(opener)}"
+        for part in _children(opener, opener_s_where):
+            if _is_a_greeting(part):
+                add_to_the_title(part)
+            elif _is_a_dateline(part):
+                notes.append(_note_text(part, opener_s_where))
+                whens_of_the_letter_s_dateline.extend(
+                    when for date in part.iter(f'{_TEI}date') if (when := date.get('when')) is not None)
+            else:
+                raise _not_read(part, opener_s_where, 'there')
 
     def read_through(quotation: ET.Element, quotation_in_a_code_switch: bool, quotation_in_greek: bool):
         """Reads the verses and paragraphs of the quotation as the division's, or a quote of text as a paragraph"""
@@ -774,12 +815,13 @@ def _parts_and_notes(children: List[ET.Element], holder: str, where: str, cited:
     if title_elements:
         parts.insert(0, _block(title_elements, 'TITL', where, cited, chains, in_a_code_switch,
                                cast(TextBlock, first_said).reference
-                               if title_takes_the_first_block_s_reference else None))
+                               if title_takes_the_first_block_s_reference else None,
+                               is_a_letter_s_title=holder == 'letter'))
     places_after_the_title = len(title_elements[:1])
     return _PartsAndNotes(tuple(parts), tuple(notes), tuple(notes_to_check_against_the_page), tuple(
         each._replace(first_part=each.first_part + places_after_the_title,
                       last_part=each.last_part + places_after_the_title)
-        for each in quoted_parts if each is not None))
+        for each in quoted_parts if each is not None), tuple(whens_of_the_letter_s_dateline))
 
 
 def _is_a_lost_line(element: ET.Element) -> bool:
@@ -806,7 +848,7 @@ def _blocks_said(parts: Sequence[Union[Division, TextBlock]]) -> Iterator[TextBl
 def _block(elements: Sequence[ET.Element], typ: str, where: str, cited: Tuple[str, ...], chains: _QuotationChains,
            in_a_code_switch: bool, reference: str | None = None,
            lost_passages_before: Tuple[LostPassage, ...] = (), is_quoted: bool = False,
-           in_greek: bool = False) -> TextBlock:
+           in_greek: bool = False, is_a_letter_s_title: bool = False) -> TextBlock:
     """Returns the block of the element, or of a title's headings in a row with a space between each two, with the
     reference given, or else one made of what's cited and a verse's n, and with the lost passages given at its start"""
     element = elements[0]
@@ -849,7 +891,7 @@ def _block(elements: Sequence[ET.Element], typ: str, where: str, cited: Tuple[st
                          f"{_words_around(letter_against_a_code_switch)!r}, which isn't read yet.")
     texts = tuple(piece for piece in joined.pieces if isinstance(piece, str))
     digit = _DIGIT_WITH_THE_WORDS_AROUND_IT.search(' '.join(texts))
-    if typ in _BLOCK_TYPES_NO_EDITION_PRINTS_A_DIGIT_IN and digit is not None:
+    if (typ in _BLOCK_TYPES_NO_EDITION_PRINTS_A_DIGIT_IN or is_a_letter_s_title) and digit is not None:
         raise ValueError(f"{where} has a digit in its text, in {digit.group()!r}, which can only be the edition's "
                          f"mistake.")
     pieces_of_latin = () if in_a_code_switch else joined.pieces
@@ -921,7 +963,7 @@ def _block(elements: Sequence[ET.Element], typ: str, where: str, cited: Tuple[st
     return TextBlock(typ, n, reference, joined.pieces, is_deleted, joined.notes, marks, numerals, expansions,
                      joined.added_quotation_marks, regularized_spellings, notes_to_check_against_the_page, misprints,
                      code_switches, renditions, work_titles, dates, citations, joined.sources_of_the_words_after,
-                     nested_blocks, indents)
+                     nested_blocks, indents, joined.ends_of_openers)
 
 
 def _inline_of_a_block(element: ET.Element, read: ET.Element, where: str, tags: Tuple[str, ...],
@@ -1286,9 +1328,15 @@ def _inline(element: ET.Element, where: str, tags: Tuple[str, ...], chains: _Quo
     without its expansion, and so is a word without the regularized spelling beside it, a misprint is read as its
     correction, and a quotation has the places of the marks that open and close its chain."""
     pieces: _InlinePieces = [_MarkedText(element.text or '')]
+    is_a_paragraph_s_text = tags == _INLINE_TAGS_OF_A_PARAGRAPH
     for child in element:
         tag = _tag(child)
-        if tag not in tags or tag in _LABEL_TAGS and not _is_a_label_of_another_numbering(child) \
+        is_a_paragraph_s_opener = _is_an_opener(child) and is_a_paragraph_s_text
+        is_a_paragraph_s_opener_or_greeting = (is_a_paragraph_s_opener
+                                               or _is_a_greeting(child) and _is_an_opener(element))
+        if tag not in tags and not is_a_paragraph_s_opener_or_greeting \
+                or tag in _LABEL_TAGS and not _is_a_label_of_another_numbering(child) \
+                and not is_a_paragraph_s_opener_or_greeting \
                 or tag in _CODE_SWITCH_FOREIGN_TAGS and child.get(_XML_LANG) not in _LANGUAGE_CODES_BY_XML_LANG \
                 or _is_a_verse_outside_its_holders(child, element) \
                 or _is_a_paragraph_outside_a_quotation(child, element):
@@ -1309,7 +1357,7 @@ def _inline(element: ET.Element, where: str, tags: Tuple[str, ...], chains: _Quo
         read_in_a_code_switch = in_a_code_switch or is_a_code_switch
         is_rendered = _rendition_of(child) is not None or bool(_renditions_read_as_text_of(child))
         read: _InlinePieces
-        if tag in _READ_AS_TEXT_TAGS:
+        if tag in _READ_AS_TEXT_TAGS or is_a_paragraph_s_opener_or_greeting:
             marking_tags = _READ_AS_MARKED_TEXT_IN_A_CODE_SWITCH_TAGS if read_in_a_code_switch \
                 else _READ_AS_MARKED_TEXT_TAGS
             is_a_numeral = tag == 'num' and not read_in_a_code_switch
@@ -1322,8 +1370,9 @@ def _inline(element: ET.Element, where: str, tags: Tuple[str, ...], chains: _Quo
                 raise ValueError(f"{where} holds <{tag} rend=\"{child.get('rend')}\"> around {text_read!r}, but only "
                                  f"a numeral's letters are read under an overline or in a box.")
             if _is_indented(child):
-                read = _indented(read, f"{where} > {tag}",
-                                 is_in_a_paragraph_s_text=tags == _INLINE_TAGS_OF_A_PARAGRAPH)
+                read = _indented(read, f"{where} > {tag}", is_in_a_paragraph_s_text=is_a_paragraph_s_text)
+            if is_a_paragraph_s_opener:
+                read.append(_MarkedText('', ends_an_opener=True))
         elif tag in _QUOTATION_TAGS:
             read = [_marked_by(piece, child) if is_rendered else piece
                     for piece in _quoted(child, where, tags, chains, read_in_a_code_switch)]
@@ -1430,6 +1479,18 @@ def _lost_passage(gap: ET.Element, where: str) -> LostPassage:
 
 def _is_a_label_of_another_numbering(label: ET.Element) -> bool:
     return (label.get('type') or '').startswith('alt_') or label.get('place') == 'margin'
+
+
+def _is_an_opener(element: ET.Element) -> bool:
+    return _tag(element) in _LABEL_TAGS and 'opener' in (element.get('rend'), element.get('n'))
+
+
+def _is_a_greeting(element: ET.Element) -> bool:
+    return _tag(element) in _SEGMENT_TAGS and element.get('rend') == _GREETING_REND
+
+
+def _is_a_dateline(element: ET.Element) -> bool:
+    return _tag(element) in _SEGMENT_TAGS and element.get('rend') == _DATELINE_REND
 
 
 def _not_read(element: ET.Element, where: str, place: str) -> ValueError:
@@ -1551,6 +1612,7 @@ def _joined(inline_pieces: _InlinePieces) -> _JoinedText:
     sources_of_the_words_after: List[SourceOfTheWordsAfter] = []
     edges_of_nested_blocks: List[_PlacedEdgeOfANestedBlock] = []
     edges_of_indents: List[_PlacedEdgeOfAnIndent] = []
+    ends_of_openers: List[EndOfAnOpener] = []
     for position, inline_piece in enumerate(inline_pieces):
         last = joined[-1] if joined else None
         if isinstance(inline_piece, _InlineNote):
@@ -1579,6 +1641,8 @@ def _joined(inline_pieces: _InlinePieces) -> _JoinedText:
         if source_of_the_words_after is not None:
             piece, place = (len(joined) - 1, len(last)) if isinstance(last, str) else (len(joined), 0)
             sources_of_the_words_after.append(SourceOfTheWordsAfter(source_of_the_words_after, piece, place))
+        if isinstance(inline_piece, _MarkedText) and inline_piece.ends_an_opener:
+            ends_of_openers.append(EndOfAnOpener(*_place_of_an_edge(joined, starts=True)))
         if isinstance(inline_piece, _MarkedText) and inline_piece.text:
             index, end = len(joined) - 1, len(cast(str, joined[-1]))
             for element in inline_piece.marking:
@@ -1598,7 +1662,8 @@ def _joined(inline_pieces: _InlinePieces) -> _JoinedText:
     return _JoinedText(tuple(joined), _ranges(ranges_by_element_id_and_piece), tuple(notes),
                        tuple(added_quotation_marks), tuple(texts_and_shapes_of_notes_to_check_against_the_page),
                        _ranges(ranges_by_code_switch_id_and_piece), tuple(renditions_typed_with_characters),
-                       tuple(sources_of_the_words_after), tuple(edges_of_nested_blocks), tuple(edges_of_indents))
+                       tuple(sources_of_the_words_after), tuple(edges_of_nested_blocks), tuple(edges_of_indents),
+                       tuple(ends_of_openers))
 
 
 def _place_of_an_edge(joined: List[Union[str, LostPassage]], starts: bool) -> Tuple[int, int]:

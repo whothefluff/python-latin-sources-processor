@@ -429,17 +429,19 @@ def _process_text_segments(
         tagged_numerals: Set[int],
         idxs_in_another_language: Set[int],
         idxs_that_start_a_nested_block: Set[int],
+        idxs_that_follow_an_opener: Set[int],
 ) -> Tuple[int, int, int, bool, bool]:
     """
     Two independent context flags are threaded through, on purpose:
 
     - is_capitalization_forgivable: poetic convention capitalizes a line's first
       word regardless of grammar. Reset by the caller at the start of every
-      line/head, and here at the first token of a block inside a paragraph. Only
-      feeds the proper-noun heuristic.
+      line/head, and here at the first token of a block inside a paragraph and
+      at the token after an opener. Only feeds the proper-noun heuristic.
     - starts_new_sentence: real sentence boundary, driven only by actual
-      terminal punctuation (plus a forced reset at book/poem starts). NOT reset
-      per verse line — Latin verse sentences routinely run over several lines.
+      terminal punctuation and the end of an opener (plus a forced reset at
+      book/poem starts). NOT reset per verse line — Latin verse sentences
+      routinely run over several lines.
     """
     prev_word_was_capitalized = False
 
@@ -447,6 +449,10 @@ def _process_text_segments(
 
         if fragment_index in idxs_that_start_a_nested_block:
             is_capitalization_forgivable = True
+
+        if fragment_index in idxs_that_follow_an_opener:
+            is_capitalization_forgivable = True
+            starts_new_sentence = True
 
         if starts_new_sentence:
             sentence_idx += 1
@@ -864,7 +870,7 @@ class _Numbering:
         self.subdivisions.append(row)
         if title is not None:
             self.rows_named_by_title[id(title)] = row
-        if division.typ in ('POEM', 'PROL', 'EPIL'):
+        if division.typ in ('POEM', 'PROL', 'EPIL', 'LETT'):
             self.next_block_starts_sentence = True
         is_textpart = division.typ not in ('LGRP', 'SPCH')
         if is_textpart:
@@ -879,6 +885,8 @@ class _Numbering:
             self.add_supplementary("LANG", from_index, to_index, code_switch_language)
         for note in division.notes:
             self.add_supplementary("NOTE", from_index, to_index, note)
+        for when in division.whens_of_the_letter_s_dateline:
+            self.add_supplementary("DATE", from_index, to_index, when)
         for quoted in division.quoted_parts:
             self.add_rows_of_quoted_parts(quoted, token_ranges[quoted.first_part].first,
                                           token_ranges[quoted.last_part].last)
@@ -1063,6 +1071,8 @@ class _Numbering:
             {first + position for position in tagged_numeral_positions},
             self.idxs_in_another_language,
             {nested_row[6] for _, nested_row in nested_rows},
+            {first + _position_of_the_token_after(places_of_segments, (end.piece, end.place))
+             for end in block.ends_of_openers},
         )
         self.lengths_of_numerals_by_idx_of_the_word_that_each_starts.update(
             (first + position, length)
@@ -1582,7 +1592,8 @@ def check_seq_unique_ints_from_0(errors, df, f_name, column_name, group_columns=
                 errors.append(f"Column '{column_name}' does not contain sequential integers starting from 0.")
 
 
-SUBDIVISION_TYPES_WITH_EDITION_LABELS = ('BOOK', 'POEM', 'PROL', 'EPIL', 'CHAP', 'SECT', 'ACT', 'SCEN', 'VERS')
+SUBDIVISION_TYPES_WITH_EDITION_LABELS = ('BOOK', 'POEM', 'PROL', 'EPIL', 'CHAP', 'SECT', 'ACT', 'SCEN', 'LETT',
+                                         'VERS')
 
 
 def check_subdivision_numbers(errors, work_content_subdivisions_df):
@@ -1815,11 +1826,20 @@ _XML_LANG = '{http://www.w3.org/XML/1998/namespace}lang'
 _TAGS_LEFT_OUT_OF_THE_TEXT = (f'{_TEI}note', f'{_TEI}expan', f'{_TEI}bibl')
 
 
-def _elements_outside_notes(element: ET.Element) -> Iterator[ET.Element]:
+def _elements_outside_notes_and_datelines(element: ET.Element) -> Iterator[ET.Element]:
+    """A letter's dateline is a note of its letter's"""
     yield element
     for child in element:
-        if child.tag != f'{_TEI}note':
-            yield from _elements_outside_notes(child)
+        if child.tag != f'{_TEI}note' and not _is_a_dateline(child):
+            yield from _elements_outside_notes_and_datelines(child)
+
+
+def _is_a_greeting(element: ET.Element) -> bool:
+    return element.tag == f'{_TEI}seg' and element.get('rend') == 'salute'
+
+
+def _is_a_dateline(element: ET.Element) -> bool:
+    return element.tag == f'{_TEI}seg' and element.get('rend') == 'dateline'
 
 
 def _body_of(root: ET.Element) -> ET.Element:
@@ -1827,9 +1847,10 @@ def _body_of(root: ET.Element) -> ET.Element:
     return cast(ET.Element, root.find(f'{_TEI}text/{_TEI}body'))
 
 
-def _gaps_outside_notes(root: ET.Element) -> List[ET.Element]:
-    """Leaves out the header, which isn't the edition's text, and notes, whose gaps are part of the note's text"""
-    return [element for element in _elements_outside_notes(_body_of(root)) if element.tag == f'{_TEI}gap']
+def _gaps_outside_notes_and_datelines(root: ET.Element) -> List[ET.Element]:
+    """Leaves out the header, which isn't the edition's text, and notes and datelines, whose gaps are part of a note's
+    text"""
+    return [element for element in _elements_outside_notes_and_datelines(_body_of(root)) if element.tag == f'{_TEI}gap']
 
 
 class _ExpectedAddedMark(NamedTuple):
@@ -1911,7 +1932,7 @@ def _is_a_paragraph_of_an_indented_quote(element: ET.Element) -> bool:
     """An indented quote that holds no block"""
     return _is_an_indented_quote(element) and not any(
         each.tag in _BLOCKS_INSIDE_A_PARAGRAPH or _is_an_indented_quote(each)
-        for each in itertools.islice(_elements_outside_notes(element), 1, None))
+        for each in itertools.islice(_elements_outside_notes_and_datelines(element), 1, None))
 
 
 def _is_an_indented_quote(element: ET.Element) -> bool:
@@ -2002,15 +2023,15 @@ class _ExpectedBlock(NamedTuple):
 
 
 def _blocks_outside_notes(body: ET.Element) -> Iterator[Tuple[ET.Element, int | None, ET.Element, bool]]:
-    """Yields each verse, paragraph, title and speaker with the id of the <div> that holds it, the element that it
-    stands in, and whether that element is in a code-switch. A heading in a language that isn't read is no title"""
+    """Yields each verse, paragraph, title and speaker with the id of its <div>, the element that it stands in, and
+    whether that element is in a code-switch. A heading in a language not read is no title, and a greeting is one"""
     def walk(element: ET.Element, div_id: int | None,
              in_a_code_switch: bool) -> Iterator[Tuple[ET.Element, int | None, ET.Element, bool]]:
         for child in element:
             is_heading = child.tag == f'{_TEI}head'
             is_block = child.tag in (f'{_TEI}l', f'{_TEI}p', f'{_TEI}speaker') and not _is_a_lost_line(child) \
                 or is_heading and _is_in_a_language_read(child) and element.get('type') != 'edition' \
-                or _is_a_quote_of_text(child)
+                or _is_a_quote_of_text(child) or _is_a_greeting(child)
             if is_block:
                 yield child, div_id, element, in_a_code_switch
             elif child.tag != f'{_TEI}note' and not is_heading:
@@ -2078,7 +2099,7 @@ def _lost_passages_beside_blocks(body: ET.Element) -> _LostPassagesBesideBlocks:
     """A lost passage straight in a division belongs to the verse or the paragraph right before it, or, where no part of
     its division stands before it, to the first part after it if that's a verse or a paragraph"""
     beside = _LostPassagesBesideBlocks({}, {})
-    for holder in _elements_outside_notes(body):
+    for holder in _elements_outside_notes_and_datelines(body):
         if holder.tag not in _HOLDERS_OF_BLOCKS:
             continue
         part_before: ET.Element | None = None
@@ -2360,7 +2381,7 @@ def _character_at(items: Sequence[_ExpectedItemOrEdge], position: int) -> str:
 
 
 def validate_gap_tags(errors, xml_string, subdivisions, contents, supp_entries):
-    gap_tags = _gaps_outside_notes(ET.fromstring(xml_string))
+    gap_tags = _gaps_outside_notes_and_datelines(ET.fromstring(xml_string))
     gap_indices = [content['idx'] for content in contents if pd.isnull(content['word'])]
 
     if len(gap_tags) != len(gap_indices):
@@ -2388,7 +2409,8 @@ def validate_gap_tags(errors, xml_string, subdivisions, contents, supp_entries):
                 f"found {len(matching_supp_entries)}")
 
 
-_BLOCK_TYPES_BY_TAG = {f'{_TEI}l': 'VERS', f'{_TEI}p': 'PARA', f'{_TEI}head': 'TITL', f'{_TEI}speaker': 'TITL'}
+_BLOCK_TYPES_BY_TAG = {f'{_TEI}l': 'VERS', f'{_TEI}p': 'PARA', f'{_TEI}head': 'TITL', f'{_TEI}speaker': 'TITL',
+                       f'{_TEI}seg': 'TITL'}
 
 
 def validate_blocks(errors, xml_string, subdivisions, contents, work: WorkConfiguration):
