@@ -18,9 +18,10 @@ _CARMEN_FILES = Path(__file__).parent / 'fixtures' / 'carmen'
 _CARMEN_LETTERS = LetterConvention(uv_lowercase="uv", uv_capitals="UV", ij_lowercase="i", ij_capitals="I")
 _CARMEN_WORK = process_work.WorkConfiguration(
     edition_urn='urn:cts:latinLit:fict001.fict001.fict-lat1',
-    cited_division_subtypes=('book', 'poem'), types_by_n={}, types_by_subtype={},
-    letter_convention=_CARMEN_LETTERS, spellings_by_printed_word={}, token_overrides={}, expansions={},
-    printed_macronizations={}, cited_works={}, unsettled_printed_marks={}, quotations_inside_printed_marks={},
+    cited_division_subtypes=('book', 'poem'), types_by_n={}, division_types_by_subtype_used_for_another_kind={},
+    letter_convention=_CARMEN_LETTERS, spellings_beyond_the_letter_convention_by_printed_word={}, token_overrides={},
+    expansions={}, macronizations_of_words_printed_short={}, cited_edition_urns_by_idx_of_the_title_s_first_token={},
+    unsettled_printed_marks={}, quotations_inside_printed_marks_by_idx_of_the_opening_mark={},
     notes_checked_against_the_page=[], proper_noun_overrides={},
     author_abbreviations=('Fict.',),
     work_about_file=str(_CARMEN_FILES / 'work_about.txt'), author_about_file=str(_CARMEN_FILES / 'author_about.txt'),
@@ -130,7 +131,7 @@ def test_a_word_gets_what_the_letters_of_its_work_give_it_whatever_another_work_
 
 @pytest.mark.parametrize("stem, suffix, expected", [("ob:jurg", "a_bat", "objurgabat"), ("vi^r", "*", "vir")])
 def test_surface_forms_leave_out_the_prefix_and_empty_suffix_marks(stem, suffix, expected):
-    assert process_work._surface_forms(_morpheus_xml([(stem, suffix)])) == {expected}
+    assert process_work._lowercase_surface_forms_without_morpheus_marks(_morpheus_xml([(stem, suffix)])) == {expected}
 
 
 @pytest.mark.parametrize("word, expected", [("obiurgabat", "objurgabat"), ("Obiurgabat", "Objurgabat")])
@@ -544,7 +545,7 @@ _GRAECA = """<TEI xmlns="http://www.tei-c.org/ns/1.0">
   </div></body></text>
 </TEI>"""
 _GRAECA_WORK = _CARMEN_WORK._replace(cited_division_subtypes=('book', 'chapter'),
-                                     spellings_by_printed_word={'chon': 'chonn'})
+                                     spellings_beyond_the_letter_convention_by_printed_word={'chon': 'chonn'})
 
 
 class _Graeca(NamedTuple):
@@ -852,9 +853,9 @@ def test_a_word_that_starts_with_a_tagged_numeral_is_a_word_with_its_whole_word_
     ({"expansions": {2: 'centumvirī', 4: 'duumvirīs'}},
      " 1.1.1: cvirali (idx 2) has the expansion 'centumvirī', but it must end with the letters after its numeral, "
      "'virali'"),
-    ({"printed_macronizations": {2: 'cvirālī'}},
+    ({"macronizations_of_words_printed_short": {2: 'cvirālī'}},
      ": 'cvirali' (idx 2), printed short for 'centumvirālī', gets its macrons from its expansion, so "
-     "printed_macronizations needs no 'cvirālī'"),
+     "macronizations_of_words_printed_short needs no 'cvirālī'"),
 ], ids=["without its expansion", "with an expansion that ends with other letters", "with a printed macronization"])
 def test_a_word_that_starts_with_a_tagged_numeral_needs_an_expansion_that_ends_with_its_other_letters_and_nothing_else(
         monkeypatch, tmp_path, changes, problem):
@@ -966,7 +967,7 @@ _CONTRACTA = """<TEI xmlns="http://www.tei-c.org/ns/1.0">
 # Levi's and vaniloquo's are expanded by the edition, iam's isn't, and vaniloquo is an old spelling of vaniloquu
 _CONTRACTA_WORK = _CARMEN_WORK._replace(
     expansions={0: 'lēvis', 2: 'es', 4: 'jam', 6: 'es', 9: 'vāniloquus', 11: 'es'},
-    printed_macronizations={9: 'vāniloquo'})
+    macronizations_of_words_printed_short={9: 'vāniloquo'})
 _CONTRACTA_ANALYSES = {**_CARMEN_ANALYSES, "quia": _entry("quia", "quia")}
 
 
@@ -1027,20 +1028,20 @@ def test_a_word_printed_short_has_no_enclitic_whatever_its_letters_end_with(monk
      r"and the second must be es"),
     ({"expansions": {0: 'lēvis', 2: 'es', 4: 'jam', 6: 'est', 9: 'vāniloquus', 11: 'es'}},
      r"iam's \(idx 4\) has the expansions 'jam' and 'est'"),
-    ({"printed_macronizations": {}},
+    ({"macronizations_of_words_printed_short": {}},
      r"'vaniloquo' \(idx 9\), printed short for 'vāniloquus', doesn't start or end its expansion's letters, so "
-     r"printed_macronizations needs its macronization"),
-    ({"printed_macronizations": {0: 'Lēvi', 9: 'vāniloquo'}},
-     r"'Levi' \(idx 0\), printed short for 'lēvis', gets its macrons from its expansion, so printed_macronizations "
-     r"needs no 'Lēvi'"),
-    ({"printed_macronizations": {9: 'vāniloquu'}},
+     r"macronizations_of_words_printed_short needs its macronization"),
+    ({"macronizations_of_words_printed_short": {0: 'Lēvi', 9: 'vāniloquo'}},
+     r"'Levi' \(idx 0\), printed short for 'lēvis', gets its macrons from its expansion, so "
+     r"macronizations_of_words_printed_short needs no 'Lēvi'"),
+    ({"macronizations_of_words_printed_short": {9: 'vāniloquu'}},
      r"'vaniloquo' \(idx 9\), printed short for 'vāniloquus', has the macronization 'vāniloquu' in "
-     r"printed_macronizations, with other letters"),
-    ({"printed_macronizations": {9: 'Vāniloquo'}},
+     r"macronizations_of_words_printed_short, with other letters"),
+    ({"macronizations_of_words_printed_short": {9: 'Vāniloquo'}},
      r"'vaniloquo' \(idx 9\), printed short for 'vāniloquus', has the macronization 'Vāniloquo' in "
-     r"printed_macronizations, with other letters"),
-    ({"printed_macronizations": {3: 'et', 9: 'vāniloquo'}},
-     r"the configuration's printed_macronizations has idx 3, which isn't a word with an expansion"),
+     r"macronizations_of_words_printed_short, with other letters"),
+    ({"macronizations_of_words_printed_short": {3: 'et', 9: 'vāniloquo'}},
+     r"the configuration's macronizations_of_words_printed_short has idx 3, which isn't a word with an expansion"),
     ({"expansions": {0: 'lēvis', 2: 'es', 3: 'etiam', 4: 'jam', 6: 'es', 9: 'vāniloquus', 11: 'es'}},
      r"1\.1\.1: et \(idx 3\) has the expansion 'etiam', but only a word printed short takes one"),
 ])
@@ -1158,7 +1159,8 @@ _COMOEDIA = """<TEI xmlns="http://www.tei-c.org/ns/1.0">
     <sp><speaker>Mercvrivs</speaker><l n="1">Lévis ét iacére iam.</l></sp>
   </div></div></div></body></text>
 </TEI>"""
-_COMOEDIA_WORK = _CARMEN_WORK._replace(cited_division_subtypes=(), spellings_by_printed_word={'Mercvrivs': 'Mercurius'})
+_COMOEDIA_WORK = _CARMEN_WORK._replace(
+    cited_division_subtypes=(), spellings_beyond_the_letter_convention_by_printed_word={'Mercvrivs': 'Mercurius'})
 _COMOEDIA_ANALYSES = {**_CARMEN_ANALYSES, "Mercurius": _entry("Mercurius", "Mercurius")}
 
 
@@ -1170,8 +1172,7 @@ def _process_comoedia(monkeypatch, output_dir) -> list:
     return asked
 
 
-def test_a_word_listed_in_spellings_by_printed_word_is_looked_up_and_written_in_the_spelling_it_maps_to(
-        monkeypatch, tmp_path):
+def test_a_word_with_a_configured_spelling_is_looked_up_and_written_in_that_spelling(monkeypatch, tmp_path):
     asked = _process_comoedia(monkeypatch, tmp_path)
     process_work.validate_csv_files(_COMOEDIA, tmp_path, _COMOEDIA_WORK)
 
@@ -1373,7 +1374,7 @@ def test_a_title_in_a_sentence_gets_a_work_row_with_the_urn_of_its_edition_or_it
         monkeypatch, tmp_path):
     _morpheus(monkeypatch, {})
     _macronizer_echoes(monkeypatch)
-    work = _COMMENTARIUS_WORK._replace(cited_works={3: _ORATOR, 7: None})
+    work = _COMMENTARIUS_WORK._replace(cited_edition_urns_by_idx_of_the_title_s_first_token={3: _ORATOR, 7: None})
 
     process_work.process_verse(_TITULI, tmp_path, work)
     process_work.validate_csv_files(_TITULI, tmp_path, work)
@@ -1382,15 +1383,17 @@ def test_a_title_in_a_sentence_gets_a_work_row_with_the_urn_of_its_edition_or_it
         ["LANG", 0, 7, 9, "grc"], ["WORK", 0, 3, 3, _ORATOR], ["WORK", 1, 7, 9, "Νίκωνος περὶ Πολυφαγίας"]]
 
 
-def test_a_title_in_a_sentence_without_its_entry_in_cited_works_raises(monkeypatch, tmp_path):
+def test_a_title_in_a_sentence_without_its_configured_edition_urn_raises(monkeypatch, tmp_path):
     _morpheus(monkeypatch, {})
     _macronizer_echoes(monkeypatch)
 
     with pytest.raises(ValueError, match="^" + re.escape(
             f"The work's configuration doesn't fit its edition:\n"
             f"    {_COMMENTARIUS_WORK.edition_urn} 1.1.1: 'Νίκωνος περὶ Πολυφαγίας' (idx 7) names a work, so "
-            f"cited_works needs the URN of its edition, or None where the corpus lacks the work") + "$"):
-        process_work.process_verse(_TITULI, tmp_path, _COMMENTARIUS_WORK._replace(cited_works={3: _ORATOR}))
+            f"cited_edition_urns_by_idx_of_the_title_s_first_token needs the URN of its edition, or None where the "
+            f"corpus lacks the work") + "$"):
+        process_work.process_verse(_TITULI, tmp_path, _COMMENTARIUS_WORK._replace(
+            cited_edition_urns_by_idx_of_the_title_s_first_token={3: _ORATOR}))
 
 
 _DIES = re.sub(r'<p>.*</p>', '<p>Filiolo me auctum scito <date when="-0065">L. Iulio Caesare, C. Marcio Figulo '
@@ -2085,9 +2088,9 @@ _CITATA = """<TEI xmlns="http://www.tei-c.org/ns/1.0">
 # configuration says that ave isn't inside them and the last iam is. The second chapter's title holds a quotation
 # inside another, and its paragraph, which starts with whitespace, a quotation after a lost passage that goes on
 # after a note with a quotation of its own
-_CITATA_WORK = _COMMENTARIUS_WORK._replace(expansions={21: 'locūtus', 23: 'es'},
-                                           unsettled_printed_marks={26: process_work.UnsettledMark.APOSTROPHE},
-                                           quotations_inside_printed_marks={7: False, 31: True})
+_CITATA_WORK = _COMMENTARIUS_WORK._replace(
+    expansions={21: 'locūtus', 23: 'es'}, unsettled_printed_marks={26: process_work.UnsettledMark.APOSTROPHE},
+    quotations_inside_printed_marks_by_idx_of_the_opening_mark={7: False, 31: True})
 
 
 def _process_citata(monkeypatch, output_dir, work=_CITATA_WORK):
@@ -2336,7 +2339,7 @@ def _poem(n: str, blocks: str) -> str:
      [("VERS", "“Ave.” “Vale.”"), ("VERS", "‘Roma.’ ‘Est.’ ‘Levis.’"), ("VERS", "Ait ‘iam’ et.")]),
     (_carmina(_poem("1", '<l n="1">"Ave Roma’ dixit <q>iam</q> et.</l>')),
      _CARMEN_WORK._replace(unsettled_printed_marks={3: process_work.UnsettledMark.CLOSES},
-                           quotations_inside_printed_marks={5: True}),
+                           quotations_inside_printed_marks_by_idx_of_the_opening_mark={5: True}),
      [("VERS", "“Ave Roma’ dixit ‘iam’ et.")]),
     (_carmina(_poem("1", '<l n="1">Roma est.</l><note resp="editor">vulg. <l n="2"><del>Levis est.</del></l></note>'
                          '<l n="2">Iam est.</l>')),
@@ -2479,7 +2482,7 @@ def _division(subtype: str, n: str, parts: str) -> str:
     (_edition_of(_division("section", "pr1", "<head>Roma</head><p>Levis est.</p>")
                  + _division("section", "1", '<l n="1">Roma est.</l>')),
      _CARMEN_WORK._replace(cited_division_subtypes=('section',), types_by_n={'pr1': 'PROL'},
-                           types_by_subtype={'section': 'POEM'}),
+                           division_types_by_subtype_used_for_another_kind={'section': 'POEM'}),
      [("PROL", 0, None, 0, 3, "pr1"), ("TITL", 0, "PROL", 0, 0, None), ("PARA", 0, "PROL", 1, 3, None),
       ("POEM", 0, None, 4, 6, "1"), ("VERS", 0, "POEM", 4, 6, "1")],
      [("Roma", "pr1"), ("Levis", "pr1"), ("est", "pr1"), (".", "pr1"), ("Roma", "1.1"), ("est", "1.1"), (".", "1.1")]),
@@ -2495,7 +2498,8 @@ def _division(subtype: str, n: str, parts: str) -> str:
       (".", "1.1")]),
     (_edition_of(_division("preface", "pr", '<l n="1">Roma est.</l>')
                  + _division("section", "1", '<l n="1">Levis est.</l>')),
-     _CARMEN_WORK._replace(cited_division_subtypes=('preface', 'section'), types_by_subtype={'section': 'POEM'}),
+     _CARMEN_WORK._replace(cited_division_subtypes=('preface', 'section'),
+                           division_types_by_subtype_used_for_another_kind={'section': 'POEM'}),
      [("PROL", 0, None, 0, 2, "pr"), ("VERS", 0, "PROL", 0, 2, "1"), ("POEM", 0, None, 3, 5, "1"),
       ("VERS", 0, "POEM", 3, 5, "1")],
      [("Roma", "pr.1"), ("est", "pr.1"), (".", "pr.1"), ("Levis", "1.1"), ("est", "1.1"), (".", "1.1")]),
@@ -2842,7 +2846,7 @@ def test_validation_refuses_a_quotation_written_as_inside_a_printed_mark_of_anot
         [dict(subdivision, name="Ait ‘iam’ et.") if subdivision["name"] == "Ait “iam” et." else subdivision
          for subdivision in subdivisions],
         [dict(token, word=inner_marks[token["word"]]) if token["idx"] in (5, 7) else token for token in contents],
-        _CARMEN_WORK._replace(quotations_inside_printed_marks={5: True}))
+        _CARMEN_WORK._replace(quotations_inside_printed_marks_by_idx_of_the_opening_mark={5: True}))
 
     assert errors == [
         "The edition's verses, paragraphs, titles and speakers differ from the subdivisions'. The first that differs: "

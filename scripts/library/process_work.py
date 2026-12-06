@@ -67,8 +67,8 @@ CAPITALIZATION_RESET_PUNCTUATION = ".!?:—"
 # Deliberately narrower than the CAPITALIZATION_RESET_PUNCTUATION set: a colon
 # introduces a clause, it doesn't end a sentence.
 SENTENCE_TERMINATORS = ".!?"
+_SENTENCE_IDX_BEFORE_THE_FIRST_SENTENCE = -1
 
-#: The note over the tokens of each kind of editorial mark, also when it marks a whole block
 _NOTES_BY_EDITORIAL_MARK = {'addition': 'added by the editor', 'deletion': 'marked for deletion',
                             'correction': 'corrected by the editor', 'sic': 'sic'}
 _WHAT_MAKES_A_NOTE_ONE_TO_CHECK_BY_ITS_SHAPE = {
@@ -78,40 +78,28 @@ _WHAT_MAKES_A_NOTE_ONE_TO_CHECK_BY_ITS_SHAPE = {
     'between two letters': 'stands between two letters, which are read as one word'}
 
 
+NoteReferenceAndText = Tuple[str, str]
+TokenIdx = int
+EditionUrnOrNoneOutsideTheCorpus = str | None
+
+
 class WorkConfiguration(NamedTuple):
     """The settings of a work's processing that depend on its edition: its URN, how it cites its text, the letters that
     it prints, the corrections that its tokens need, and its author's abbreviations, about texts and image"""
-    #: The edition's CTS URN, such as urn:cts:latinLit:phi0975.phi001.perseus-lat2, which gives the work, its author
-    #: and its subdivisions their ids
     edition_urn: str
-    #: The TEI subtypes of the divisions whose n is part of their tokens' references, as the edition cites them
     cited_division_subtypes: Tuple[str, ...]
-    #: The subdivision types of the poems and acts whose n makes them a prologue or an epilogue, such as prologus
     types_by_n: Dict[str, str]
-    #: The subdivision types of the TEI subtypes that the edition uses for another kind of division than the dataset
-    #: does: Ausonius's Parentalia has each of its poems in a section, so its sections are {'section': 'POEM'}
-    types_by_subtype: Dict[str, str]
+    division_types_by_subtype_used_for_another_kind: Dict[str, str]
     letter_convention: LetterConvention
-    #: The spelling that replaces a word as printed, by the word as printed, for words that letter_convention can't fix:
-    #: with uv_lowercase 'uv', Mercvrivs keeps its v unless this maps it to 'Mercurius'
-    spellings_by_printed_word: Dict[str, str]
-    #: Token types by token index, where the script's own would be wrong
-    token_overrides: Dict[int, TokenType]
-    #: Expansions of abbreviations, numerals and words printed short, by token index
-    expansions: Dict[int, str]
-    #: Macronizations of words printed short, by token index, where their expansion can't give them
-    printed_macronizations: Dict[int, str]
-    #: The edition URN of the work that each title in the text names, by the index of the title's first token, or None
-    #: where the corpus lacks the work
-    cited_works: Dict[int, str | None]
-    #: What each is, by token index: a printed straight mark or ’ that the characters around it don't settle
-    unsettled_printed_marks: Dict[int, UnsettledMark]
-    #: Whether tagged quotations are inside a printed mark that code can't follow, by their opening mark's index
-    quotations_inside_printed_marks: Dict[int, bool]
-    #: Each note's reference and text
-    notes_checked_against_the_page: List[Tuple[str, str]]
-    #: Proper-noun states by token index, where the script's own would be wrong
-    proper_noun_overrides: Dict[int, ProperNounState | None]
+    spellings_beyond_the_letter_convention_by_printed_word: Dict[str, str]
+    token_overrides: Dict[TokenIdx, TokenType]
+    expansions: Dict[TokenIdx, str]
+    macronizations_of_words_printed_short: Dict[TokenIdx, str]
+    cited_edition_urns_by_idx_of_the_title_s_first_token: Dict[TokenIdx, EditionUrnOrNoneOutsideTheCorpus]
+    unsettled_printed_marks: Dict[TokenIdx, UnsettledMark]
+    quotations_inside_printed_marks_by_idx_of_the_opening_mark: Dict[TokenIdx, bool]
+    notes_checked_against_the_page: List[NoteReferenceAndText]
+    proper_noun_overrides: Dict[TokenIdx, ProperNounState | None]
     author_abbreviations: Tuple[str, ...]
     work_about_file: str
     author_about_file: str
@@ -141,29 +129,21 @@ def _extract_lemmas_from_morpheus_xml(xml_string: str) -> List[str]:
     return list(set(lemmas)) # Return unique lemmas
 
 
-def _is_valid_dum_stem(xml_string: str) -> bool:
-    """
-    Parses Morpheus XML to check if a word is an imperative, interjection, or adverb.
-    This is used to validate if 'dum' is acting as a clitic.
-    """
+def _has_an_imperative_interjection_or_adverb(xml_string: str) -> bool:
     root = _parsed_morpheus_answer(xml_string)
-    # Find all inflection blocks (<infl>)
     for infl_element in root.findall('.//infl'):
-        # Check for <mood>imperative</mood>
         mood = infl_element.find('mood')
         if mood is not None and mood.text == 'imperative':
             return True
-
-        # Check for <pofs>exclamation</pofs> or <pofs>adverb</pofs>
         pofs = infl_element.find('pofs')
         if pofs is not None and pofs.text in ['exclamation', 'adverb']:
             return True
     return False
 
 
-def _surface_forms(xml_string: str) -> Set[str]:
-    """Returns each inflection's stem and suffix as one spelling, lowercase and without Morpheus's marks: _ and ^ for
-    vowel length, : after a compound's prefix (ob:jurg) and * for an empty suffix (vir)."""
+def _lowercase_surface_forms_without_morpheus_marks(xml_string: str) -> Set[str]:
+    """Returns each inflection's stem and suffix as one spelling. Morpheus's marks are _ and ^ for vowel length, :
+    after a compound's prefix (ob:jurg) and * for an empty suffix (vir)"""
     surfaces = set()
     for term in _parsed_morpheus_answer(xml_string).findall('.//term'):
         stem = term.findtext('stem') or ''
@@ -177,9 +157,8 @@ def _surface_forms(xml_string: str) -> Set[str]:
 class MorpheusAnswer(NamedTuple):
     """Morpheus's answer to one query"""
     lemmas: FrozenSet[str]
-    #: The analyzed forms, lowercase and without macrons. They leave out the enclitic when Morpheus splits one off.
-    surfaces: FrozenSet[str]
-    #: Whether an inflection is an imperative, an interjection or an adverb, which dum can follow
+    #: Without the enclitic that Morpheus splits off
+    lowercase_surfaces_without_marks: FrozenSet[str]
     dum_can_follow: bool
 
 
@@ -210,7 +189,8 @@ def _lookup(word: str) -> MorpheusAnswer:
     lemmas = frozenset(_extract_lemmas_from_morpheus_xml(response.text))
     if not lemmas:
         return _NO_ANSWER
-    return MorpheusAnswer(lemmas, frozenset(_surface_forms(response.text)), _is_valid_dum_stem(response.text))
+    return MorpheusAnswer(lemmas, frozenset(_lowercase_surface_forms_without_morpheus_marks(response.text)),
+                          _has_an_imperative_interjection_or_adverb(response.text))
 
 
 class _Analysis(Enum):
@@ -226,9 +206,10 @@ def _analysis_of(word: str, answer: MorpheusAnswer, convention: LetterConvention
     if not answer.lemmas:
         return _Analysis.NONE, None
     lower = word.lower()
-    if answer.surfaces and not _any_surface_spells(lower, answer.surfaces, convention):
+    surfaces = answer.lowercase_surfaces_without_marks
+    if surfaces and not _any_surface_spells(lower, surfaces, convention):
         for ending in SPLIT_ENCLITICS:
-            if lower.endswith(ending) and _any_surface_spells(lower[:-len(ending)], answer.surfaces, convention):
+            if lower.endswith(ending) and _any_surface_spells(lower[:-len(ending)], surfaces, convention):
                 if ending == "dum" and not answer.dum_can_follow:
                     return _Analysis.NONE, None
                 return _Analysis.SPLIT, ending
@@ -248,12 +229,10 @@ def _host_answer(word: str, enclitic: str) -> MorpheusAnswer:
 
 
 class MorpheusReading(NamedTuple):
-    """What Morpheus says about a word, whatever its case and place in the text"""
+    """Morpheus's answers for a word, whatever its place in the text"""
     enclitic: str | None
-    #: What counts for the word in lowercase: the answer for the word, or for its host when there's an enclitic
-    lowercase: MorpheusAnswer
-    #: The same for the word capitalized
-    capitalized: MorpheusAnswer
+    answer_for_lowercase_word_or_host: MorpheusAnswer
+    answer_for_capitalized_word_or_host: MorpheusAnswer
 
 
 _NO_READING = MorpheusReading(None, _NO_ANSWER, _NO_ANSWER)
@@ -297,7 +276,8 @@ def find_enclitic(word_to_analyze: str, convention: LetterConvention) -> str | N
 def morpheus_surfaces(word: str, convention: LetterConvention) -> FrozenSet[str]:
     """Returns Morpheus's spellings of the word (stem and suffix, lowercase, without macrons)"""
     reading = _morpheus_reading(word.lower(), convention)
-    return reading.lowercase.surfaces | reading.capitalized.surfaces
+    return (reading.answer_for_lowercase_word_or_host.lowercase_surfaces_without_marks
+            | reading.answer_for_capitalized_word_or_host.lowercase_surfaces_without_marks)
 
 
 def spelled_with_morpheus_letters(word: str, convention: LetterConvention) -> str:
@@ -305,15 +285,15 @@ def spelled_with_morpheus_letters(word: str, convention: LetterConvention) -> st
 
 
 def _title_spelled_like_its_tokens(title: str, tokens: List[list], convention: LetterConvention,
-                                   spellings_by_printed_word: Dict[str, str]) -> str:
+                                   spellings_beyond_the_letter_convention_by_printed_word: Dict[str, str]) -> str:
     spellings: Dict[str, str] = {token[2]: spelled_with_morpheus_letters(token[2], convention)
                                  for token in tokens if token[5] == TokenType.WORD}
 
-    def spelled_like_its_token(word: re.Match[str]) -> str:
-        spelling = spellings_by_printed_word.get(word[0], word[0])
+    def word_spelled_like_its_token(word: re.Match[str]) -> str:
+        spelling = spellings_beyond_the_letter_convention_by_printed_word.get(word[0], word[0])
         return spellings.get(spelling, spelling)
 
-    return re.sub(r'\w+', spelled_like_its_token, title)
+    return re.sub(r'\w+', word_spelled_like_its_token, title)
 
 
 def project_display_casing(original: str, macronized: str) -> str:
@@ -373,8 +353,8 @@ def determine_proper_noun_state(word_in_text: str, is_sentence_start: bool, prev
     # Perform dictionary lookups. This part is PURE and based only on
     # word forms, completely independent of context.
     reading = _morpheus_reading(word_in_text.lower(), convention)
-    analyses_lower = reading.lowercase.lemmas
-    analyses_upper = reading.capitalized.lemmas
+    analyses_lower = reading.answer_for_lowercase_word_or_host.lemmas
+    analyses_upper = reading.answer_for_capitalized_word_or_host.lemmas
 
     # A word has a common form if its lowercase analysis returns anything,
     # OR if its capitalized analysis contains a lowercase lemma.
@@ -660,8 +640,7 @@ def _different_macronizations_depending_on_status(words_state_2: Set[str]) -> Tu
     return uncertain, cap_unknown
 
 
-#: An edition's CTS URN: its namespace and textgroup, then its work and version
-_EDITION_URN = re.compile(r'(urn:cts:[^:]+:[^.:]+)\.[^.:]+\.[^.:]+')
+_EDITION_URN = re.compile(r'(?P<textgroup_urn>urn:cts:[^:]+:[^.:]+)\.[^.:]+\.[^.:]+')
 
 
 class WorkIds(NamedTuple):
@@ -677,7 +656,8 @@ def ids_of(edition_urn: str) -> WorkIds:
     if urn is None:
         raise ValueError(f"'{edition_urn}' isn't an edition's CTS URN, such as "
                          f"urn:cts:latinLit:phi0975.phi001.perseus-lat2.")
-    return WorkIds(str(uuid.uuid5(uuid.NAMESPACE_URL, edition_urn)), str(uuid.uuid5(uuid.NAMESPACE_URL, urn.group(1))))
+    return WorkIds(str(uuid.uuid5(uuid.NAMESPACE_URL, edition_urn)),
+                   str(uuid.uuid5(uuid.NAMESPACE_URL, urn['textgroup_urn'])))
 
 
 class _Segment(NamedTuple):
@@ -736,12 +716,13 @@ _RENDITIONS_IN_THE_ORDER_OF_THE_MASKS = ('italic', 'bold', 'overline', 'box')
 
 
 def _text_and_masks(segment: _Segment, piece: str, renditions: Sequence[Rendition],
-                    spellings_by_printed_word: Dict[str, str]) -> Tuple[str, _CharacterMasks]:
+                    spellings_beyond_the_letter_convention_by_printed_word: Dict[str, str]
+                    ) -> Tuple[str, _CharacterMasks]:
     printed = cast(str, normalize_digraphs(segment.text))
     places = _places_of_the_characters_of_the_token(segment, piece)
     rendered = [_mask_of_a_rendition(kind, places, renditions) for kind in _RENDITIONS_IN_THE_ORDER_OF_THE_MASKS]
     return (segment.text, _CharacterMasks(0, *rendered)) if segment.is_in_another_language \
-        else (spellings_by_printed_word.get(printed) or without_ictus_marks(printed),
+        else (spellings_beyond_the_letter_convention_by_printed_word.get(printed) or without_ictus_marks(printed),
               _CharacterMasks(ictus_bit_mask(printed), *rendered))
 
 
@@ -828,14 +809,9 @@ class _Numbering:
     enclosing_textpart_ids: List[str] = field(default_factory=list)
     inherent_states: Dict[str, ProperNounState | None] = field(default_factory=dict)
     next_index: int = 0
-    #: Tracks sentences across the whole work, incremented to 0 on the first real sentence
-    sentence_idx: int = -1
-    #: Tracks words within the current sentence
+    sentence_idx: int = _SENTENCE_IDX_BEFORE_THE_FIRST_SENTENCE
     word_idx: int = 0
-    #: Whether the text so far ended a sentence
     starts_new_sentence: bool = True
-    #: Whether the next block starts a sentence whatever the text before it: the first of a poem, prologue or
-    #: epilogue, and the one after a speaker
     next_block_starts_sentence: bool = False
     configuration_problems: List[str] = field(default_factory=list)
     supplementary_counts: Dict[str, int] = field(
@@ -954,15 +930,15 @@ class _Numbering:
                 if covered:
                     marked.append((note, covered[0], covered[-1]))
             for numeral in (numeral for numeral in block.numerals if numeral.piece == index):
-                word_that_it_starts = next(
+                word_that_the_numeral_starts = next(
                     (position for position, segment in enumerate(piece_segments)
                      if segment.start == numeral.start and piece[numeral.end:segment.end].isalpha()), None)
                 cut = next((segment.text for segment in piece_segments
                             if segment.start < numeral.start < segment.end
                             or segment.start < numeral.end < segment.end), None)
-                if word_that_it_starts is not None:
+                if word_that_the_numeral_starts is not None:
                     lengths_of_numerals_by_position_of_the_word_that_each_starts[
-                        len(segments) + word_that_it_starts] = numeral.end - numeral.start
+                        len(segments) + word_that_the_numeral_starts] = numeral.end - numeral.start
                 elif cut is not None:
                     raise ValueError(f"{self.work.edition_urn}: a <num> at {block.reference} holds only part of "
                                      f"'{cut}', which isn't read yet.")
@@ -1005,7 +981,8 @@ class _Numbering:
                             textpart_id=textpart_id, reference=reference, words_around=words_around))
                     places_in_the_pieces_by_mark[idx] = (index, segment.start)
             texts_and_masks = [_text_and_masks(segment, piece, renditions_of_the_piece,
-                                               self.work.spellings_by_printed_word) for segment in piece_segments]
+                                               self.work.spellings_beyond_the_letter_convention_by_printed_word)
+                               for segment in piece_segments]
             tagged_numeral_positions.update(len(segments) + position for position, (text, masks)
                                             in enumerate(texts_and_masks)
                                             if _has_every_letter_overlined_or_in_a_box(text, masks))
@@ -1013,7 +990,7 @@ class _Numbering:
             masks_of_the_tokens.extend(masks for _, masks in texts_and_masks)
         first, last = self.next_index, self.next_index + len(segments) - 1
         places_of_segments = [None if segment is None else place for segment, place in zip(segments, places_of_tokens)]
-        if block.deleted:
+        if block.marked_for_deletion:
             self.add_supplementary("NOTE", first, last, _NOTES_BY_EDITORIAL_MARK['deletion'])
         lost_passages = iter(piece for piece in block.pieces if isinstance(piece, LostPassage))
         for position, segment in enumerate(segments):
@@ -1028,12 +1005,14 @@ class _Numbering:
                 self.add_supplementary("LANG", first + covered[0], first + covered[-1], code_switch.language)
         for words, covered in work_titles:
             idx = first + covered[0]
-            if idx in self.work.cited_works:
-                self.add_supplementary("WORK", idx, first + covered[-1], self.work.cited_works[idx] or words)
+            cited_edition_urns = self.work.cited_edition_urns_by_idx_of_the_title_s_first_token
+            if idx in cited_edition_urns:
+                self.add_supplementary("WORK", idx, first + covered[-1], cited_edition_urns[idx] or words)
             else:
                 self.configuration_problems.append(
-                    f"{self.work.edition_urn} {block.reference}: '{words}' (idx {idx}) names a work, so cited_works "
-                    f"needs the URN of its edition, or None where the corpus lacks the work")
+                    f"{self.work.edition_urn} {block.reference}: '{words}' (idx {idx}) names a work, so "
+                    f"cited_edition_urns_by_idx_of_the_title_s_first_token needs the URN of its edition, or None "
+                    f"where the corpus lacks the work")
         for when, covered in whens_of_the_dates:
             self.add_supplementary("DATE", first + covered[0], first + covered[-1], when)
         for citation in block.citations:
@@ -1058,7 +1037,7 @@ class _Numbering:
         for idx, (piece, place_in_piece) in places_in_the_pieces_by_mark.items():
             place = block.place_in_name_of_the_mark_at(piece, place_in_piece)
             self.places_in_names_by_mark[idx] = [(row, place)] + [
-                (nested_row, nested.place_in_its_name_of_the_mark_at(block.pieces, piece, place_in_piece))
+                (nested_row, nested.place_in_name_of_the_mark_at(block.pieces, piece, place_in_piece))
                 for nested, nested_row in nested_rows_with_a_name if nested.holds(piece, place_in_piece)] + (
                 [(self.rows_named_by_title[id(block)], place)] if id(block) in self.rows_named_by_title else [])
         starts_new_sentence = self.starts_new_sentence or self.next_block_starts_sentence or block.typ == 'TITL'
@@ -1182,7 +1161,8 @@ class _Numbering:
     def give_marks_their_characters(self):
         """In their tokens and in the names that hold them, adding the configuration's problems with them"""
         found, problems = characters(self.marks, self.work.unsettled_printed_marks,
-                                     self.work.quotations_inside_printed_marks, self.work.edition_urn)
+                                     self.work.quotations_inside_printed_marks_by_idx_of_the_opening_mark,
+                                     self.work.edition_urn)
         self.configuration_problems.extend(problems)
         for idx, character in found.items():
             self.contents[idx][2] = character
@@ -1200,26 +1180,27 @@ class _Numbering:
         self.supplementary_counts[typ] += 1
 
 
-def _macronization_of_word_printed_short(idx: int, word: str, expansion: str, length_of_the_numeral_that_starts_it: int,
-                                         work: WorkConfiguration, problems: List[str]) -> str | None:
-    """Returns the word with its expansion's macrons after the numeral that starts it, or else as
-    printed_macronizations has it. Adds a problem and returns None when printed_macronizations lacks it, has it
-    needlessly, or has other letters"""
+def _macronization_of_word_printed_short(idx: int, word: str, expansion: str,
+                                         length_of_the_numeral_that_starts_the_word: int, work: WorkConfiguration,
+                                         problems: List[str]) -> str | None:
+    """Returns the word with its expansion's macrons after its numeral, or else with the configured macronization, and
+    None with a problem where that one is missing, needless or of other letters"""
     respelled = spelled_with_morpheus_letters(word, work.letter_convention)
-    numeral = respelled[:length_of_the_numeral_that_starts_it]
+    numeral = respelled[:length_of_the_numeral_that_starts_the_word]
     rest_from_expansion = projected_macronization(
-        respelled[length_of_the_numeral_that_starts_it:], expansion, work.letter_convention)
+        respelled[length_of_the_numeral_that_starts_the_word:], expansion, work.letter_convention)
     from_expansion = None if rest_from_expansion is None else numeral + rest_from_expansion
-    configured = work.printed_macronizations.get(idx)
+    configured = work.macronizations_of_words_printed_short.get(idx)
     place = f"{work.edition_urn}: '{respelled}' (idx {idx}), printed short for {expansion!r},"
     if from_expansion is not None and configured is not None:
-        problems.append(f"{place} gets its macrons from its expansion, so printed_macronizations needs no "
-                        f"{configured!r}")
+        problems.append(f"{place} gets its macrons from its expansion, so macronizations_of_words_printed_short "
+                        f"needs no {configured!r}")
     elif from_expansion is None and configured is None:
-        problems.append(f"{place} doesn't start or end its expansion's letters, so printed_macronizations needs its "
-                        f"macronization")
+        problems.append(f"{place} doesn't start or end its expansion's letters, so "
+                        f"macronizations_of_words_printed_short needs its macronization")
     elif configured is not None and strip_macrons(configured) != respelled:
-        problems.append(f"{place} has the macronization {configured!r} in printed_macronizations, with other letters")
+        problems.append(f"{place} has the macronization {configured!r} in macronizations_of_words_printed_short, "
+                        f"with other letters")
     else:
         return from_expansion if from_expansion is not None else configured
     return None
@@ -1242,7 +1223,8 @@ def _problems_of_notes_checked_against_the_page(parts: Sequence[Division | TextB
             listed[reference_and_text] -= 1
         else:
             problems.append(
-                f"{work.edition_urn} {note.reference}: the note {note.text!r} {_what_makes_it_one_to_check(note)}, so "
+                f"{work.edition_urn} {note.reference}: the note {note.text!r} "
+                f"{_what_makes_the_note_one_to_check(note)}, so "
                 f"notes_checked_against_the_page must list {reference_and_text!r} once it's read against the printed "
                 f"page")
     problems.extend(f"{work.edition_urn} {reference}: notes_checked_against_the_page lists the note {text!r}, but "
@@ -1250,7 +1232,7 @@ def _problems_of_notes_checked_against_the_page(parts: Sequence[Division | TextB
     return problems
 
 
-def _what_makes_it_one_to_check(note: NoteToCheckAgainstThePage) -> str:
+def _what_makes_the_note_one_to_check(note: NoteToCheckAgainstThePage) -> str:
     reasons = [_WHAT_MAKES_A_NOTE_ONE_TO_CHECK_BY_ITS_SHAPE[shape] for shape in note.shapes]
     return f"{', '.join(reasons[:-1])} and {reasons[-1]}" if len(reasons) > 1 else reasons[0]
 
@@ -1297,7 +1279,8 @@ def process_verse(xml_string, output_dir, work: WorkConfiguration):
     # Linking author to work
     authors_and_works_data.append([author_id, work_id])
 
-    parts = read_edition(root, work.cited_division_subtypes, work.types_by_n, work.types_by_subtype)
+    parts = read_edition(root, work.cited_division_subtypes, work.types_by_n,
+                         work.division_types_by_subtype_used_for_another_kind)
     numbering = _Numbering(work_id, work)
     numbering.add_parts(parts, None, None, False)
     numbering.give_marks_their_characters()
@@ -1310,8 +1293,9 @@ def process_verse(xml_string, output_dir, work: WorkConfiguration):
             numbering.lengths_of_numerals_by_idx_of_the_word_that_each_starts.get(token[1], 0), work, problems)
         for token in numbering.contents if token[5] == TokenType.WORD and token[9] is not None}
     problems.extend(
-        f"{work.edition_urn}: the configuration's printed_macronizations has idx {idx}, which isn't a word with an "
-        f"expansion" for idx in sorted(set(work.printed_macronizations) - set(macronizations_of_words_printed_short)))
+        f"{work.edition_urn}: the configuration's macronizations_of_words_printed_short has idx {idx}, which isn't a "
+        f"word with an expansion"
+        for idx in sorted(set(work.macronizations_of_words_printed_short) - set(macronizations_of_words_printed_short)))
     _raise_for_problems(problems)
     work_contents_data = numbering.contents
     work_content_subdivisions_data = numbering.subdivisions
@@ -1324,8 +1308,9 @@ def process_verse(xml_string, output_dir, work: WorkConfiguration):
     for subdivision in work_content_subdivisions_data:
         if subdivision[2] == 'TITL':
             title_tokens = [tokens_by_idx[idx] for idx in range(subdivision[6], subdivision[7] + 1) if idx in tokens_by_idx]
-            subdivision[4] = _title_spelled_like_its_tokens(subdivision[4], title_tokens, work.letter_convention,
-                                                            work.spellings_by_printed_word)
+            subdivision[4] = _title_spelled_like_its_tokens(
+                subdivision[4], title_tokens, work.letter_convention,
+                work.spellings_beyond_the_letter_convention_by_printed_word)
 
     works_df = pd.DataFrame(works_data, columns=['id', 'name', 'about', 'uvLowercase', 'uvCapitals', 'ijLowercase',
                                                  'ijCapitals'])
@@ -1592,7 +1577,6 @@ def check_seq_unique_ints_from_0(errors, df, f_name, column_name, group_columns=
                 errors.append(f"Column '{column_name}' does not contain sequential integers starting from 0.")
 
 
-#: The subdivisions that have their TEI n as editionLabel
 SUBDIVISION_TYPES_WITH_EDITION_LABELS = ('BOOK', 'POEM', 'PROL', 'EPIL', 'CHAP', 'SECT', 'ACT', 'SCEN', 'VERS')
 
 
@@ -1614,16 +1598,16 @@ def check_subdivisions_without_a_parent_are_of_one_type(errors, work_content_sub
     it as wrong structure. A prologue or an epilogue is a poem or an act with a type of its own"""
     subdivisions = work_content_subdivisions_df
     types = set(subdivisions[subdivisions['parent'].isnull()]['typ'])
-    typed_by_their_n = types & {'PROL', 'EPIL'}
-    others = types - typed_by_their_n
-    if len(others) > 1 or (typed_by_their_n and not others <= {'POEM', 'ACT'}):
+    types_given_by_n = types & {'PROL', 'EPIL'}
+    others = types - types_given_by_n
+    if len(others) > 1 or (types_given_by_n and not others <= {'POEM', 'ACT'}):
         errors.append(f"The subdivisions without a parent are {' and '.join(sorted(types))}, but in a work they're "
                       f"all of one type, where a PROL or an EPIL counts as a POEM or an ACT.")
 
 
 def check_edition_labels(errors, work_content_subdivisions_df):
-    """Checks that books, poems, prologues, epilogues, chapters, sections, acts, scenes and verses have an editionLabel,
-    but for a verse that prose quotes, and other subdivisions none."""
+    """Checks that a subdivision has an editionLabel where its type takes one, but for a verse that prose quotes, and
+    none elsewhere"""
     subdivisions = work_content_subdivisions_df
     labelled = subdivisions['typ'].isin(SUBDIVISION_TYPES_WITH_EDITION_LABELS) & ~subdivisions['node'].isin(
         _quoted_verses(subdivisions))
@@ -1658,7 +1642,7 @@ def check_title_names_against_their_tokens(errors, work_content_subdivisions_df,
     titles = work_content_subdivisions_df[work_content_subdivisions_df['typ'] == 'TITL']
     for name, first, last in zip(titles['name'], titles['fromIndex'], titles['toIndex']):
         tokens = [words_by_idx[idx] for idx in range(first, last + 1)]
-        if _split_like_its_tokens(name, _tokens_of_a_row(first, last, words_by_idx, idxs_in_another_language)) \
+        if _name_split_like_its_tokens(name, _tokens_of_a_row(first, last, words_by_idx, idxs_in_another_language)) \
                 != tokens:
             errors.append(f"The TITL at {references_by_idx[first]} (idx {first}) is named {name!r}, and its tokens "
                           f"are {', '.join(map(repr, tokens))}.")
@@ -1675,7 +1659,7 @@ def check_verse_and_paragraph_names_against_the_number_and_the_lost_passages_of_
     for typ, name, first, last in zip(named_blocks['typ'], named_blocks['name'], named_blocks['fromIndex'],
                                       named_blocks['toIndex']):
         tokens_of_the_row = _tokens_of_a_row(first, last, words_by_idx, idxs_in_another_language)
-        pieces_of_the_name = _split_like_its_tokens(name, tokens_of_the_row)
+        pieces_of_the_name = _name_split_like_its_tokens(name, tokens_of_the_row)
         first_lost_passage_out_of_place = next(
             (position for position, (piece, token) in enumerate(zip(pieces_of_the_name, tokens_of_the_row))
              if (piece == _EXPECTED_LOST_PASSAGE_IN_A_NAME) != token.is_a_lost_passage), None)
@@ -1706,19 +1690,19 @@ def _tokens_of_a_row(first: int, last: int, words_by_idx: Dict[int, str],
             for idx in range(first, last + 1)]
 
 
-def _split_like_its_tokens(name: str, tokens: Sequence[_TokenOfARow]) -> List[str]:
+def _name_split_like_its_tokens(name: str, tokens: Sequence[_TokenOfARow]) -> List[str]:
     """Splits a block's name the way that its text splits into tokens, where each [...] is one token and the tokens tell
     which words are in another language"""
     texts = name.split(_EXPECTED_LOST_PASSAGE_IN_A_NAME)
     edges = [-1, *(position for position, token in enumerate(tokens) if token.is_a_lost_passage), len(tokens)]
     tokens_between_lost_passages = [tokens[start + 1:end] for start, end in itertools.pairwise(edges)]
-    pieces = _split_by_its_runs(texts[0], tokens_between_lost_passages[0])
+    pieces = _text_split_by_language_runs(texts[0], tokens_between_lost_passages[0])
     for text, tokens_of_the_text in zip(texts[1:], tokens_between_lost_passages[1:] + [[]] * len(texts)):
-        pieces += [_EXPECTED_LOST_PASSAGE_IN_A_NAME] + _split_by_its_runs(text, tokens_of_the_text)
+        pieces += [_EXPECTED_LOST_PASSAGE_IN_A_NAME] + _text_split_by_language_runs(text, tokens_of_the_text)
     return pieces
 
 
-def _split_by_its_runs(text: str, tokens: Sequence[_TokenOfARow]) -> List[str]:
+def _text_split_by_language_runs(text: str, tokens: Sequence[_TokenOfARow]) -> List[str]:
     """Splits a text by the runs of its tokens in one language, each by that language's rules: a run takes one segment
     for each of its tokens, and the last run takes all the rest"""
     runs = [(is_in_another_language, len(list(run)))
@@ -1879,7 +1863,7 @@ _BLOCKS_INSIDE_A_PARAGRAPH = (f'{_TEI}l', f'{_TEI}lg', f'{_TEI}p')
 _INDENT_REND_WORDS = ('blockquote', 'align(blockquote)')
 #: A <foreign> that the edition indents is a quote in another language
 _INDENTED_TAGS = (f'{_TEI}quote', f'{_TEI}foreign')
-_CLOSING_SIGNS = '.!?:,;)]'
+_CLOSING_SIGNS_SPACED_AFTER_AND_NOT_BEFORE = '.!?:,;)]'
 
 
 def _expected_items(element: ET.Element, chains: _QuotationChains,
@@ -1902,7 +1886,7 @@ def _expected_items(element: ET.Element, chains: _QuotationChains,
                 for item in _expected_items(reading, chains, in_a_code_switch)]
     items: List[_ExpectedItemOrEdge] = _expected_characters(element.text or '', in_a_code_switch)
     for child in element:
-        items += [*_with_its_edges(child, _expected_items(child, chains, in_a_code_switch)),
+        items += [*_with_the_edges_of_a_block(child, _expected_items(child, chains, in_a_code_switch)),
                   *_expected_characters(child.tail or '', in_a_code_switch)]
     if element.tag == f'{_TEI}num' and not in_a_code_switch:
         items = _expected_numeral_items(items)
@@ -1913,7 +1897,7 @@ def _expected_items(element: ET.Element, chains: _QuotationChains,
     return _in_greek_script(items, element) if starts_a_greek_code_switch else items
 
 
-def _with_its_edges(element: ET.Element, items: List[_ExpectedItemOrEdge]) -> List[_ExpectedItemOrEdge]:
+def _with_the_edges_of_a_block(element: ET.Element, items: List[_ExpectedItemOrEdge]) -> List[_ExpectedItemOrEdge]:
     return [_ExpectedEdge(element, True), *items, _ExpectedEdge(element, False)] \
         if element.tag in _BLOCKS_INSIDE_A_PARAGRAPH or _is_a_paragraph_of_an_indented_quote(element) else items
 
@@ -2175,12 +2159,14 @@ def _expected_nested_blocks(items_and_edges: List[_ExpectedItemOrEdge],
     ends = {id(edge.element): position for edge, position in edges_and_their_positions if not edge.starts}
     return tuple(_ExpectedNestedBlock(
         edge.element,
-        _expected_start_before_the_marks_that_touch_it(items, starts[id(edge.element)], set(ends.values())),
-        _expected_end_after_the_marks_and_signs_that_touch_it(items, ends[id(edge.element)], set(starts.values())))
+        _expected_start_before_the_marks_that_touch_the_block(items, starts[id(edge.element)], set(ends.values())),
+        _expected_end_after_the_marks_and_signs_that_touch_the_block(
+            items, ends[id(edge.element)], set(starts.values())))
         for edge, _ in edges_and_their_positions if edge.starts)
 
 
-def _expected_start_before_the_marks_that_touch_it(items: List[_ExpectedItem], start: int, ends: Set[int]) -> int:
+def _expected_start_before_the_marks_that_touch_the_block(items: List[_ExpectedItem], start: int,
+                                                          ends: Set[int]) -> int:
     """Returns the position of the first opening mark added before the block with nothing but white space between, or
     the block's start where there's none, without crossing another block's end"""
     position, first = start, start
@@ -2191,8 +2177,8 @@ def _expected_start_before_the_marks_that_touch_it(items: List[_ExpectedItem], s
     return first
 
 
-def _expected_end_after_the_marks_and_signs_that_touch_it(items: List[_ExpectedItem], end: int,
-                                                          starts: Set[int]) -> int:
+def _expected_end_after_the_marks_and_signs_that_touch_the_block(items: List[_ExpectedItem], end: int,
+                                                                 starts: Set[int]) -> int:
     """Returns the position after the last closing mark added after the block and the closing signs right after them,
     with only white space between, or the block's end where there's none, without crossing another block's start"""
     position, last = end, end
@@ -2211,7 +2197,7 @@ def _is_white_space(item: _ExpectedItem) -> bool:
 
 
 def _is_a_closing_sign(item: _ExpectedItem) -> bool:
-    return isinstance(item, str) and item in _CLOSING_SIGNS
+    return isinstance(item, str) and item in _CLOSING_SIGNS_SPACED_AFTER_AND_NOT_BEFORE
 
 
 def _is_an_added_mark(item: _ExpectedItem, opens: bool) -> bool:
@@ -2308,7 +2294,7 @@ def _expected_mark_characters(blocks: List[_ExpectedBlock], mark_places: List[_M
         item, reading = items[place.position], readings.get(place)
         if isinstance(item, _ExpectedAddedMark) and item.opens:
             inside = not open_chain_pairs and div_id in unfollowed_pair_by_div_id \
-                and work.quotations_inside_printed_marks.get(idx)
+                and work.quotations_inside_printed_marks_by_idx_of_the_opening_mark.get(idx)
             holder = open_chain_pairs[-1] if open_chain_pairs \
                 else unfollowed_pair_by_div_id[div_id] if inside \
                 else 'double' if printed_double_marks_open else None
@@ -2376,13 +2362,14 @@ def validate_gap_tags(errors, xml_string, subdivisions, contents, supp_entries):
         errors.append("Mismatch between the number of <gap> tags and the number of empty content entries.")
 
     for idx in gap_indices:
-        ranges_holding_it = sorted(((sub['fromIndex'], sub['toIndex']) for sub in subdivisions
-                                    if sub['typ'] in ('VERS', 'PARA') and sub['fromIndex'] <= idx <= sub['toIndex']),
-                                   key=lambda each: each[1] - each[0])
-        if not ranges_holding_it:
+        ranges_holding_the_gap = sorted(
+            ((sub['fromIndex'], sub['toIndex']) for sub in subdivisions
+             if sub['typ'] in ('VERS', 'PARA') and sub['fromIndex'] <= idx <= sub['toIndex']),
+            key=lambda each: each[1] - each[0])
+        if not ranges_holding_the_gap:
             errors.append(f"Expected exactly one subdivision entry for gap tag at idx {idx}, found 0")
         elif any(not (outer[0] <= inner[0] and inner[1] <= outer[1])
-                 for inner, outer in itertools.pairwise(ranges_holding_it)):
+                 for inner, outer in itertools.pairwise(ranges_holding_the_gap)):
             errors.append(f"The verses and paragraphs around the gap tag at idx {idx} overlap without one holding the "
                           f"other.")
 
@@ -2460,13 +2447,14 @@ def check_proper_noun_states(errors, work_contents_df):
                       + ', '.join(f"'{word}' at index {idx}" for word, idx in zip(unknown['word'], unknown['idx'])))
 
     abbreviations = work_contents_df[work_contents_df['tokenType'] == int(TokenType.ABBREVIATION)]
-    states_of_their_abbreviations = abbreviations['word'].map(
+    states_from_the_abbreviation_list = abbreviations['word'].map(
         lambda word: int(PROPER_NOUN_STATE_BY_ABBREVIATION[word.removesuffix(".")]))
-    wrong = abbreviations[abbreviations['properNounState'].ne(states_of_their_abbreviations).fillna(True).astype(bool)]
+    wrong = abbreviations[
+        abbreviations['properNounState'].ne(states_from_the_abbreviation_list).fillna(True).astype(bool)]
     if not wrong.empty:
         errors.append(f"Found {len(wrong)} abbreviations without their abbreviation's properNounState: "
                       + ', '.join(f"'{word}' at index {idx} needs {state}" for word, idx, state in zip(
-                          wrong['word'], wrong['idx'], states_of_their_abbreviations[wrong.index])))
+                          wrong['word'], wrong['idx'], states_from_the_abbreviation_list[wrong.index])))
 
     numerals = work_contents_df[work_contents_df['tokenType'] == int(TokenType.NUMERAL)]
     wrong = numerals[numerals['properNounState'].ne(int(ProperNounState.NO)).fillna(True).astype(bool)]
@@ -2573,8 +2561,7 @@ def check_masks_within_their_words(errors, work_macronizations_df):
                       + ', '.join(f"'{word}' at index {idx}, mask {mask}" for word, idx, mask in past))
 
 
-#: The letters that can carry the ictus
-_VOWEL_LETTERS = 'aeiouyAEIOUY'
+_LETTERS_THAT_CAN_CARRY_THE_ICTUS = 'aeiouyAEIOUY'
 
 
 def check_ictus_marks_on_vowels(errors, work_contents_df):
@@ -2583,7 +2570,8 @@ def check_ictus_marks_on_vowels(errors, work_contents_df):
     marked = work_contents_df[work_contents_df['ictusBitMask'] != 0]
     wrong = [(word, idx, mask) for idx, word, mask in zip(marked['idx'], marked['word'], marked['ictusBitMask'])
              if int(mask) >> len(word) != 0
-             or any(int(mask) >> position & 1 and letter not in _VOWEL_LETTERS for position, letter in enumerate(word))]
+             or any(int(mask) >> position & 1 and letter not in _LETTERS_THAT_CAN_CARRY_THE_ICTUS
+                    for position, letter in enumerate(word))]
     if wrong:
         errors.append(f"Found {len(wrong)} words with an ictus on a letter that isn't one of their vowels: "
                       + ', '.join(f"'{word}' at index {idx}, mask {mask}" for word, idx, mask in wrong))

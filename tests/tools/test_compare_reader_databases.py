@@ -285,16 +285,16 @@ def test_the_lemmas_of_one_entry_are_told_apart(compared):
         (frozenset({'bonus'}), frozenset({'bonus', 'bonae under bonus'}))]
 
 
-@pytest.mark.parametrize('old_has_them, new_has_them, note', [
+@pytest.mark.parametrize('old_has_any, new_has_any, note', [
     (False, True, 'Sublemmas not compared: the old database has none'),
     (True, False, 'Sublemmas not compared: the new database has none'),
     (False, False, 'Sublemmas not compared: neither database has them'),
 ], ids=['old', 'new', 'both'])
-def test_sublemmas_arent_compared_when_a_database_has_none_and_the_report_says_so(tmp_path, old_has_them,
-                                                                                    new_has_them, note):
-    old = _database_with_new_ids(tmp_path / 'old.db', _bonis_read_as('bonus'), with_sublemmas=old_has_them)
+def test_sublemmas_arent_compared_when_a_database_has_none_and_the_report_says_so(tmp_path, old_has_any,
+                                                                                    new_has_any, note):
+    old = _database_with_new_ids(tmp_path / 'old.db', _bonis_read_as('bonus'), with_sublemmas=old_has_any)
     new = _database_with_new_ids(tmp_path / 'new.db', _bonis_read_as(('bonus', 'bonae')),
-                                 with_sublemmas=new_has_them)
+                                 with_sublemmas=new_has_any)
 
     comparison = compare(old, new)
 

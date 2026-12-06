@@ -15,7 +15,7 @@ An entry that only points elsewhere ("ĕgŏmet, v. … met") counts as none.
 
 - `que`, `ne` and `ve` attach to any word, and each has its own L&S entry.
   `ue` is `ve` in editions without v.
-- `dum` only after an imperative, interjection or adverb (`_is_valid_dum_stem`):
+- `dum` only after an imperative, interjection or adverb (`_has_an_imperative_interjection_or_adverb`):
   `agedum` has no entry, while `age` and `dum` do.
   Adverbs that have their own entry (`nondum`, `interdum`, `vixdum`) are whole words in Morpheus,
   which analyzes them without stripping anything.

@@ -14,7 +14,6 @@ _TEI = f'{{{TEI_NAMESPACE}}}'
 _XML_LANG = '{http://www.w3.org/XML/1998/namespace}lang'
 _LANGUAGE_CODES_BY_XML_LANG = {'grc': 'grc', 'greek': 'grc', 'latpunic': 'xpu-Latn'}
 
-#: The kinds of division that the edition and each kind of division can hold, one kind at a time
 _DIVISION_KINDS_BY_HOLDER: Dict[str, Tuple[str, ...]] = {
     'edition': ('book', 'poem', 'chapter', 'section', 'act'),
     'book': ('poem', 'chapter', 'section'),
@@ -22,7 +21,6 @@ _DIVISION_KINDS_BY_HOLDER: Dict[str, Tuple[str, ...]] = {
     'chapter': ('section',),
     'act': ('scene',),
 }
-#: The elements that the edition and each kind of division can hold, besides the edition's title page
 _PARTS_BY_DIVISION_KIND: Dict[str, Tuple[str, ...]] = {
     'edition': ('div', 'l', 'sp', 'gap', 'milestone', 'lb', 'pb'),
     'book': ('head', 'div', 'l', 'lg', 'p', 'gap', 'note', 'milestone', 'lb', 'pb'),
@@ -38,24 +36,19 @@ _DIVISION_TYPES_BY_KIND = {'book': 'BOOK', 'poem': 'POEM', 'chapter': 'CHAP', 's
                            'scene': 'SCEN', 'lg': 'LGRP', 'sp': 'SPCH'}
 _DIVISION_KIND_NAMES = {'edition': 'edition', 'book': 'book', 'poem': 'poem', 'chapter': 'chapter',
                         'section': 'section', 'act': 'act', 'scene': 'scene', 'lg': 'line group', 'sp': 'speech'}
-#: Other names for a poem, which every edition means the same way, with the dataset's type for each
+#: Every edition means these subtypes the same way
 _POEM_TYPES_BY_FOLDED_SUBTYPE = {'satire': 'POEM', 'prologue': 'PROL', 'preface': 'PROL'}
-#: A printed volume, which is nothing of the work's: the edition cites the books inside it straight through it
+#: Nothing of the work's: the edition cites the books inside a printed volume straight through it
 _PRINTED_VOLUME_SUBTYPE = 'part'
-#: The kinds of division that the edition numbers with their n
 _NUMBERED_DIVISION_KINDS = ('book', 'poem', 'chapter', 'section', 'act', 'scene')
-#: The kinds of division that the work's configuration can give another type by their n, such as a prologue
 _DIVISION_KINDS_TYPED_BY_N = ('poem', 'act')
-#: The kind that a division is read as when the work's configuration gives its subtype a type
 _DIVISION_KINDS_BY_TYPE = {_DIVISION_TYPES_BY_KIND[kind]: kind for kind in _NUMBERED_DIVISION_KINDS}
 _BLOCK_TYPES_BY_TAG = {'head': 'TITL', 'speaker': 'TITL', 'l': 'VERS', 'p': 'PARA'}
 _BLOCK_INSIDE_A_PARAGRAPH_TYPES_BY_TAG = {'l': 'VERS', 'lg': 'LGRP', 'p': 'PARA'}
-#: Layout and numberings between the parts of the edition or of a division, which are left out wherever they are
 _LEFT_OUT_BETWEEN_PARTS_TAGS = ('milestone', 'lb', 'pb')
 _TITLE_PAGE_TAGS = ('head', 'docAuthor')
 _QUOTATIONS_READ_THROUGH_TAGS = ('quote', 'cit')
-#: The elements with a division's own text, which a division that holds divisions doesn't have
-_TEXT_OF_ITS_OWN_TAGS = ('l', 'lg', 'sp', 'p', *_QUOTATIONS_READ_THROUGH_TAGS)
+_TAGS_OF_A_DIVISION_S_OWN_TEXT = ('l', 'lg', 'sp', 'p', *_QUOTATIONS_READ_THROUGH_TAGS)
 _PROSE_DIVISION_KINDS = ('chapter', 'section')
 #: No edition has a lost passage or a note straight in a quotation that a division reads through, so neither has a
 #: reading there
@@ -93,7 +86,6 @@ _READ_EACH_IN_ITS_OWN_WAY_TAGS = ('choice', 'abbr', 'lb', 'gap', 'note', *_CITAT
 _LEFT_OUT_TAGS = ('milestone', 'pb', 'space')
 #: A note may be in any language, and a heading in a language that isn't read becomes a note
 _READ_IN_ANY_LANGUAGE_TAGS = ('head', 'note')
-#: Read only where it prints another numbering, which is left out like the milestone beside it
 _LABEL_TAGS = ('label',)
 _INLINE_TAGS = (*_READ_AS_TEXT_TAGS, *_QUOTATION_TAGS, *_READ_EACH_IN_ITS_OWN_WAY_TAGS, *_LEFT_OUT_TAGS, *_LABEL_TAGS)
 _INLINE_TAGS_OF_A_PARAGRAPH = (*_INLINE_TAGS, *_BLOCK_INSIDE_A_PARAGRAPH_TYPES_BY_TAG)
@@ -118,7 +110,6 @@ _READING_IN_THE_TEXT_BY_CHOICE: Dict[Tuple[str, ...], str] = {('abbr', 'expan'):
                                                                 ('orig', 'reg'): 'orig'}
 _OPENING_MARK_PLACEHOLDER, _CLOSING_MARK_PLACEHOLDER = '“', '”'
 _LOST_PASSAGE_REASONS_BY_GAP_REASON = {'lost': 'lost', 'omitted': 'omitted', 'ellipsis': 'omitted'}
-#: The blocks that take a lost passage straight in their division, which is part of their text
 _BLOCK_TYPES_OF_LOST_PASSAGES_BESIDE_THEM = ('VERS', 'PARA')
 _BLOCK_TYPES_NO_EDITION_PRINTS_A_DIGIT_IN = ('VERS', 'PARA')
 _DIGIT_WITH_THE_WORDS_AROUND_IT = re.compile(r'(?:\S+\s+)?\S*\d\S*(?:\s+\S+)?')
@@ -130,21 +121,19 @@ _LEMMA_ELLIPSIS = re.compile(r'\.\s*\.')
 _SQUARE_BRACKETS_TAKEN_OUT = str.maketrans('', '', '[]')
 #: It stands for an elided vowel, so it's part of its word
 _ELISION_SIGN = '᾽'
-#: The reader prints a space after each of these signs, and none before
-_CLOSING_SIGNS = '.!?:,;)]'
-_CLOSING_SIGN_BEFORE_A_LETTER = re.compile(rf'[{re.escape(_CLOSING_SIGNS)}](?=[^\W\d_])')
+_CLOSING_SIGNS_SPACED_AFTER_AND_NOT_BEFORE = '.!?:,;)]'
+_CLOSING_SIGN_BEFORE_A_LETTER = re.compile(
+    rf'[{re.escape(_CLOSING_SIGNS_SPACED_AFTER_AND_NOT_BEFORE)}](?=[^\W\d_])')
 
 
 class LostPassage(NamedTuple):
     """A place where the edition marks the text as lost, or as left out"""
-    #: lost or omitted
     reason: str
 
 
 class EditorialMark(NamedTuple):
     """Part of a block's text that the editor added, corrected or marked for deletion, or that the edition prints as
     its source has it (sic): a range of characters in one of its pieces"""
-    #: addition, correction, deletion or sic
     kind: str
     piece: int
     start: int
@@ -256,9 +245,7 @@ class LemmaMatch(NamedTuple):
 class Note(NamedTuple):
     """A note of a block's: its text, and the lemma that says which of the block's words it's about, when it has one"""
     text: str
-    #: The words of the text that an apparatus's note is about, as its <lem> or <w type="lemma"> repeats them
     lemma: str | None = None
-    #: Where the lemma matches the last words before the note, compared without punctuation or case, when it does
     lemma_match: LemmaMatch | None = None
 
 
@@ -285,8 +272,8 @@ class NestedBlock(NamedTuple):
     def name_in(self, pieces: Tuple[Union[str, LostPassage], ...]) -> str:
         return _name_of(_pieces_from_to(pieces, (self.first_piece, self.start), (self.last_piece, self.end)))
 
-    def place_in_its_name_of_the_mark_at(self, pieces: Tuple[Union[str, LostPassage], ...], piece: int,
-                                         place_in_piece: int) -> int:
+    def place_in_name_of_the_mark_at(self, pieces: Tuple[Union[str, LostPassage], ...], piece: int,
+                                     place_in_piece: int) -> int:
         name_that_ends_with_the_mark = _name_of(
             _pieces_from_to(pieces, (self.first_piece, self.start), (piece, place_in_piece + 1)))
         return len(name_that_ends_with_the_mark) - 1
@@ -307,19 +294,11 @@ class Indent(NamedTuple):
 class TextBlock(NamedTuple):
     """A verse, title or paragraph: text that the reader starts on a line of its own"""
     typ: str
-    #: A verse's TEI n
     edition_label: str | None
-    #: The reference of its tokens: the TEI n of each division above it that the edition cites, then a verse's own.
-    #: A speaker's is the reference of the first verse or paragraph of its speech, and that of a heading above which
-    #: no division is cited is its division's first verse's or paragraph's
     reference: str
-    #: Its text in reading order, without its notes
     pieces: Tuple[Union[str, LostPassage], ...]
-    #: Whether the edition marks the whole block for deletion
-    deleted: bool
+    marked_for_deletion: bool
     notes: Tuple[Note, ...]
-    #: The parts of its text that the editor added, corrected or marked for deletion (unless the whole block is), and
-    #: those that the edition prints as its source has them
     marks: Tuple[EditorialMark, ...] = ()
     numerals: Tuple[Numeral, ...] = ()
     expansions: Tuple[Expansion, ...] = ()
@@ -389,11 +368,8 @@ class QuotedParts(NamedTuple):
 class Division(NamedTuple):
     """A book, poem, prologue, epilogue, chapter, section, act, scene, line group or speech"""
     typ: str
-    #: The TEI n of a book, poem, prologue, epilogue, chapter, section, act or scene
     edition_label: str | None
-    #: Its title first, when it has one, then its divisions and blocks in reading order
     parts: Tuple[Union['Division', TextBlock], ...]
-    #: Its notes, and its headings in a language that isn't read
     notes: Tuple[str, ...]
     notes_to_check_against_the_page: Tuple[NoteToCheckAgainstThePage, ...] = ()
     code_switch_language: str | None = None
@@ -416,7 +392,7 @@ class _MarkedText(NamedTuple):
     text: str
     marking: Tuple[ET.Element, ...] = ()
     holds_the_place_of: _QuotationMarkToAdd | None = None
-    element_of_its_code_switch: ET.Element | None = None
+    code_switch_element: ET.Element | None = None
     rendition_typed_with_characters: str | None = None
     source_of_the_words_after: str | None = None
 
@@ -462,7 +438,6 @@ class _PlacedEdgeOfAnIndent(NamedTuple):
 
 
 _InlinePiece = Union[_MarkedText, LostPassage, _InlineNote, _EdgeOfANestedBlock, _EdgeOfAnIndent]
-#: A block's text, its lost passages and its notes, in reading order, before the text is joined
 _InlinePieces = List[_InlinePiece]
 
 
@@ -487,11 +462,10 @@ class _JoinedText(NamedTuple):
 
 
 def read_edition(root: ET.Element, cited_division_subtypes: Tuple[str, ...], types_by_n: Dict[str, str],
-                 types_by_subtype: Dict[str, str]) -> Tuple[Union[Division, TextBlock], ...]:
-    """Returns the divisions of the edition, or its verses and speeches when it holds them straight. The references of
-    the tokens are made of the TEI n of the divisions whose subtype is one of cited_division_subtypes, and of the
-    verse's. A division whose subtype is in types_by_subtype is read as a division of that type, and a poem or an act
-    whose n is in types_by_n gets that type instead of POEM or ACT."""
+                 division_types_by_subtype_used_for_another_kind: Dict[str, str]
+                 ) -> Tuple[Union[Division, TextBlock], ...]:
+    """Returns the divisions of the edition, or its verses and speeches when it holds them straight, with their types
+    and references set by the work's configuration"""
     body = root.find(f'{_TEI}text/{_TEI}body')
     if body is None:
         raise ValueError("The TEI file has no <text><body>.")
@@ -500,7 +474,7 @@ def read_edition(root: ET.Element, cited_division_subtypes: Tuple[str, ...], typ
         raise ValueError('The body must hold one <div type="edition"> and nothing else.')
     children = _without_the_title_page(_without_printed_volumes(_children(editions[0], 'the edition')))
     return _parts_and_notes(children, 'edition', 'the edition', (), cited_division_subtypes, types_by_n,
-                            types_by_subtype, _quotation_chains(body), False).parts
+                            division_types_by_subtype_used_for_another_kind, _quotation_chains(body), False).parts
 
 
 def _is_a_commentary(element: ET.Element) -> bool:
@@ -564,11 +538,11 @@ def _tag(element: ET.Element) -> str:
 
 def _children(element: ET.Element, where: str) -> List[ET.Element]:
     """Returns the element's children, and raises when it has text outside them"""
-    _raise_on_text_outside_its_parts(element, where)
+    _raise_on_text_outside_the_parts_of(element, where)
     return list(element)
 
 
-def _raise_on_text_outside_its_parts(element: ET.Element, where: str):
+def _raise_on_text_outside_the_parts_of(element: ET.Element, where: str):
     if (element.text or '').strip() or any((child.tail or '').strip() for child in element):
         raise ValueError(f"{where} has text outside its parts, which isn't read.")
 
@@ -577,19 +551,20 @@ def _raise_on_parts_not_read(children: List[ET.Element], holder: str, where: str
     """Raises on a child that the holder doesn't hold, in a language not read, or a <bibl> with text outside a <cit>"""
     for child in children:
         if _tag(child) not in _PARTS_BY_DIVISION_KIND[holder]:
-            raise _not_read(child, where, f"in {_with_its_article(_DIVISION_KIND_NAMES[holder])}")
+            raise _not_read(child, where, f"in {_name_with_its_article(_DIVISION_KIND_NAMES[holder])}")
         if _is_in_a_language_not_read(child) and _tag(child) not in _READ_IN_ANY_LANGUAGE_TAGS:
             raise _in_a_language_not_read(child, where)
         if _is_a_source_with_text(child):
             raise _source_with_text_outside_a_citation(where)
 
 
-def _division_kind_held(children: List[ET.Element], holder: str, where: str,
-                        types_by_subtype: Dict[str, str]) -> str | None:
+def _single_division_kind_held(children: List[ET.Element], holder: str, where: str,
+                               division_types_by_subtype_used_for_another_kind: Dict[str, str]) -> str | None:
     """Returns the kind of the divisions among the children of the edition or of a division, or None when there are
-    none. Raises when one of them isn't of a kind that the holder holds, or when they're of more than one kind"""
+    none. Raises on a division of a kind outside the holder's kinds"""
     divisions = [child for child in children if _tag(child) == 'div']
-    kinds = {_textpart_kind(child, holder, where, types_by_subtype) for child in divisions}
+    kinds = {_textpart_kind(child, holder, where, division_types_by_subtype_used_for_another_kind)
+             for child in divisions}
     if len(kinds) > 1:
         subtypes = sorted({cast(str, child.get('subtype')) for child in divisions})
         raise ValueError(f"{where} holds {' and '.join(f'{subtype}s' for subtype in subtypes)}, but only one kind of "
@@ -597,16 +572,18 @@ def _division_kind_held(children: List[ET.Element], holder: str, where: str,
     return kinds.pop() if kinds else None
 
 
-def _textpart_kind(element: ET.Element, holder: str, where: str, types_by_subtype: Dict[str, str]) -> str:
+def _textpart_kind(element: ET.Element, holder: str, where: str,
+                   division_types_by_subtype_used_for_another_kind: Dict[str, str]) -> str:
     """Returns the kind that the division is read as: its subtype's, a poem for another name of one, or, for a subtype
     of a numbered kind, the kind of the type that the work's configuration gives it"""
     subtype = element.get('subtype', '')
-    is_typed = subtype in _NUMBERED_DIVISION_KINDS and subtype in types_by_subtype
-    kind = (_DIVISION_KINDS_BY_TYPE[types_by_subtype[subtype]] if is_typed
+    is_typed = subtype in _NUMBERED_DIVISION_KINDS and subtype in division_types_by_subtype_used_for_another_kind
+    kind = (_DIVISION_KINDS_BY_TYPE[division_types_by_subtype_used_for_another_kind[subtype]] if is_typed
             else 'poem' if subtype in _POEM_TYPES_BY_FOLDED_SUBTYPE else subtype)
     kinds = _DIVISION_KINDS_BY_HOLDER[holder]
     if _tag(element) != 'div' or element.get('type') != 'textpart' or kind not in kinds:
-        typed = f", which types_by_subtype makes {types_by_subtype[subtype]}" if is_typed else ''
+        typed = f", which division_types_by_subtype_used_for_another_kind makes " \
+                f"{division_types_by_subtype_used_for_another_kind[subtype]}" if is_typed else ''
         raise ValueError(f"{where} holds <{_tag(element)} type=\"{element.get('type', '')}\" subtype=\"{subtype}\">"
                          f"{typed}, but only {_listed(kinds)} are read there.")
     return kind
@@ -618,12 +595,13 @@ def _listed(kinds: Tuple[str, ...]) -> str:
     return f"{', '.join(names[:-1])} and {names[-1]}" if len(names) > 1 else names[0]
 
 
-def _with_its_article(name: str) -> str:
+def _name_with_its_article(name: str) -> str:
     return 'the edition' if name == 'edition' else f"{'an' if name.startswith('a') else 'a'} {name}"
 
 
 def _division(element: ET.Element, kind: str, where: str, cited: Tuple[str, ...],
-              cited_division_subtypes: Tuple[str, ...], types_by_n: Dict[str, str], types_by_subtype: Dict[str, str],
+              cited_division_subtypes: Tuple[str, ...], types_by_n: Dict[str, str],
+              division_types_by_subtype_used_for_another_kind: Dict[str, str],
               chains: _QuotationChains, in_a_code_switch: bool, verses_are_quoted: bool = False,
               in_greek: bool = False) -> Division:
     """Returns the division, read as one of the kind given. The edition cites it, and an error finds it, by its own
@@ -643,8 +621,8 @@ def _division(element: ET.Element, kind: str, where: str, cited: Tuple[str, ...]
     if language == 'grc':
         raise ValueError(f"{where} is a division in Greek, which isn't read yet.")
     read = _parts_and_notes(_children(element, where), kind, where, cited, cited_division_subtypes, types_by_n,
-                            types_by_subtype, chains, in_a_code_switch or language is not None, verses_are_quoted,
-                            in_greek)
+                            division_types_by_subtype_used_for_another_kind, chains,
+                            in_a_code_switch or language is not None, verses_are_quoted, in_greek)
     return Division(typ, n if kind in _NUMBERED_DIVISION_KINDS else None, read.parts, read.notes,
                     read.notes_to_check_against_the_page, language, read.quoted_parts)
 
@@ -686,16 +664,19 @@ class _PartsAndNotes(NamedTuple):
 
 def _parts_and_notes(children: List[ET.Element], holder: str, where: str, cited: Tuple[str, ...],
                      cited_division_subtypes: Tuple[str, ...], types_by_n: Dict[str, str],
-                     types_by_subtype: Dict[str, str], chains: _QuotationChains, in_a_code_switch: bool,
+                     division_types_by_subtype_used_for_another_kind: Dict[str, str], chains: _QuotationChains,
+                     in_a_code_switch: bool,
                      verses_are_quoted: bool = False, in_greek: bool = False) -> _PartsAndNotes:
     """Returns the divisions and blocks that the children of the edition or of a division are, its title first, with
     the blocks of the quotations that it reads through, its notes, and its notes to check against the page"""
     _raise_on_parts_not_read(children, holder, where)
-    division_kind = _division_kind_held(children, holder, where, types_by_subtype)
-    text_of_its_own = next((child for child in children if _tag(child) in _TEXT_OF_ITS_OWN_TAGS), None)
-    if division_kind is not None and text_of_its_own is not None:
-        raise ValueError(f"{where} holds divisions and <{_tag(text_of_its_own)}>, but only divisions or text of its "
-                         f"own are read in {_with_its_article(_DIVISION_KIND_NAMES[holder])}, not both.")
+    division_kind = _single_division_kind_held(children, holder, where, division_types_by_subtype_used_for_another_kind)
+    part_with_the_division_s_own_text = next(
+        (child for child in children if _tag(child) in _TAGS_OF_A_DIVISION_S_OWN_TEXT), None)
+    if division_kind is not None and part_with_the_division_s_own_text is not None:
+        raise ValueError(f"{where} holds divisions and <{_tag(part_with_the_division_s_own_text)}>, but only divisions "
+                         f"or text of its own are read in {_name_with_its_article(_DIVISION_KIND_NAMES[holder])}, not "
+                         f"both.")
     are_quoted = verses_are_quoted or holder in _PROSE_DIVISION_KINDS
     parts: List[Union[Division, TextBlock]] = []
     notes: List[str] = []
@@ -734,10 +715,12 @@ def _parts_and_notes(children: List[ET.Element], holder: str, where: str, cited:
             raise _lost_passage_of_no_block(where)
         elif tag == 'div':
             parts.append(_division(child, cast(str, division_kind), where, cited, cited_division_subtypes,
-                                   types_by_n, types_by_subtype, chains, child_in_a_code_switch))
+                                   types_by_n, division_types_by_subtype_used_for_another_kind, chains,
+                                   child_in_a_code_switch))
         elif tag in ('lg', 'sp'):
-            parts.append(_division(child, tag, where, cited, cited_division_subtypes, types_by_n, types_by_subtype,
-                                   chains, child_in_a_code_switch, are_quoted, child_in_greek))
+            parts.append(_division(child, tag, where, cited, cited_division_subtypes, types_by_n,
+                                   division_types_by_subtype_used_for_another_kind, chains, child_in_a_code_switch,
+                                   are_quoted, child_in_greek))
         elif tag in ('l', 'p'):
             parts.append(_block((child,), _BLOCK_TYPES_BY_TAG[tag], where, cited, chains, child_in_a_code_switch,
                                 lost_passages_before=tuple(lost_passages_before_the_first_block),
@@ -754,13 +737,13 @@ def _parts_and_notes(children: List[ET.Element], holder: str, where: str, cited:
         quoted_parts.append(None)
         first = len(parts)
         language = None
-        if tag == 'quote' and not any(_tag(part) in _TEXT_OF_ITS_OWN_TAGS for part in quotation):
+        if tag == 'quote' and not any(_tag(part) in _TAGS_OF_A_DIVISION_S_OWN_TEXT for part in quotation):
             parts.append(_block((quotation,), 'PARA', where, cited, chains, quotation_in_a_code_switch,
                                 lost_passages_before=tuple(lost_passages_before_the_first_block)))
             lost_passages_before_the_first_block.clear()
         else:
             quotation_s_where = f"{where} > {tag}"
-            _raise_on_text_outside_its_parts(quotation, quotation_s_where)
+            _raise_on_text_outside_the_parts_of(quotation, quotation_s_where)
             language = _language_of_a_code_switch(quotation, quotation_in_a_code_switch, quotation_s_where)
             if language == 'grc' and _has_a_latin_letter(quotation):
                 raise ValueError(f"{quotation_s_where} is in Greek with Latin letters, but a quotation of blocks in "
@@ -783,14 +766,15 @@ def _parts_and_notes(children: List[ET.Element], holder: str, where: str, cited:
         read(each, in_a_code_switch, in_greek)
     if lost_passages_before_the_first_block:
         raise _lost_passage_of_no_block(where)
-    # A speaker, or a heading under no cited division
-    is_placed_by_its_text = bool(title_elements) and (not cited or _tag(title_elements[0]) == 'speaker')
+    title_takes_the_first_block_s_reference = \
+        bool(title_elements) and (not cited or _tag(title_elements[0]) == 'speaker')
     first_said = next(_blocks_said(parts), None)
-    if first_said is None and (is_placed_by_its_text or not parts and not title_elements):
+    if first_said is None and (title_takes_the_first_block_s_reference or not parts and not title_elements):
         raise ValueError(f"{where} has no text.")
     if title_elements:
         parts.insert(0, _block(title_elements, 'TITL', where, cited, chains, in_a_code_switch,
-                               cast(TextBlock, first_said).reference if is_placed_by_its_text else None))
+                               cast(TextBlock, first_said).reference
+                               if title_takes_the_first_block_s_reference else None))
     places_after_the_title = len(title_elements[:1])
     return _PartsAndNotes(tuple(parts), tuple(notes), tuple(notes_to_check_against_the_page), tuple(
         each._replace(first_part=each.first_part + places_after_the_title,
@@ -957,7 +941,7 @@ def _inline_of_a_block_inside_a_paragraph(element: ET.Element, where: str, chain
     typ = _BLOCK_INSIDE_A_PARAGRAPH_TYPES_BY_TAG[_tag(element)]
     where = f"{where} > {_tag(element)}"
     if typ == 'LGRP':
-        _raise_on_text_outside_its_parts(element, where)
+        _raise_on_text_outside_the_parts_of(element, where)
     pieces = _inline(element, where, _INLINE_TAGS_BY_TYPE_OF_A_BLOCK_INSIDE_A_PARAGRAPH[typ], chains, in_a_code_switch)
     if not any(isinstance(piece, LostPassage) or isinstance(piece, _MarkedText) and piece.text.strip()
                for piece in pieces):
@@ -993,10 +977,10 @@ def _nested_blocks(joined: _JoinedText) -> Tuple[NestedBlock, ...]:
             blocks_inside_each_open_block.append([])
         else:
             opening = open_edges.pop()
-            start = _start_before_the_marks_that_touch_it(joined.pieces, (opening.piece, opening.place),
-                                                          places.opening_marks, places.ends)
-            end = _end_after_the_marks_and_signs_that_touch_it(joined.pieces, (edge.piece, edge.place),
-                                                              places.closing_marks, places.starts)
+            start = _start_before_the_marks_that_touch_the_block(joined.pieces, (opening.piece, opening.place),
+                                                                 places.opening_marks, places.ends)
+            end = _end_after_the_marks_and_signs_that_touch_the_block(joined.pieces, (edge.piece, edge.place),
+                                                                      places.closing_marks, places.starts)
             blocks_inside = tuple(blocks_inside_each_open_block.pop())
             blocks_inside_each_open_block[-1].append(NestedBlock(
                 edge.typ, *start, *end, blocks_inside, tuple(range(opening.notes_before, edge.notes_before))))
@@ -1012,19 +996,19 @@ def _indents(joined: _JoinedText) -> Tuple[Indent, ...]:
     open_starts: List[Tuple[int, int]] = []
     for edge in joined.edges_of_indents:
         if edge.starts:
-            start = _start_before_the_marks_that_touch_it(joined.pieces, (edge.piece, edge.place),
-                                                          places.opening_marks, places.ends)
+            start = _start_before_the_marks_that_touch_the_block(joined.pieces, (edge.piece, edge.place),
+                                                                 places.opening_marks, places.ends)
             starts_of_the_indents.append(start)
             open_starts.append(start)
         else:
-            ends_by_start[open_starts.pop()] = _end_after_the_marks_and_signs_that_touch_it(
+            ends_by_start[open_starts.pop()] = _end_after_the_marks_and_signs_that_touch_the_block(
                 joined.pieces, (edge.piece, edge.place), places.closing_marks, places.starts)
     return tuple(Indent(*start, *ends_by_start[start]) for start in starts_of_the_indents)
 
 
-def _start_before_the_marks_that_touch_it(pieces: Tuple[Union[str, LostPassage], ...], start: Tuple[int, int],
-                                          opening_marks: Set[Tuple[int, int]],
-                                          ends: Set[Tuple[int, int]]) -> Tuple[int, int]:
+def _start_before_the_marks_that_touch_the_block(pieces: Tuple[Union[str, LostPassage], ...], start: Tuple[int, int],
+                                                 opening_marks: Set[Tuple[int, int]],
+                                                 ends: Set[Tuple[int, int]]) -> Tuple[int, int]:
     """Returns the place of the first opening mark added before the block with nothing but white space between them, or
     the block's start where there's none, without crossing another block's end"""
     piece, place = start
@@ -1037,9 +1021,10 @@ def _start_before_the_marks_that_touch_it(pieces: Tuple[Union[str, LostPassage],
     return first
 
 
-def _end_after_the_marks_and_signs_that_touch_it(pieces: Tuple[Union[str, LostPassage], ...], end: Tuple[int, int],
-                                                 closing_marks: Set[Tuple[int, int]],
-                                                 starts: Set[Tuple[int, int]]) -> Tuple[int, int]:
+def _end_after_the_marks_and_signs_that_touch_the_block(pieces: Tuple[Union[str, LostPassage], ...],
+                                                        end: Tuple[int, int],
+                                                        closing_marks: Set[Tuple[int, int]],
+                                                        starts: Set[Tuple[int, int]]) -> Tuple[int, int]:
     """Returns the place after the last closing mark added after the block and the closing signs right after them,
     with only white space between, or the block's end where there's none, without crossing another block's start"""
     # A block that ends with a lost passage has the text after it in the next piece
@@ -1050,7 +1035,8 @@ def _end_after_the_marks_and_signs_that_touch_it(pieces: Tuple[Union[str, LostPa
                                                                   or (piece, place) in closing_marks):
         last = (piece, place + 1) if (piece, place) in closing_marks else last
         place += 1
-    while place < len(text) and (piece, place) not in starts and text[place] in _CLOSING_SIGNS:
+    while place < len(text) and (piece, place) not in starts \
+            and text[place] in _CLOSING_SIGNS_SPACED_AFTER_AND_NOT_BEFORE:
         place += 1
         last = (piece, place)
     return last
@@ -1087,7 +1073,7 @@ def _in_the_code_switch_of(element: ET.Element, pieces: _InlinePieces, where: st
     script"""
     texts = [piece.text for piece in pieces if isinstance(piece, _MarkedText)]
     read = iter(in_greek_script(texts, where) if _is_greek(element) else texts)
-    return [piece._replace(text=next(read), element_of_its_code_switch=element)
+    return [piece._replace(text=next(read), code_switch_element=element)
             if isinstance(piece, _MarkedText) else piece for piece in pieces]
 
 
@@ -1231,11 +1217,11 @@ def _first_correction_that_only_takes_out_a_bracket(pieces: Tuple[Union[str, Los
     deletions = tuple(mark for mark in marks if mark.kind == 'deletion')
     corrections = ((misprint, pieces[misprint.piece]) for misprint in misprints)
     return next((_CharacterOfAText(text, misprint.start) for misprint, text in corrections
-                 if _is_without_its_square_brackets(text[misprint.start:misprint.end], misprint.text)
+                 if _is_the_misprint_without_its_square_brackets(text[misprint.start:misprint.end], misprint.text)
                  and not any(_holds(deletion, misprint) for deletion in deletions)), None)
 
 
-def _is_without_its_square_brackets(correction: str, misprint: str) -> bool:
+def _is_the_misprint_without_its_square_brackets(correction: str, misprint: str) -> bool:
     without_brackets = misprint.translate(_SQUARE_BRACKETS_TAKEN_OUT)
     return without_brackets != misprint and without_brackets.split() == correction.split()
 
@@ -1597,7 +1583,7 @@ def _joined(inline_pieces: _InlinePieces) -> _JoinedText:
             index, end = len(joined) - 1, len(cast(str, joined[-1]))
             for element in inline_piece.marking:
                 _extend_the_range(ranges_by_element_id_and_piece, element, index, end - len(inline_piece.text), end)
-            code_switch = inline_piece.element_of_its_code_switch
+            code_switch = inline_piece.code_switch_element
             if code_switch is not None:
                 _extend_the_range(ranges_by_code_switch_id_and_piece, code_switch, index,
                                   end - len(inline_piece.text), end)
@@ -1658,15 +1644,14 @@ def _note(note: _InlineNote, text_before: str, piece_index: int) -> Note:
     """Returns the note, with where its lemma matches text_before, when it does. text_before is the block's text before
     the note since its last lost passage, so a lemma that matches only words before that matches nothing"""
     lemma = note.lemma
-    match_range = _range_of_last_words_matching(lemma, text_before) if lemma is not None else None
+    match_range = _range_of_last_words_matching_regardless_of_case_and_punctuation(lemma, text_before) \
+        if lemma is not None else None
     return Note(note.text, lemma, LemmaMatch(piece_index, *match_range) if match_range is not None else None)
 
 
-def _range_of_last_words_matching(lemma: str, text: str) -> Tuple[int, int] | None:
-    """Returns the characters of text from the first to the last of the words that the lemma matches, compared
-    without punctuation or case: the last such words, when it matches more than once. When two dots or more, spaced
-    or not (... or . .), split the lemma into runs of words, each run matches before the next one, without sharing a
-    word with it"""
+def _range_of_last_words_matching_regardless_of_case_and_punctuation(lemma: str, text: str) -> Tuple[int, int] | None:
+    """Returns the range of text over the last words that the lemma matches, where two dots or more (... or . .) split
+    the lemma into runs that match in order and share no word"""
     text_words = list(_WORD.finditer(text))
     lowered_text_words = [word.group().lower() for word in text_words]
     lemma_runs = [run for run in (_WORD.findall(stretch.lower()) for stretch in _LEMMA_ELLIPSIS.split(lemma)) if run]

@@ -65,7 +65,8 @@ _Reading = Union[_QuotationMarkReading, _ApostropheReading]
 
 
 def characters(marks: Sequence[Mark], unsettled_printed_marks: Dict[int, UnsettledMark],
-               quotations_inside_printed_marks: Dict[int, bool], urn: str) -> Tuple[Dict[int, str], List[str]]:
+               quotations_inside_printed_marks_by_idx_of_the_opening_mark: Dict[int, bool], urn: str
+               ) -> Tuple[Dict[int, str], List[str]]:
     """Returns each mark's character by its token index, and the configuration's problems with them. Raises on what
     can only be the edition's mistake: a mark that no edition prints, a ” that closes no “, and a “ still open where
     the edition ends"""
@@ -95,13 +96,14 @@ def characters(marks: Sequence[Mark], unsettled_printed_marks: Dict[int, Unsettl
             _follow(mark, reading, open_printed_double_marks, unfollowed_pair_by_textpart_id, urn)
         elif mark.opens:
             asks = not open_chain_pairs and mark.textpart_id in unfollowed_pair_by_textpart_id
-            inside = quotations_inside_printed_marks.get(mark.idx) if asks else False
+            inside = quotations_inside_printed_marks_by_idx_of_the_opening_mark.get(mark.idx) if asks else False
             if asks:
                 asked.add(mark.idx)
             if inside is None:
                 problems.append(f"{urn} {mark.reference}: the quotation that opens at idx {mark.idx}, in "
                                 f"{mark.words_around!r}, comes after a printed mark that code can't follow, so "
-                                f"quotations_inside_printed_marks must say whether it's inside a printed quotation")
+                                f"quotations_inside_printed_marks_by_idx_of_the_opening_mark must say whether it's "
+                                f"inside a printed quotation")
             holder = open_chain_pairs[-1] if open_chain_pairs \
                 else unfollowed_pair_by_textpart_id[mark.textpart_id] if inside \
                 else 'double' if open_printed_double_marks else None
@@ -109,8 +111,9 @@ def characters(marks: Sequence[Mark], unsettled_printed_marks: Dict[int, Unsettl
             found[mark.idx] = _PAIRS[open_chain_pairs[-1]][0]
         else:
             found[mark.idx] = _PAIRS[open_chain_pairs.pop()][1]
-    problems.extend(f"{urn}: quotations_inside_printed_marks has idx {idx}, which opens no quotation after a printed "
-                    f"mark that code can't follow" for idx in sorted(set(quotations_inside_printed_marks) - asked))
+    problems.extend(f"{urn}: quotations_inside_printed_marks_by_idx_of_the_opening_mark has idx {idx}, which opens no "
+                    f"quotation after a printed mark that code can't follow"
+                    for idx in sorted(set(quotations_inside_printed_marks_by_idx_of_the_opening_mark) - asked))
     if open_printed_double_marks:
         raise ValueError('\n'.join(f"{urn} {mark.reference}: the “ at idx {mark.idx}, in {mark.words_around!r}, is "
                                    f"still open where the edition ends, which can only be the edition's mistake."

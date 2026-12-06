@@ -430,9 +430,9 @@ def _shown(value) -> str:
     return str(value)
 
 
-def _not_compared(what: str, old_has_them: bool, new_has_them: bool) -> List[str]:
+def _not_compared(what: str, old_has_any: bool, new_has_any: bool) -> List[str]:
     """Returns the report's line on something compared only when both databases have it, if one doesn't."""
-    without = [which for which, has_them in (('old', old_has_them), ('new', new_has_them)) if not has_them]
+    without = [which for which, has_any in (('old', old_has_any), ('new', new_has_any)) if not has_any]
     return [f'{what} not compared: ' + (f'the {without[0]} database has none' if len(without) == 1
                                         else 'neither database has them')] if without else []
 

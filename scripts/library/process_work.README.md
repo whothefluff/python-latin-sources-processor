@@ -135,8 +135,8 @@ The script performs the following key functions:
     is read as corrected,
     and gets a supplementary note over its tokens with the printed spelling ("printed as Exempium").
     A work's title in the text, `qui in <title>Oratore</title> tuo`, gets a supplementary `WORK` row over its tokens:
-    the URN of the cited work's edition, which the work's `cited_works` gives by the title's first token,
-    or the title's words where `cited_works` gives `None`, for a work outside the corpus.
+    the URN of the cited work's edition, from the work's `cited_edition_urns_by_idx_of_the_title_s_first_token`,
+    or the title's words where it has `None`, for a work outside the corpus.
     A title without its entry fails the work, before any call to the macronizer.
     A date with a `when`, `<date when="-0065">L. Iulio Caesare, C. Marcio Figulo consulibus</date>`,
     gets a supplementary `DATE` row over its tokens, with the `when` character for character.
@@ -190,7 +190,8 @@ The script performs the following key functions:
     A poem whose `n` the work configures, such as `prologus`, gets that type.
     In every edition a satire is a poem, and a prologue or a preface a prologue (`PROL`):
     other names for a poem, cited by their own subtype.
-    A division whose subtype the work configures (`types_by_subtype`) is read as one of the type given,
+    A division whose subtype the work configures
+    (`division_types_by_subtype_used_for_another_kind`) is read as one of the type given,
     where the edition uses that subtype for another kind of division than the dataset does:
     Ausonius's Parentalia has each of its poems in a `section`,
     so with `{'section': 'POEM'}` its sections are poems, which hold verses and are prologues where their `n` says so.
@@ -214,7 +215,7 @@ The script performs the following key functions:
     and any hyphen between two of them (`παρ᾽`, `ych-ibarcu`),
     and it keeps its digraphs, its acutes and its letters, whatever the configuration's spellings;
     any other character but white space is a sign of its own.
-    A printed word listed in the work's `WorkConfiguration.spellings_by_printed_word`
+    A printed word listed in the work's `WorkConfiguration.spellings_beyond_the_letter_convention_by_printed_word`
     is replaced by the spelling it maps to, in tokens and titles, before Morpheus and the macronizer see it
     (with `'Mercvrivs': 'Mercurius'` in it, `Mercvrivs` → `Mercurius`).
     Each quotation mark and apostrophe is a token too,
@@ -232,7 +233,7 @@ The script performs the following key functions:
     (a ‘, a straight mark, a ’ after no letter, in its textpart,
     the innermost book, poem, chapter, section, act or scene that holds it, or the edition when none does:
     a line group or a speech isn't one),
-    `quotations_inside_printed_marks` says whether the quotation is inside one, by its opening mark;
+    `quotations_inside_printed_marks_by_idx_of_the_opening_mark` says whether the quotation is inside one;
     the work fails without an answer and with one that nothing reads.
     It fails on a ” that closes no “ and on a “ still open where the edition ends, which can only be its mistakes,
     and on a «, », „ or backtick, which no edition of the corpus prints as a quotation mark.
@@ -334,12 +335,13 @@ The script performs the following key functions:
         A word that starts with a tagged numeral has the numeral's letters as printed,
         and then its other letters with the macrons of the end of its expansion (`cvirālī` of `centumvirālī`).
         Where they don't, as Amphitruo's old spelling `vaniloquo's` for vāniloquus es,
-        the work's `printed_macronizations` gives it, by fragment index and with the token's letters (`vāniloquo`).
+        the work's `macronizations_of_words_printed_short` gives it,
+        by fragment index and with the token's letters (`vāniloquo`).
         The work fails, before the macronizer is asked, when one is missing there,
         when one is there that the expansion already gives or for a token that isn't a word with an expansion,
         and when its letters aren't the token's.
         A word printed short gets its j and v as any word does, from Morpheus's reading of the letters that it prints;
-        where Morpheus has none, the work's `spellings_by_printed_word` gives them,
+        where Morpheus has none, the work's `spellings_beyond_the_letter_convention_by_printed_word` gives them,
         as `{'Iniuriu': 'Injuriu'}` does for Curculio's `Iniuriu's`, injūrius es.
 11. **Spells Consonants as `j` and `v`**: Where the edition prints one letter for two sounds,
     as Phaedrus's edition prints `i` for both `i` and `j`,

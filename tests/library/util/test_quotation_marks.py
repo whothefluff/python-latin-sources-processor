@@ -94,8 +94,8 @@ def test_a_contraction_s_apostrophe_is_one_without_an_answer():
      f"{_URN}: unsettled_printed_marks has idx 0, which isn't a printed mark that the characters around it leave "
      f"unsettled"),
     ({5: UnsettledMark.CLOSES}, {3: True},
-     f"{_URN}: quotations_inside_printed_marks has idx 3, which opens no quotation after a printed mark that code "
-     f"can't follow"),
+     f"{_URN}: quotations_inside_printed_marks_by_idx_of_the_opening_mark has idx 3, which opens no quotation after a "
+     f"printed mark that code can't follow"),
     ({5: UnsettledMark.APOSTROPHE}, {},
      f"{_URN} 1.1: unsettled_printed_marks must say whether the \" at idx 5, in ' \" ', opens or closes: the "
      f"characters around it don't"),
@@ -158,7 +158,8 @@ def test_a_quotation_after_a_printed_mark_that_code_cant_follow_is_inside_it_as_
     assert (''.join(found[idx] for idx in range(8)), problems) == ('‘“”‘’’‘’', [])
     assert characters(marks, {}, {}, _URN)[1] == [
         f"{_URN} 1.1: the quotation that opens at idx {idx}, in 'ait', comes after a printed mark that code can't "
-        f"follow, so quotations_inside_printed_marks must say whether it's inside a printed quotation"
+        f"follow, so quotations_inside_printed_marks_by_idx_of_the_opening_mark must say whether it's inside a printed "
+        f"quotation"
         for idx in (1, 6)]
 
 

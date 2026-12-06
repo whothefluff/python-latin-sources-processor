@@ -149,7 +149,8 @@ so they compare directly with the morphology forms:
   `uvLowercase` (`uv`, `u` or `v`), `uvCapitals` (`UV`, `U` or `V`),
   `ijLowercase` (`ij`, `i` or `j`) and `ijCapitals` (`IJ`, `I` or `J`).
   Two letters mean the edition tells them apart; one letter stands for both.
-* **Configured Spellings:** A printed word listed in the work's `WorkConfiguration.spellings_by_printed_word`
+* **Configured Spellings:**
+  A printed word listed in the work's `WorkConfiguration.spellings_beyond_the_letter_convention_by_printed_word`
   is replaced by the spelling it maps to, in word tokens and `TITL` names, before Morpheus and the macronizer see it.
   It's for words that the rules above leave wrong:
   where `letter_convention.uv_lowercase` is `uv`, the edition's v stays (Edition First),

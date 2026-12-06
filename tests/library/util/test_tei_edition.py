@@ -55,10 +55,10 @@ def _notes(notes) -> tuple:
     return tuple(Note(note) if isinstance(note, str) else note for note in notes)
 
 
-def _verse(n: str | None, reference: str, *pieces, deleted=False, notes=(), marks=(), expansions=(),
+def _verse(n: str | None, reference: str, *pieces, marked_for_deletion=False, notes=(), marks=(), expansions=(),
            added_quotation_marks=(), regularized_spellings=(), notes_to_check_against_the_page=(),
            misprints=(), code_switches=(), renditions=()) -> TextBlock:
-    return TextBlock('VERS', n, reference, pieces, deleted, _notes(notes), marks, (), expansions,
+    return TextBlock('VERS', n, reference, pieces, marked_for_deletion, _notes(notes), marks, (), expansions,
                      added_quotation_marks, regularized_spellings, notes_to_check_against_the_page, misprints,
                      code_switches, renditions)
 
@@ -432,7 +432,7 @@ def test_a_verse_that_the_edition_marks_for_deletion_keeps_its_text():
     edition = _edition(_poem('3', '<l n="13">\n  <del>Hac re probatur.</del>\n</l>'))
 
     assert read_edition(edition, _POEMS, {}, {}) == (
-        Division('POEM', '3', (_verse('13', '3.13', 'Hac re probatur.', deleted=True),), ()),)
+        Division('POEM', '3', (_verse('13', '3.13', 'Hac re probatur.', marked_for_deletion=True),), ()),)
 
 
 def test_books_of_chapters_of_sections_hold_paragraphs_with_the_references_of_book_chapter_and_section():
@@ -500,7 +500,7 @@ def test_a_poem_holds_poems_each_typed_by_its_n_and_cited_as_the_poem_that_holds
             Division('POEM', '1', (_verse('1', '25.1.1', 'Forte Venus'),), ())), ()),)
 
 
-@pytest.mark.parametrize("body, cited, types_by_subtype, divisions", [
+@pytest.mark.parametrize("body, cited, division_types_by_subtype_used_for_another_kind, divisions", [
     (_book('1', '<pb n="p.2"/><head>Praefatio</head><l n="1">Per quinquennia iam decem,</l>'), _LINES_ONLY, {},
      (Division('BOOK', '1', (_title('1', 'Praefatio'), _verse('1', '1', 'Per quinquennia iam decem,')), ()),)),
     (_section('1', '<head>CONCLUSIO</head><l n="1">Hactenus adscripsi fastos</l>')
@@ -518,8 +518,9 @@ def test_a_poem_holds_poems_each_typed_by_its_n_and_cited_as_the_poem_that_holds
 ], ids=["a book's heading in a work cited by line", "each section's heading where the verses are numbered through them",
         "a scene's heading before its first speech", "the heading of a book that isn't cited, above poems that are"])
 def test_a_heading_above_which_no_division_is_cited_takes_the_reference_of_its_division_s_first_verse(
-        body, cited, types_by_subtype, divisions):
-    assert read_edition(_edition(body), cited, {}, types_by_subtype) == divisions
+        body, cited, division_types_by_subtype_used_for_another_kind, divisions):
+    assert read_edition(_edition(body), cited, {}, division_types_by_subtype_used_for_another_kind) \
+        == divisions
 
 
 _SECTIONS_ARE_POEMS = {'section': 'POEM'}
@@ -551,7 +552,7 @@ def test_sections_that_the_configuration_types_as_poems_are_poems_in_a_book_and_
                 Division('POEM', '2', (_verse('1', '1.7.2.1', 'Quadriiugos'),), ())), ())), ()),)
 
 
-@pytest.mark.parametrize("body, types_by_subtype, error", [
+@pytest.mark.parametrize("body, division_types_by_subtype_used_for_another_kind, error", [
     (_book('2', '<div type="textpart" subtype="chaper" n="pr"><p>Seneca Novato salutem.</p></div>'),
      {'chaper': 'CHAP'},
      'the edition > book 2 holds <div type="textpart" subtype="chaper">, but only poems, chapters and sections are '
@@ -560,17 +561,18 @@ def test_sections_that_the_configuration_types_as_poems_are_poems_in_a_book_and_
      "A section in the edition has no n."),
     (_section('1', '<l>Roma est.</l>'), _SECTIONS_ARE_POEMS, "A line in the edition > section 1 has no n."),
     (_chapter('1', _section('1', '<l n="1">Roma</l>')), _SECTIONS_ARE_POEMS,
-     'the edition > chapter 1 holds <div type="textpart" subtype="section">, which types_by_subtype makes POEM, but '
-     'only sections are read there.'),
+     'the edition > chapter 1 holds <div type="textpart" subtype="section">, which '
+     'division_types_by_subtype_used_for_another_kind makes POEM, but only sections are read there.'),
     (_chapter('1', '<p>Roma est.</p>') + _section('2', '<l n="1">Levis est.</l>'), _SECTIONS_ARE_POEMS,
      "the edition holds chapters and sections, but only one kind of division is read in the edition."),
 ], ids=["a subtype that isn't read, whatever type it's given", "a typed section without n",
         "a verse without n in a typed section", "a section typed as a poem in a chapter",
         "a chapter beside a section typed as a poem"])
-def test_a_typed_subtype_raises_as_any_other_with_the_edition_s_own_subtype_in_the_error(body, types_by_subtype,
-                                                                                         error):
+def test_a_typed_subtype_raises_as_any_other_with_the_edition_s_own_subtype_in_the_error(
+        body, division_types_by_subtype_used_for_another_kind, error):
     with pytest.raises(ValueError, match=re.escape(error)):
-        read_edition(_edition(body), ('book', 'chapter', 'section'), {}, types_by_subtype)
+        read_edition(_edition(body), ('book', 'chapter', 'section'), {},
+                     division_types_by_subtype_used_for_another_kind)
 
 
 def test_a_poem_and_a_section_that_the_configuration_types_as_a_poem_are_one_kind_of_division_in_a_holder():
@@ -711,7 +713,7 @@ def test_a_book_holds_paragraphs_or_line_groups_beside_its_verses():
         Division('BOOK', '11', (
             _verse('452', '11.452', 'percussa fide uel pelagi uel tristis Auerni.'),
             Division('LGRP', None, (_verse('453', '11.453', 'namque chaos, caecam quondam sine sidere molem',
-                                           deleted=True),), ()),
+                                           marked_for_deletion=True),), ()),
             _verse('459', '11.459', 'sed quos pulsabat Riphaeum ad Strymona, nerui,')), ()))
 
 
