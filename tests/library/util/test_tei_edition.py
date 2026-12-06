@@ -21,6 +21,7 @@ _BOOKS_AND_SECTIONS = ('book', 'section')
 _SECTIONS = ('section',)
 _BOOKS_LETTERS_AND_SECTIONS = ('book', 'letter', 'section')
 _LETTERS = ('letter',)
+_SPEECHES_AND_SECTIONS = ('speech', 'section')
 _LINES_ONLY = ()
 
 
@@ -55,6 +56,10 @@ def _scene(n: str, content: str) -> str:
 
 def _letter(n: str, content: str) -> str:
     return f'<div type="textpart" subtype="letter" n="{n}">{content}</div>'
+
+
+def _speech(n: str, content: str) -> str:
+    return f'<div type="textpart" subtype="speech" n="{n}">{content}</div>'
 
 
 def _notes(notes) -> tuple:
@@ -656,16 +661,16 @@ def test_the_books_of_a_printed_volume_are_the_edition_s_cited_straight_through_
 @pytest.mark.parametrize("body, error", [
     (_printed_volume('1', '<div type="textpart" subtype="index"><head>Index notarum.</head>'
                           '<p>V = Veronensis saec. V.</p></div>' + _book('1', '<p>facturusne</p>')),
-     'the edition holds <div type="textpart" subtype="index">, but only books, poems, chapters, sections, acts '
-     'and letters are read there.'),
+     'the edition holds <div type="textpart" subtype="index">, but only books, poems, chapters, sections, acts, '
+     'letters and orations are read there.'),
     (_printed_volume('1', 'Titus Livius' + _book('1', '<p>facturusne</p>')),
      "the edition > part 1 has text outside its parts, which isn't read."),
     (_book('1', _printed_volume('1', _chapter('1', '<p>facturusne</p>'))),
      'the edition > book 1 holds <div type="textpart" subtype="part">, but only poems, chapters, sections and '
      'letters are read there.'),
     (_printed_volume('1', _printed_volume('2', _book('1', '<p>facturusne</p>'))),
-     'the edition holds <div type="textpart" subtype="part">, but only books, poems, chapters, sections, acts '
-     'and letters are read there.'),
+     'the edition holds <div type="textpart" subtype="part">, but only books, poems, chapters, sections, acts, '
+     'letters and orations are read there.'),
 ], ids=["an index in a printed volume", "a printed volume's own text", "a printed volume inside a book",
         "a printed volume inside a printed volume"])
 def test_a_printed_volume_s_index_or_text_or_one_inside_a_division_raises(body, error):
@@ -1568,9 +1573,9 @@ def test_typography_of_another_rend_raises(typography, opening_tag):
     (_book('1', _book('2', _poem('1', '<l n="1">Roma</l>'))), _POEMS,
      'the edition > book 1 holds <div type="textpart" subtype="book">, but only poems, chapters, sections and letters '
      'are read there.'),
-    ('<div type="textpart" subtype="speech" n="1"><p>Roma</p></div>', _POEMS,
-     'the edition holds <div type="textpart" subtype="speech">, but only books, poems, chapters, sections, acts '
-     'and letters are read there.'),
+    ('<div type="textpart" subtype="actio" n="1"><p>Roma</p></div>', _POEMS,
+     'the edition holds <div type="textpart" subtype="actio">, but only books, poems, chapters, sections, acts, '
+     'letters and orations are read there.'),
     (_poem('1', '<lg><sp><speaker>Damon</speaker><l n="1">Roma</l></sp></lg>'), _POEMS,
      "the edition > poem 1 > lg holds <sp>, which isn't read in a line group."),
     (_poem('1', '<lg><p>Roma est.</p></lg>'), _POEMS, "the edition > poem 1 > lg holds <p>, which isn't read in a line "
@@ -1592,8 +1597,8 @@ def test_typography_of_another_rend_raises(typography, opening_tag):
      'the edition > book 1 > chapter 1 holds <div type="textpart" subtype="chapter">, but only sections are read '
      'there.'),
     (_scene('1', '<sp><speaker>Sosia</speaker><l n="1">Roma</l></sp>'), _LINES_ONLY,
-     'the edition holds <div type="textpart" subtype="scene">, but only books, poems, chapters, sections, acts '
-     'and letters are read there.'),
+     'the edition holds <div type="textpart" subtype="scene">, but only books, poems, chapters, sections, acts, '
+     'letters and orations are read there.'),
     ('<div type="textpart" subtype="act">' + _scene('1', '<sp><l n="1">Roma</l></sp>') + '</div>', _LINES_ONLY,
      "An act in the edition has no n."),
     (_poem('1', '<sp><speaker>Sosia</speaker></sp>'), _POEMS, "the edition > poem 1 > sp has no text."),
@@ -2485,3 +2490,44 @@ def test_a_letter_without_n_or_of_another_kind_of_division_than_sections_raises(
 def test_a_digit_in_a_letter_s_title_raises(body, error):
     with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
         read_edition(_edition(body), _LETTERS, {}, {})
+
+
+def test_a_speech_of_a_collection_is_an_oration_of_sections_with_its_heading_for_its_title():
+    edition = _edition('<head>M. TVLLI CICERONIS ORATIONES</head>'
+                       + _speech('1', '<head>IN M. ANTONIVM ORATIO PHILIPPICA PRIMA</head>'
+                                      + _section('1', '<p>Antequam de re publica.</p>'))
+                       + _speech('2', '<head>ORATIO SECVNDA</head>' + _section('1', '<p>Quonam meo fato.</p>')))
+
+    assert read_edition(edition, _SPEECHES_AND_SECTIONS, {}, {}) == (
+        Division('ORAT', '1', (_title('1', 'IN M. ANTONIVM ORATIO PHILIPPICA PRIMA'),
+                               Division('SECT', '1', (_paragraph('1.1', 'Antequam de re publica.'),), ())), ()),
+        Division('ORAT', '2', (_title('2', 'ORATIO SECVNDA'),
+                               Division('SECT', '1', (_paragraph('2.1', 'Quonam meo fato.'),), ())), ()))
+
+
+@pytest.mark.parametrize("body, error", [
+    ('<div type="textpart" subtype="speech">' + _section('1', '<p>Quod si quis.</p>') + '</div>',
+     "An oration in the edition has no n."),
+    (_speech('1', '<p>Antequam de re publica.</p>'),
+     "the edition > speech 1 holds <p>, which isn't read in an oration."),
+    (_speech('1', _chapter('2', _section('1', '<p>Antequam de re publica.</p>'))),
+     'the edition > speech 1 holds <div type="textpart" subtype="chapter">, but only sections are read there.'),
+    (_book('1', _speech('1', _section('1', '<p>Antequam de re publica.</p>'))),
+     'the edition > book 1 holds <div type="textpart" subtype="speech">, but only poems, chapters, sections and '
+     'letters are read there.'),
+], ids=["a speech without n", "a speech of paragraphs", "a speech of chapters", "a speech in a book"])
+def test_a_speech_without_n_of_paragraphs_or_of_chapters_or_inside_a_book_raises(body, error):
+    with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
+        read_edition(_edition(body), _SPEECHES_AND_SECTIONS, {}, {})
+
+
+@pytest.mark.parametrize("part, error", [
+    ('<note>In senatu habita.</note>', "the edition > speech 1 holds <note>, which isn't read in an oration."),
+    ('<milestone unit="chapter" n="1"/>', "the edition > speech 1 holds <milestone>, which isn't read in an oration."),
+    ('<lb/>', "the edition > speech 1 holds <lb>, which isn't read in an oration."),
+    ('<pb n="p.2"/>', "the edition > speech 1 holds <pb>, which isn't read in an oration."),
+], ids=["a note", "a milestone", "a line break", "a page break"])
+def test_a_note_a_milestone_a_line_break_or_a_page_break_in_an_oration_raises(part, error):
+    with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
+        read_edition(_edition(_speech('1', '<head>ORATIO SECVNDA</head>' + part
+                                      + _section('1', '<p>Quonam meo fato.</p>'))), _SPEECHES_AND_SECTIONS, {}, {})

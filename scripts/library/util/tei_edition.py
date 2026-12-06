@@ -15,12 +15,13 @@ _XML_LANG = '{http://www.w3.org/XML/1998/namespace}lang'
 _LANGUAGE_CODES_BY_XML_LANG = {'grc': 'grc', 'greek': 'grc', 'latpunic': 'xpu-Latn'}
 
 _DIVISION_KINDS_BY_HOLDER: Dict[str, Tuple[str, ...]] = {
-    'edition': ('book', 'poem', 'chapter', 'section', 'act', 'letter'),
+    'edition': ('book', 'poem', 'chapter', 'section', 'act', 'letter', 'speech'),
     'book': ('poem', 'chapter', 'section', 'letter'),
     'poem': ('poem',),
     'chapter': ('section',),
     'act': ('scene',),
     'letter': ('section',),
+    'speech': ('section',),
 }
 _PARTS_BY_DIVISION_KIND: Dict[str, Tuple[str, ...]] = {
     'edition': ('div', 'l', 'sp', 'gap', 'milestone', 'lb', 'pb'),
@@ -31,19 +32,20 @@ _PARTS_BY_DIVISION_KIND: Dict[str, Tuple[str, ...]] = {
     'act': ('head', 'div', 'note', 'milestone', 'lb', 'pb'),
     'scene': ('head', 'sp', 'l', 'gap', 'note', 'milestone', 'lb', 'pb'),
     'letter': ('head', 'label', 'div', 'l', 'lg', 'p', 'gap', 'note', 'milestone', 'lb', 'pb'),
+    'speech': ('head', 'div'),
     'lg': ('head', 'l', 'lg', 'gap', 'note', 'milestone', 'lb', 'pb'),
     'sp': ('speaker', 'l', 'lg', 'p', 'gap', 'note', 'milestone', 'lb', 'pb'),
 }
 _DIVISION_TYPES_BY_KIND = {'book': 'BOOK', 'poem': 'POEM', 'chapter': 'CHAP', 'section': 'SECT', 'act': 'ACT',
-                           'scene': 'SCEN', 'letter': 'LETT', 'lg': 'LGRP', 'sp': 'SPCH'}
+                           'scene': 'SCEN', 'letter': 'LETT', 'speech': 'ORAT', 'lg': 'LGRP', 'sp': 'SPCH'}
 _DIVISION_KIND_NAMES = {'edition': 'edition', 'book': 'book', 'poem': 'poem', 'chapter': 'chapter',
-                        'section': 'section', 'act': 'act', 'scene': 'scene', 'letter': 'letter', 'lg': 'line group',
-                        'sp': 'speech'}
+                        'section': 'section', 'act': 'act', 'scene': 'scene', 'letter': 'letter', 'speech': 'oration',
+                        'lg': 'line group', 'sp': 'speech'}
 #: Every edition means these subtypes the same way
 _POEM_TYPES_BY_FOLDED_SUBTYPE = {'satire': 'POEM', 'prologue': 'PROL', 'preface': 'PROL'}
 #: Nothing of the work's: the edition cites the books inside a printed volume straight through it
 _PRINTED_VOLUME_SUBTYPE = 'part'
-_NUMBERED_DIVISION_KINDS = ('book', 'poem', 'chapter', 'section', 'act', 'scene', 'letter')
+_NUMBERED_DIVISION_KINDS = ('book', 'poem', 'chapter', 'section', 'act', 'scene', 'letter', 'speech')
 _DIVISION_KINDS_TYPED_BY_N = ('poem', 'act')
 _DIVISION_KINDS_BY_TYPE = {_DIVISION_TYPES_BY_KIND[kind]: kind for kind in _NUMBERED_DIVISION_KINDS}
 _BLOCK_TYPES_BY_TAG = {'head': 'TITL', 'speaker': 'TITL', 'l': 'VERS', 'p': 'PARA'}
@@ -379,7 +381,7 @@ class QuotedParts(NamedTuple):
 
 
 class Division(NamedTuple):
-    """A book, poem, prologue, epilogue, chapter, section, act, scene, letter, line group or speech"""
+    """A book, poem, prologue, epilogue, chapter, section, act, scene, letter, oration, line group or speech"""
     typ: str
     edition_label: str | None
     parts: Tuple[Union['Division', TextBlock], ...]
@@ -607,12 +609,12 @@ def _textpart_kind(element: ET.Element, holder: str, where: str,
 
 def _listed(kinds: Tuple[str, ...]) -> str:
     """Returns the kinds in plain words, such as books, poems and acts"""
-    names = [f'{kind}s' for kind in kinds]
+    names = [f"{_DIVISION_KIND_NAMES[kind]}s" for kind in kinds]
     return f"{', '.join(names[:-1])} and {names[-1]}" if len(names) > 1 else names[0]
 
 
 def _name_with_its_article(name: str) -> str:
-    return 'the edition' if name == 'edition' else f"{'an' if name.startswith('a') else 'a'} {name}"
+    return 'the edition' if name == 'edition' else f"{'an' if name[0] in 'aeiou' else 'a'} {name}"
 
 
 def _division(element: ET.Element, kind: str, where: str, cited: Tuple[str, ...],
@@ -626,7 +628,8 @@ def _division(element: ET.Element, kind: str, where: str, cited: Tuple[str, ...]
     subtype = element.get('subtype', '')
     if kind in _NUMBERED_DIVISION_KINDS:
         if not n:
-            raise ValueError(f"{'An' if subtype.startswith('a') else 'A'} {subtype} in {where} has no n.")
+            subtype_s_name = _DIVISION_KIND_NAMES.get(subtype) or subtype
+            raise ValueError(f"{_name_with_its_article(subtype_s_name).capitalize()} in {where} has no n.")
         where = f"{where} > {subtype} {n}"
         cited = cited + (n,) if subtype in cited_division_subtypes else cited
     else:

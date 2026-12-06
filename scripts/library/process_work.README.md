@@ -23,13 +23,14 @@ The script performs the following key functions:
 
 1.  **Parses** the TEI XML file of the work (`util/tei_edition.py`):
     its divisions, each with divisions of one kind or with text of its own, never both
-    (the edition holds books, poems, chapters, sections, acts or letters, or its own verses and speeches;
+    (the edition holds books, poems, chapters, sections, acts, letters or orations, or its own verses and speeches;
     a book, poems, chapters, sections, letters, or its own verses, line groups and paragraphs;
     a chapter, sections or paragraphs, and verses that its prose quotes;
     a poem, poems or its own verses and paragraphs;
     an act, scenes;
     a scene, speeches and its own verses;
     a letter, sections or its own verses, line groups and paragraphs;
+    an oration (a `speech` of a collection, not a play's `<sp>`), sections;
     a section, paragraphs and verses that its prose quotes);
     line groups (`<lg>`, also nested) and speeches (`<sp>`, whose `<speaker>` is their title);
     verses, titles and paragraphs, each with the text of its quotations (`<q>`, `<quote>`, `<cit>`),
@@ -202,7 +203,7 @@ The script performs the following key functions:
     where the edition uses that subtype for another kind of division than the dataset does:
     Ausonius's Parentalia has each of its poems in a `section`,
     so with `{'section': 'POEM'}` its sections are poems, which hold verses and are prologues where their `n` says so.
-    Only the subtypes that are read can be configured (book, poem, chapter, section, act, scene, letter).
+    Only the subtypes that are read can be configured (book, poem, chapter, section, act, scene, letter, speech).
     Any other structure raises, rather than being guessed at,
     and so do typography of any other `rend`, an overline or a box around anything but a numeral's letters,
     and a `<num>` with another word in its `rend`, since each can change the text's meaning:
@@ -238,8 +239,8 @@ The script performs the following key functions:
     (a ’ after a letter can be either), the work's `unsettled_printed_marks` says,
     and where code can't follow the printed marks before a tagged quotation
     (a ‘, a straight mark, a ’ after no letter, in its textpart,
-    the innermost book, poem, chapter, section, act, scene or letter that holds it, or the edition when none does:
-    a line group or a speech isn't one),
+    the innermost book, poem, chapter, section, act, scene, letter or oration that holds it,
+    or the edition when none does: a line group or a speech of a play isn't one),
     `quotations_inside_printed_marks_by_idx_of_the_opening_mark` says whether the quotation is inside one;
     the work fails without an answer and with one that nothing reads.
     It fails on a ” that closes no “ and on a “ still open where the edition ends, which can only be its mistakes,
@@ -307,7 +308,7 @@ The script performs the following key functions:
 7.  **Computes Sentence and Word Indices**: A `sentenceIdx` (per work)
     increments on sentence-terminal punctuation (`.`, `!`, `?`) and at forced boundaries:
     a title, the block after it, whether or not the title ends with a period,
-    the first block of a poem, prologue, epilogue or letter,
+    the first block of a poem, prologue, epilogue, letter or oration,
     and the word after an opener inside a paragraph, whether or not the opener ends with a period.
     A `wordIdx` (per sentence) increments only for tokens with `tokenType` ≤ 3,
     and is `NULL` for punctuation, editorial markers, and other non-word tokens.
@@ -376,8 +377,8 @@ The script performs the following key functions:
         and a subdivision has one title at most, numbered 0, as the reader's unique index requires.
     -   Subdivisions without a parent: all of one type, where a prologue or an epilogue counts as a poem or an act,
         so that one that lost its parent doesn't reach the reader.
-    -   Edition labels: books, poems, prologues, epilogues, chapters, sections, acts, scenes, letters and verses
-        have one,
+    -   Edition labels: books, poems, prologues, epilogues, chapters, sections, acts, scenes, letters, orations
+        and verses have one,
         but for a verse that prose quotes, inside a paragraph or straight in a section or a chapter, line groups aside,
         and other subdivisions none.
     -   Subdivision parent-child range containment.

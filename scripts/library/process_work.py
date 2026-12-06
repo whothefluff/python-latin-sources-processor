@@ -870,7 +870,7 @@ class _Numbering:
         self.subdivisions.append(row)
         if title is not None:
             self.rows_named_by_title[id(title)] = row
-        if division.typ in ('POEM', 'PROL', 'EPIL', 'LETT'):
+        if division.typ in ('POEM', 'PROL', 'EPIL', 'LETT', 'ORAT'):
             self.next_block_starts_sentence = True
         is_textpart = division.typ not in ('LGRP', 'SPCH')
         if is_textpart:
@@ -1593,7 +1593,7 @@ def check_seq_unique_ints_from_0(errors, df, f_name, column_name, group_columns=
 
 
 SUBDIVISION_TYPES_WITH_EDITION_LABELS = ('BOOK', 'POEM', 'PROL', 'EPIL', 'CHAP', 'SECT', 'ACT', 'SCEN', 'LETT',
-                                         'VERS')
+                                         'ORAT', 'VERS')
 
 
 def check_subdivision_numbers(errors, work_content_subdivisions_df):

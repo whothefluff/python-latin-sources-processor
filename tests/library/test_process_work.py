@@ -1890,6 +1890,37 @@ def test_the_word_after_an_opener_inside_a_paragraph_may_start_with_a_capital(mo
         ("Rurene", ProperNounState.NO), ("redierim", ProperNounState.NO), (".", pd.NA)]
 
 
+_ORATIONES = """<TEI xmlns="http://www.tei-c.org/ns/1.0">
+  <teiHeader><fileDesc><titleStmt><title xml:lang="lat">Orationes</title><author>Fictor</author></titleStmt>
+  </fileDesc></teiHeader>
+  <text><body><div type="edition"><head>Orationes</head>
+    <div type="textpart" subtype="speech" n="1"><head>Oratio prima</head>
+      <div type="textpart" subtype="section" n="1"><p>Quo usque tandem</p></div>
+    </div>
+    <div type="textpart" subtype="speech" n="2">
+      <div type="textpart" subtype="section" n="1"><p>Abiit.</p></div>
+    </div>
+  </div></body></text>
+</TEI>"""
+_ORATIONES_WORK = _CARMEN_WORK._replace(cited_division_subtypes=('speech', 'section'))
+
+
+def test_a_speech_of_a_collection_is_an_oration_with_its_label_and_starts_a_sentence(monkeypatch, tmp_path):
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+
+    process_work.process_verse(_ORATIONES, tmp_path, _ORATIONES_WORK)
+    process_work.validate_csv_files(_ORATIONES, tmp_path, _ORATIONES_WORK)
+
+    assert _subdivision_rows(tmp_path) == [
+        ("ORAT", 0, None, 0, 4, "1"), ("TITL", 0, "ORAT", 0, 1, None), ("SECT", 0, "ORAT", 2, 4, "1"),
+        ("PARA", 0, "SECT", 2, 4, None), ("ORAT", 1, None, 5, 6, "2"), ("SECT", 0, "ORAT", 5, 6, "1"),
+        ("PARA", 0, "SECT", 5, 6, None)]
+    contents = pd.read_csv(tmp_path / "work_contents.csv")
+    assert list(zip(contents["word"], contents["sentenceIdx"])) == [
+        ("Oratio", 0), ("prima", 0), ("Quo", 1), ("usque", 1), ("tandem", 1), ("Abiit", 2), (".", 2)]
+
+
 def test_a_list_of_words_gets_the_macronizations_of_its_words_and_not_of_the_et_between_them(monkeypatch):
     _macronizer_answers(monkeypatch, [("et", "et", 0), (" ", " ", 0), ("Levis", "Lēvis", 0), (" ", " ", 0),
                                       ("et", "et", 0), (" ", " ", 0), ("Venere", "Venere", 2)])
@@ -3176,7 +3207,7 @@ _EVERY_TYPE_LABELLED_AS_THE_EDITION = [("b1", "BOOK", "appendix", None), ("p1", 
                                        ("p2", "PROL", "prologus", "b1"), ("p3", "EPIL", "epilogus", "b1"),
                                        ("c1", "CHAP", "1", None), ("s1", "SECT", "1", "c1"), ("a2", "ACT", "1", None),
                                        ("s2", "SCEN", "pr", "a2"), ("l1", "LETT", "11A", "b1"),
-                                       ("v1", "VERS", "3ff", "p1"),
+                                       ("o1", "ORAT", "14", None), ("v1", "VERS", "3ff", "p1"),
                                        ("t1", "TITL", None, "p1"), ("a1", "PARA", None, "s1")]
 
 
@@ -3184,7 +3215,7 @@ _EVERY_TYPE_LABELLED_AS_THE_EDITION = [("b1", "BOOK", "appendix", None), ("p1", 
     (_labelled_subdivisions(*_EVERY_TYPE_LABELLED_AS_THE_EDITION), []),
     (_labelled_subdivisions(("v1", "VERS", None, None)), ["VERS v1 has no editionLabel."]),
     (_labelled_subdivisions(("t1", "TITL", "1", None)),
-     ["TITL t1 has an editionLabel, which only BOOK, POEM, PROL, EPIL, CHAP, SECT, ACT, SCEN, LETT, VERS have."]),
+     ["TITL t1 has an editionLabel, which only BOOK, POEM, PROL, EPIL, CHAP, SECT, ACT, SCEN, LETT, ORAT, VERS have."]),
     (_labelled_subdivisions(("a1", "PARA", None, None), ("v1", "VERS", None, "a1"), ("g1", "LGRP", None, "a1"),
                             ("v2", "VERS", None, "g1")), []),
     (_labelled_subdivisions(("p1", "POEM", "1", None), ("g1", "LGRP", None, "p1"), ("v1", "VERS", None, "g1")),
@@ -3192,7 +3223,7 @@ _EVERY_TYPE_LABELLED_AS_THE_EDITION = [("b1", "BOOK", "appendix", None), ("p1", 
     (_labelled_subdivisions(("s1", "SECT", "1", None), ("v1", "VERS", None, "s1"), ("c1", "CHAP", "1", None),
                             ("g1", "LGRP", None, "c1"), ("v2", "VERS", None, "g1")), []),
     (_labelled_subdivisions(("s1", "SECT", "1", None), ("v1", "VERS", "1", "s1")),
-     ["VERS v1 has an editionLabel, which only BOOK, POEM, PROL, EPIL, CHAP, SECT, ACT, SCEN, LETT, VERS have."]),
+     ["VERS v1 has an editionLabel, which only BOOK, POEM, PROL, EPIL, CHAP, SECT, ACT, SCEN, LETT, ORAT, VERS have."]),
 ], ids=["every type", "a verse without one", "a title with one", "verses inside a paragraph without one",
         "a verse in a line group of a poem without one",
         "verses straight in a section and in a line group of a chapter without one", "a verse in a section with one"])
