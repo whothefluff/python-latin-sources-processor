@@ -295,7 +295,8 @@ The script performs the following key functions:
     and when the expansion doesn't end with the letters after the numeral (virali).
 7.  **Computes Sentence and Word Indices**: A `sentenceIdx` (per work)
     increments on sentence-terminal punctuation (`.`, `!`, `?`) and at forced boundaries:
-    a title, the first block of a poem, prologue or epilogue, and the first block after a speaker.
+    a title, the block after it, whether or not the title ends with a period,
+    and the first block of a poem, prologue or epilogue.
     A `wordIdx` (per sentence) increments only for tokens with `tokenType` ≤ 3,
     and is `NULL` for punctuation, editorial markers, and other non-word tokens.
 8.  **Generates Source References**: Each token receives a CTS-style `sourceReference` string

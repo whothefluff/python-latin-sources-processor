@@ -846,8 +846,8 @@ class _Numbering:
             else:
                 self.add_block(part, cnt, path, parent_path, in_a_code_switch or position in parts_in_a_code_switch)
             token_ranges.append(_TokenRange(first, self.next_index - 1))
-            if parent is not None and parent.typ == 'SPCH' and part.typ == 'TITL':
-                self.next_block_starts_sentence = True  # the speaker isn't part of what is said
+            if part.typ == 'TITL':
+                self.next_block_starts_sentence = True  # no sentence runs on from a title, with a period or without
         return token_ranges
 
     def add_division(self, division: Division, cnt: int, path: str, parent_path: str | None, in_a_code_switch: bool):
