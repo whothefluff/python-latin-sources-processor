@@ -3,9 +3,11 @@ NOMINA = {
     "A": {"Aulus", "Aula", "Aule"},
     "Agr": {"Agrippa"},
     "Ap": {"Appius", "Appia"},
+    "AP": {"Appius", "Appia"},
     "Ar": {"Arruns"},
     "C": {"Gāius", "Gāia", "Cae"},
     "Cn": {"Gnaeus", "Gnaea", "Cneve"},
+    "CN": {"Gnaeus", "Gnaea", "Cneve"},
     "D": {"Decimus", "Decima"},
     "F": {"Faustus", "Fausta", "Fasti"},
     "H": {"Hosta", "Hasti"},
@@ -36,6 +38,7 @@ NOMINA = {
     "Sept": {"Septimus"},
     "Seq": {"Secunda"},
     "Ser": {"Servius", "Servia"},
+    "SER": {"Servius", "Servia"},
     "Sert": {"Sertor"},
     "Sex": {"Sextus", "Sexta"},
     "Sp": {"Spurius", "Spuria"},
@@ -51,4 +54,10 @@ NOMINA = {
     "Vth": {"Velthur"},
 }
 
-KNOWN_ABBREVIATIONS = {*NOMINA, "tr", "pl"}
+# noinspection SpellCheckingInspection
+OFFICES_AND_GREETING_WORDS = {
+    "COS", "COSS", "CVR", "DES", "DESIG", "DIC", "IMP", "ITER", "LEG", "MAX", "pl", "PL", "PLVR", "PONT", "PR", "PRAET",
+    "PROCOS", "PROPR", "PROQ", "tr", "TR", "TRIB", "VRB",
+}
+
+KNOWN_ABBREVIATIONS = {*NOMINA, *OFFICES_AND_GREETING_WORDS}

@@ -242,8 +242,10 @@ The script performs the following key functions:
 3.  **Classifies Tokens**: Each token is assigned a `tokenType`
     (1 = word, 2 = abbreviation, 3 = roman numeral, 4 = punctuation, 5 = editorial marker, 6 = other).
     A word in a code-switch is of type 6, whatever its letters.
-    Known abbreviations (praenomina like `C.`, `M.`, and the common nouns' `tr.` and `pl.`)
+    Known abbreviations (praenomina like `C.`, `M.` and `CN.`,
+    and offices and greeting words like `tr.`, `pl.`, `IMP.`, `COS.` and `DIC.`)
     are re-attached to their trailing period during segmentation so they are treated as single tokens.
+    Each is known in its own case alone: `TR.` is an abbreviation, and `Tr.` a word and a period.
     Manius's is the token `M'.` whichever apostrophe the edition prints (`M’.`), and so it is in its row's name.
     A token inside a `<num>` is a numeral, as the edition says, whatever its shape;
     a `<num>` at the start of a word (`<num>x</num>viri`) leaves it a word, printed short (step 6),

@@ -1773,18 +1773,39 @@ def test_an_abbreviation_has_the_proper_noun_state_of_its_expansion_and_none_wit
         process_work.validate_csv_files(xml, tmp_path, work)
 
 
-def test_tr_and_pl_with_a_capital_are_a_word_and_a_period(monkeypatch, tmp_path):
+def test_tr_and_pl_with_a_capital_first_letter_are_a_word_and_a_period(monkeypatch, tmp_path):
     _morpheus(monkeypatch, {})
     _macronizer_echoes(monkeypatch)
-    xml = _carmina('<div type="textpart" subtype="poem" n="1"><l n="1">Pl. facit, TR. est.</l></div>')
+    xml = _carmina('<div type="textpart" subtype="poem" n="1"><l n="1">Pl. facit, Tr. est.</l></div>')
 
     process_work.process_verse(xml, tmp_path, _CARMEN_WORK)
 
     contents = pd.read_csv(tmp_path / "work_contents.csv")
     assert list(zip(contents["word"], contents["tokenType"], contents["sentenceIdx"])) == [
         ("Pl", TokenType.WORD, 0), (".", TokenType.PUNCTUATION, 0), ("facit", TokenType.WORD, 1),
-        (",", TokenType.PUNCTUATION, 1), ("TR", TokenType.WORD, 1), (".", TokenType.PUNCTUATION, 1),
+        (",", TokenType.PUNCTUATION, 1), ("Tr", TokenType.WORD, 1), (".", TokenType.PUNCTUATION, 1),
         ("est", TokenType.WORD, 2), (".", TokenType.PUNCTUATION, 2)]
+
+
+def test_the_capitals_of_a_letter_s_greeting_are_abbreviations_that_keep_their_period_and_end_no_sentence(
+        monkeypatch, tmp_path):
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+    xml = _carmina('<div type="textpart" subtype="poem" n="1"><l n="1">M. CICERO IMP. S. D. C. CVRIONI TR. PL.</l>'
+                   '<l n="2">AP. CN. COS. COSS. CVR. DES. DESIG. DIC. IMP. ITER. LEG. MAX. PL. PLVR. PONT. PR. '
+                   'PRAET. PROCOS. PROPR. PROQ. SER. TR. TRIB. VRB. est.</l></div>')
+
+    process_work.process_verse(xml, tmp_path, _CARMEN_WORK)
+
+    contents = pd.read_csv(tmp_path / "work_contents.csv")
+    assert list(zip(contents["word"], contents["tokenType"], contents["sentenceIdx"])) == [
+        ("M.", TokenType.ABBREVIATION, 0), ("CICERO", TokenType.WORD, 0), ("IMP.", TokenType.ABBREVIATION, 0),
+        ("S.", TokenType.ABBREVIATION, 0), ("D.", TokenType.ABBREVIATION, 0), ("C.", TokenType.ABBREVIATION, 0),
+        ("CVRIONI", TokenType.WORD, 0), ("TR.", TokenType.ABBREVIATION, 0), ("PL.", TokenType.ABBREVIATION, 0),
+        *((f"{capitals}.", TokenType.ABBREVIATION, 0) for capitals in (
+            "AP", "CN", "COS", "COSS", "CVR", "DES", "DESIG", "DIC", "IMP", "ITER", "LEG", "MAX", "PL", "PLVR", "PONT",
+            "PR", "PRAET", "PROCOS", "PROPR", "PROQ", "SER", "TR", "TRIB", "VRB")),
+        ("est", TokenType.WORD, 0), (".", TokenType.PUNCTUATION, 0)]
 
 
 def test_a_list_of_words_gets_the_macronizations_of_its_words_and_not_of_the_et_between_them(monkeypatch):
