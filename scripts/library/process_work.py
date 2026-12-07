@@ -1842,6 +1842,14 @@ def _is_a_dateline(element: ET.Element) -> bool:
     return element.tag == f'{_TEI}seg' and element.get('rend') == 'dateline'
 
 
+def _is_a_section_segment(element: ET.Element) -> bool:
+    return element.tag == f'{_TEI}seg' and element.get('type') == 'section'
+
+
+def _is_a_paragraph_of_sections(element: ET.Element) -> bool:
+    return element.tag == f'{_TEI}p' and any(_is_a_section_segment(child) for child in element)
+
+
 def _body_of(root: ET.Element) -> ET.Element:
     """The walker has read the edition, so it has a body"""
     return cast(ET.Element, root.find(f'{_TEI}text/{_TEI}body'))
@@ -2032,7 +2040,9 @@ def _blocks_outside_notes(body: ET.Element) -> Iterator[Tuple[ET.Element, int | 
             is_block = child.tag in (f'{_TEI}l', f'{_TEI}p', f'{_TEI}speaker') and not _is_a_lost_line(child) \
                 or is_heading and _is_in_a_language_read(child) and element.get('type') != 'edition' \
                 or _is_a_quote_of_text(child) or _is_a_greeting(child)
-            if is_block:
+            if _is_a_paragraph_of_sections(child):
+                yield from ((section, id(section), child, in_a_code_switch) for section in child)
+            elif is_block:
                 yield child, div_id, element, in_a_code_switch
             elif child.tag != f'{_TEI}note' and not is_heading:
                 yield from walk(child, id(child) if child.tag == f'{_TEI}div' else div_id,
@@ -2443,8 +2453,10 @@ def validate_blocks(errors, xml_string, subdivisions, contents, work: WorkConfig
 
 
 def _expected_type(element: ET.Element) -> str:
-    """A quote that is a block is a paragraph: one of text straight in a division, or an indented one in a paragraph"""
-    return 'PARA' if element.tag in _INDENTED_TAGS else _BLOCK_TYPES_BY_TAG[element.tag]
+    """A quote that is a block is a paragraph: one of text straight in a division, or an indented one in a paragraph.
+    A section's <seg> holds its section's paragraph, and a greeting's is a title"""
+    return 'PARA' if element.tag in _INDENTED_TAGS or _is_a_section_segment(element) \
+        else _BLOCK_TYPES_BY_TAG[element.tag]
 
 
 def _edition_text_as_the_subdivisions_keep_it(row: dict, subdivisions_by_node: Dict[str, dict]) -> str:

@@ -704,6 +704,7 @@ def _parts_and_notes(children: List[ET.Element], holder: str, where: str, cited:
                          f"or text of its own are read in {_name_with_its_article(_DIVISION_KIND_NAMES[holder])}, not "
                          f"both.")
     are_quoted = verses_are_quoted or holder in _PROSE_DIVISION_KINDS
+    paragraphs_are_of_sections = _holds_paragraphs_of_sections(children, holder)
     parts: List[Union[Division, TextBlock]] = []
     notes: List[str] = []
     notes_to_check_against_the_page: List[NoteToCheckAgainstThePage] = []
@@ -750,6 +751,9 @@ def _parts_and_notes(children: List[ET.Element], holder: str, where: str, cited:
             parts.append(_division(child, tag, where, cited, cited_division_subtypes, types_by_n,
                                    division_types_by_subtype_used_for_another_kind, chains, child_in_a_code_switch,
                                    are_quoted, child_in_greek))
+        elif tag == 'p' and paragraphs_are_of_sections:
+            parts.extend(_sections_of_a_paragraph(child, where, cited, cited_division_subtypes, chains,
+                                                  child_in_a_code_switch, child_in_greek))
         elif tag in ('l', 'p'):
             parts.append(_block((child,), _BLOCK_TYPES_BY_TAG[tag], where, cited, chains, child_in_a_code_switch,
                                 lost_passages_before=tuple(lost_passages_before_the_first_block),
@@ -830,6 +834,33 @@ def _parts_and_notes(children: List[ET.Element], holder: str, where: str, cited:
         each._replace(first_part=each.first_part + places_after_the_title,
                       last_part=each.last_part + places_after_the_title)
         for each in quoted_parts if each is not None), tuple(whens_of_the_letter_s_dateline))
+
+
+def _holds_paragraphs_of_sections(children: List[ET.Element], holder: str) -> bool:
+    """A holder of sections whose paragraph holds a section's <seg> reads each of its paragraphs as sections, since it
+    holds divisions or text of its own, not both"""
+    return 'section' in (_DIVISION_KINDS_BY_HOLDER.get(holder) or ()) and any(
+        _is_a_section_segment(part) for child in children if _tag(child) == 'p' for part in child)
+
+
+def _sections_of_a_paragraph(paragraph: ET.Element, where: str, cited: Tuple[str, ...],
+                             cited_division_subtypes: Tuple[str, ...], chains: _QuotationChains,
+                             in_a_code_switch: bool, in_greek: bool) -> List[Division]:
+    """Returns a section for each <seg> of the paragraph, with the seg's text for its paragraph"""
+    paragraph_s_where = f"{where} > p"
+    sections: List[Division] = []
+    for segment in _children(paragraph, paragraph_s_where):
+        if not _is_a_section_segment(segment):
+            raise _not_read(segment, paragraph_s_where, 'there')
+        if _is_in_a_language_not_read(segment):
+            raise _in_a_language_not_read(segment, paragraph_s_where)
+        n = segment.get('n')
+        if not n:
+            raise ValueError(f"A section in {where} has no n.")
+        section_s_cited = cited + (n,) if 'section' in cited_division_subtypes else cited
+        sections.append(Division('SECT', n, (_block((segment,), 'PARA', f"{where} > section {n}", section_s_cited,
+                                                     chains, in_a_code_switch, in_greek=in_greek),), ()))
+    return sections
 
 
 def _is_a_lost_line(element: ET.Element) -> bool:
@@ -1499,6 +1530,10 @@ def _is_a_greeting(element: ET.Element) -> bool:
 
 def _is_a_dateline(element: ET.Element) -> bool:
     return _tag(element) in _SEGMENT_TAGS and element.get('rend') == _DATELINE_REND
+
+
+def _is_a_section_segment(element: ET.Element) -> bool:
+    return _tag(element) in _SEGMENT_TAGS and element.get('type') == 'section'
 
 
 def _not_read(element: ET.Element, where: str, place: str) -> ValueError:

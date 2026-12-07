@@ -54,6 +54,11 @@ The script performs the following key functions:
     and blocks marked for deletion as a whole;
     and lost passages (`<gap reason="lost">`, `"omitted"` and `"ellipsis"`, which is text left out too,
     so its supplementary entry says omitted) where they are in a block.
+    In a division that holds sections, a paragraph of section `<seg>`s (`<seg type="section" n="1">`) is its sections,
+    each with the seg's `n` and a paragraph of its text:
+    Nepos's lives number their sections so, inside a paragraph for each chapter.
+    Every paragraph of that division is then made of them,
+    and the walker raises on text or any other element beside them.
     A lost passage straight in a division, or a verse without an `n` that is only one,
     ends the verse or the paragraph right before it,
     or starts the first part after it where no part stands before it and that part is a verse or a paragraph,
@@ -390,6 +395,7 @@ The script performs the following key functions:
         The checks join a division's headings in a row into one title by their own code,
         without the headings that become notes,
         and a letter's greeting is a title for them too.
+        A paragraph of section `<seg>`s is its sections' paragraphs for them too, each the text of its `<seg>`.
         A verse, a paragraph or a title is named after its text,
         without notes, expansions, regularized spellings, misprints beside their corrections,
         labels of another numbering and sources (`<bibl>`),

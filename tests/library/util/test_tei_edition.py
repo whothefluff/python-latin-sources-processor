@@ -2534,3 +2534,63 @@ def test_a_note_a_milestone_a_line_break_or_a_page_break_in_an_oration_raises(pa
     with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
         read_edition(_edition(_speech('1', '<head>ORATIO SECVNDA</head>' + part
                                       + _section('1', '<p>Quonam meo fato.</p>'))), _SPEECHES_AND_SECTIONS, {}, {})
+
+
+def test_a_paragraph_of_section_segs_is_its_sections_each_cited_by_its_n_with_a_paragraph_of_its_text():
+    edition = _edition(_chapter('1', '<p> <seg type="section" n="1">Miltiades, Cimonis filius.</seg> '
+                                     '<seg type="section" n="2">Cuius generis.</seg> </p>')
+                       + _chapter('2', '<p><seg type="section" n="1">Ita.</seg></p>'))
+
+    assert read_edition(edition, ('chapter', 'section'), {}, {}) == (
+        Division('CHAP', '1', (Division('SECT', '1', (_paragraph('1.1', 'Miltiades, Cimonis filius.'),), ()),
+                               Division('SECT', '2', (_paragraph('1.2', 'Cuius generis.'),), ())), ()),
+        Division('CHAP', '2', (Division('SECT', '1', (_paragraph('2.1', 'Ita.'),), ()),), ()))
+
+
+def test_a_book_s_paragraphs_of_section_segs_are_its_sections_after_its_title():
+    edition = _edition(_book('Lep', '<head>Oratio Lepidi</head><p><seg type="section" n="1">Clementia.</seg></p>'
+                                    '<pb n="p.147"/><p><seg type="section" n="2">Satellites.</seg></p>'))
+
+    assert read_edition(edition, _BOOKS_AND_SECTIONS, {}, {}) == (
+        Division('BOOK', 'Lep', (_title('Lep', 'Oratio Lepidi'),
+                                 Division('SECT', '1', (_paragraph('Lep.1', 'Clementia.'),), ()),
+                                 Division('SECT', '2', (_paragraph('Lep.2', 'Satellites.'),), ())), ()),)
+
+
+@pytest.mark.parametrize("body, cited, error", [
+    (_chapter('1', '<p>Ita <seg type="section" n="1">Miltiades.</seg></p>'), _CHAPTERS,
+     "the edition > chapter 1 > p has text outside its parts, which isn't read."),
+    (_chapter('1', '<p>Ita.</p><p><seg type="section" n="1">Miltiades.</seg></p>'), _CHAPTERS,
+     "the edition > chapter 1 > p has text outside its parts, which isn't read."),
+    (_chapter('1', '<p><seg type="section" n="1">Miltiades.</seg><pb n="p.2"/></p>'), _CHAPTERS,
+     "the edition > chapter 1 > p holds <pb>, which isn't read there."),
+    (_chapter('1', '<p><seg type="section">Miltiades.</seg></p>'), _CHAPTERS,
+     "A section in the edition > chapter 1 has no n."),
+    (_chapter('1', '<p><seg type="section" n="1" xml:lang="eng">Miltiades.</seg></p>'), _CHAPTERS,
+     'the edition > chapter 1 > p holds <seg xml:lang="eng">, but besides Latin only grc, greek and latpunic are '
+     'read.'),
+    (_chapter('1', '<p><seg type="section" n="1">Milti4ades.</seg></p>'), _CHAPTERS,
+     "the edition > chapter 1 > section 1 > seg has a digit in its text, in 'Milti4ades.', which can only be the "
+     "edition's mistake."),
+    (_chapter('1', '<p><seg type="section" n="1">Miltiades.</seg></p>' + _section('2', '<p>Ita.</p>')), _CHAPTERS,
+     "the edition > chapter 1 holds divisions and <p>, but only divisions or text of its own are read in a chapter, "
+     "not both."),
+    (_chapter('1', '<gap reason="lost"/><p><seg type="section" n="1">Miltiades.</seg></p>'), _CHAPTERS,
+     "the edition > chapter 1 holds a lost passage with no verse or paragraph right before it, or at its start "
+     "right after it, which isn't read there."),
+    (_chapter('1', '<p><seg type="section" n="1">Miltiades.</seg></p><gap reason="lost"/>'), _CHAPTERS,
+     "the edition > chapter 1 holds a lost passage with no verse or paragraph right before it, or at its start "
+     "right after it, which isn't read there."),
+    (_poem('1', '<p><seg type="section" n="1">Miltiades.</seg></p>'), _POEMS,
+     "the edition > poem 1 > p holds <seg>, which isn't read there."),
+    (_section('1', '<p><seg type="section" n="1">Miltiades.</seg></p>'), _SECTIONS,
+     "the edition > section 1 > p holds <seg>, which isn't read there."),
+], ids=["text outside the segs", "a paragraph without segs beside them", "a page break beside the segs",
+        "a seg without n", "a seg in a language that isn't read", "a digit in a seg",
+        "a division beside a paragraph of segs", "a lost passage before a paragraph of segs",
+        "a lost passage after a paragraph of segs", "a paragraph of segs in a poem",
+        "a paragraph of segs in a section"])
+def test_a_paragraph_of_section_segs_with_anything_else_beside_them_or_where_no_section_is_read_raises(body, cited,
+                                                                                                     error):
+    with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
+        read_edition(_edition(body), cited, {}, {})

@@ -2730,6 +2730,22 @@ def _division(subtype: str, n: str, parts: str) -> str:
      [("SECT", 0, None, 0, 6, "1"), ("PARA", 0, "SECT", 0, 1, None), ("VERS", 0, "SECT", 2, 4, None),
       ("VERS", 1, "SECT", 5, 6, None)],
      [("Ait", "1"), (":", "1"), ("Roma", "1"), ("est", "1"), ("", "1"), ("levis", "1"), ("iam", "1")]),
+    (_edition_of(_division("chapter", "1", '<p> <seg type="section" n="1">‘Roma est.</seg> '
+                                          '<seg type="section" n="2">Ait <q>iam</q>.</seg> </p>')
+                 + _division("chapter", "2", '<p><seg type="section" n="1">Levis est.</seg></p>')),
+     _CARMEN_WORK._replace(cited_division_subtypes=('chapter', 'section')),
+     [("CHAP", 0, None, 0, 8, "1"), ("SECT", 0, "CHAP", 0, 3, "1"), ("PARA", 0, "SECT", 0, 3, None),
+      ("SECT", 1, "CHAP", 4, 8, "2"), ("PARA", 0, "SECT", 4, 8, None), ("CHAP", 1, None, 9, 11, "2"),
+      ("SECT", 0, "CHAP", 9, 11, "1"), ("PARA", 0, "SECT", 9, 11, None)],
+     [("‘", "1.1"), ("Roma", "1.1"), ("est", "1.1"), (".", "1.1"), ("Ait", "1.2"), ("‘", "1.2"), ("iam", "1.2"),
+      ("’", "1.2"), (".", "1.2"), ("Levis", "2.1"), ("est", "2.1"), (".", "2.1")]),
+    (_edition_of(_division("book", "Lep", '<head>Oratio Lepidi</head> <p><seg type="section" n="1">Roma est.</seg>'
+                                         '</p> <pb n="p.147"/> <p><seg type="section" n="2">Levis est.</seg></p>')),
+     _CARMEN_WORK._replace(cited_division_subtypes=('book', 'section')),
+     [("BOOK", 0, None, 0, 7, "Lep"), ("TITL", 0, "BOOK", 0, 1, None), ("SECT", 0, "BOOK", 2, 4, "1"),
+      ("PARA", 0, "SECT", 2, 4, None), ("SECT", 1, "BOOK", 5, 7, "2"), ("PARA", 0, "SECT", 5, 7, None)],
+     [("Oratio", "Lep"), ("Lepidi", "Lep"), ("Roma", "Lep.1"), ("est", "Lep.1"), (".", "Lep.1"), ("Levis", "Lep.2"),
+      ("est", "Lep.2"), (".", "Lep.2")]),
 ], ids=["verses straight in a book", "chapters straight in the edition, of paragraphs and of sections",
         "sections straight in the edition", "sections straight in a book", "a poem of a preface and a poem",
         "verses straight in the edition, with printed marks",
@@ -2746,7 +2762,9 @@ def _division(subtype: str, n: str, parts: str) -> str:
         "lost passages in the innermost block, at a verse's end, in a verse of their own and in a verse of a line "
         "group",
         "a lost passage in a verse inside two paragraphs",
-        "a lost line among the verses of a quote straight in a section, the lost passage of the verse before it"])
+        "a lost line among the verses of a quote straight in a section, the lost passage of the verse before it",
+        "paragraphs of section segs, Nepos's shape, with a quotation after a printed mark of the section before",
+        "a book's heading and its paragraphs of section segs, the Histories' shape"])
 def test_a_work_passes_validation_with(monkeypatch, tmp_path, xml, work, subdivisions, references):
     _morpheus(monkeypatch, {})
     _macronizer_echoes(monkeypatch)
