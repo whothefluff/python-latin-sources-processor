@@ -585,7 +585,7 @@ def _single_division_kind_held(children: List[ET.Element], holder: str, where: s
              for child in divisions}
     if len(kinds) > 1:
         subtypes = sorted({cast(str, child.get('subtype')) for child in divisions})
-        raise ValueError(f"{where} holds {' and '.join(f'{subtype}s' for subtype in subtypes)}, but only one kind of "
+        raise ValueError(f"{where} holds {' and '.join(map(_plural, subtypes))}, but only one kind of "
                          f"division is read in the {_DIVISION_KIND_NAMES[holder]}.")
     return kinds.pop() if kinds else None
 
@@ -609,8 +609,13 @@ def _textpart_kind(element: ET.Element, holder: str, where: str,
 
 def _listed(kinds: Tuple[str, ...]) -> str:
     """Returns the kinds in plain words, such as books, poems and acts"""
-    names = [f"{_DIVISION_KIND_NAMES[kind]}s" for kind in kinds]
+    names = [_plural(_DIVISION_KIND_NAMES[kind]) for kind in kinds]
     return f"{', '.join(names[:-1])} and {names[-1]}" if len(names) > 1 else names[0]
+
+
+def _plural(name: str) -> str:
+    # Of the division names and subtypes, only speech ends in a sibilant
+    return f"{name}es" if name.endswith('ch') else f"{name}s"
 
 
 def _name_with_its_article(name: str) -> str:

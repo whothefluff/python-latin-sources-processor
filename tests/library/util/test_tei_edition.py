@@ -2515,8 +2515,11 @@ def test_a_speech_of_a_collection_is_an_oration_of_sections_with_its_heading_for
     (_book('1', _speech('1', _section('1', '<p>Antequam de re publica.</p>'))),
      'the edition > book 1 holds <div type="textpart" subtype="speech">, but only poems, chapters, sections and '
      'letters are read there.'),
-], ids=["a speech without n", "a speech of paragraphs", "a speech of chapters", "a speech in a book"])
-def test_a_speech_without_n_of_paragraphs_or_of_chapters_or_inside_a_book_raises(body, error):
+    (_book('1', '<p>Antequam de re publica.</p>') + _speech('2', _section('1', '<p>Quonam meo fato.</p>')),
+     "the edition holds books and speeches, but only one kind of division is read in the edition."),
+], ids=["a speech without n", "a speech of paragraphs", "a speech of chapters", "a speech in a book",
+        "a speech beside a book"])
+def test_a_speech_without_n_of_paragraphs_or_of_chapters_or_inside_or_beside_a_book_raises(body, error):
     with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
         read_edition(_edition(body), _SPEECHES_AND_SECTIONS, {}, {})
 
