@@ -2594,3 +2594,40 @@ def test_a_paragraph_of_section_segs_with_anything_else_beside_them_or_where_no_
                                                                                                      error):
     with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
         read_edition(_edition(body), cited, {}, {})
+
+
+def test_a_stage_direction_is_the_title_of_its_scene():
+    edition = _edition(_act('1', _scene('1', '<milestone unit="card" resp="perseus" n="28"/> '
+                                             '<stage>(SIMO. SOSIA.)</stage> <sp><speaker>SI.</speaker>'
+                                             '<l n="28">Vos istaec intro auferte.</l></sp>')))
+
+    assert read_edition(edition, _LINES_ONLY, {}, {}) == (
+        Division('ACT', '1', (Division('SCEN', '1', (
+            _title('28', '(SIMO. SOSIA.)'),
+            Division('SPCH', None, (_title('28', 'SI.'), _verse('28', '28', 'Vos istaec intro auferte.')), ())), ()),
+        ), ()),)
+
+
+def test_a_stage_direction_straight_in_the_edition_is_left_out():
+    edition = _edition('<sp><speaker>AN.</speaker><l n="813">quo non nata iacent.</l></sp> '
+                       '<stage>Andromacha Senex Astyanax</stage> <sp><speaker>AN.</speaker>'
+                       '<l n="814">Quid, o fidelis.</l></sp>')
+
+    assert read_edition(edition, _LINES_ONLY, {}, {}) == (
+        Division('SPCH', None, (_title('813', 'AN.'), _verse('813', '813', 'quo non nata iacent.')), ()),
+        Division('SPCH', None, (_title('814', 'AN.'), _verse('814', '814', 'Quid, o fidelis.')), ()))
+
+
+@pytest.mark.parametrize("body, error", [
+    (_act('1', _scene('1', '<sp><speaker>SI.</speaker><l n="28">Vos.</l></sp><stage>(SIMO. SOSIA.)</stage>')),
+     "the edition > act 1 > scene 1 has a title after its text or another title."),
+    (_act('1', _scene('1', '<head>Scaena prima</head><stage>(SIMO. SOSIA.)</stage><l n="28">Vos.</l>')),
+     "the edition > act 1 > scene 1 has a title after its text or another title."),
+    (_act('1', '<stage>(SIMO. SOSIA.)</stage>' + _scene('1', '<l n="28">Vos.</l>')),
+     "the edition > act 1 holds <stage>, which isn't read in an act."),
+    (_act('1', _scene('1', '<sp><speaker>SI.</speaker><stage>(SIMO. SOSIA.)</stage><l n="28">Vos.</l></sp>')),
+     "the edition > act 1 > scene 1 > sp holds <stage>, which isn't read in a speech."),
+], ids=["after the scene's text", "after the scene's heading", "in an act", "in a speech"])
+def test_a_stage_direction_after_its_scene_s_text_or_title_or_in_an_act_or_a_speech_raises(body, error):
+    with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
+        read_edition(_edition(body), _LINES_ONLY, {}, {})

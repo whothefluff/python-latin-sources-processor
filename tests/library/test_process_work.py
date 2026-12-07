@@ -2746,6 +2746,21 @@ def _division(subtype: str, n: str, parts: str) -> str:
       ("PARA", 0, "SECT", 2, 4, None), ("SECT", 1, "BOOK", 5, 7, "2"), ("PARA", 0, "SECT", 5, 7, None)],
      [("Oratio", "Lep"), ("Lepidi", "Lep"), ("Roma", "Lep.1"), ("est", "Lep.1"), (".", "Lep.1"), ("Levis", "Lep.2"),
       ("est", "Lep.2"), (".", "Lep.2")]),
+    (_edition_of(_division("act", "1", _division("scene", "1", '<milestone unit="card" n="1"/><stage>(SIMO. SOSIA.)'
+                                                               '</stage><sp><speaker>SI.</speaker><l n="1">Roma est.'
+                                                               '</l></sp>'))),
+     _CARMEN_WORK._replace(cited_division_subtypes=()),
+     [("ACT", 0, None, 0, 10, "1"), ("SCEN", 0, "ACT", 0, 10, "1"), ("TITL", 0, "SCEN", 0, 5, None),
+      ("SPCH", 0, "SCEN", 6, 10, None), ("TITL", 0, "SPCH", 6, 7, None), ("VERS", 0, "SPCH", 8, 10, "1")],
+     [("(", "1"), ("SIMO", "1"), (".", "1"), ("SOSIA", "1"), (".", "1"), (")", "1"), ("SI", "1"), (".", "1"),
+      ("Roma", "1"), ("est", "1"), (".", "1")]),
+    (_edition_of('<sp><speaker>AN.</speaker><l n="1">Roma est.</l></sp> <stage>Andromacha Senex</stage> '
+                 '<sp><speaker>AN.</speaker><l n="2">Levis est.</l></sp>'),
+     _CARMEN_WORK._replace(cited_division_subtypes=()),
+     [("SPCH", 0, None, 0, 4, None), ("TITL", 0, "SPCH", 0, 1, None), ("VERS", 0, "SPCH", 2, 4, "1"),
+      ("SPCH", 1, None, 5, 9, None), ("TITL", 0, "SPCH", 5, 6, None), ("VERS", 0, "SPCH", 7, 9, "2")],
+     [("AN", "1"), (".", "1"), ("Roma", "1"), ("est", "1"), (".", "1"), ("AN", "2"), (".", "2"), ("Levis", "2"),
+      ("est", "2"), (".", "2")]),
 ], ids=["verses straight in a book", "chapters straight in the edition, of paragraphs and of sections",
         "sections straight in the edition", "sections straight in a book", "a poem of a preface and a poem",
         "verses straight in the edition, with printed marks",
@@ -2764,7 +2779,9 @@ def _division(subtype: str, n: str, parts: str) -> str:
         "a lost passage in a verse inside two paragraphs",
         "a lost line among the verses of a quote straight in a section, the lost passage of the verse before it",
         "paragraphs of section segs, Nepos's shape, with a quotation after a printed mark of the section before",
-        "a book's heading and its paragraphs of section segs, the Histories' shape"])
+        "a book's heading and its paragraphs of section segs, the Histories' shape",
+        "a scene's stage direction for its title, Terence's shape",
+        "a stage direction straight in the edition between two speeches, left out, Seneca's shape"])
 def test_a_work_passes_validation_with(monkeypatch, tmp_path, xml, work, subdivisions, references):
     _morpheus(monkeypatch, {})
     _macronizer_echoes(monkeypatch)

@@ -28,7 +28,7 @@ The script performs the following key functions:
     a chapter, sections or paragraphs, and verses that its prose quotes;
     a poem, poems or its own verses and paragraphs;
     an act, scenes;
-    a scene, speeches and its own verses;
+    a scene, speeches and its own verses, with its stage direction (`<stage>`) for its title;
     a letter, sections or its own verses, line groups and paragraphs;
     an oration (a `speech` of a collection, not a play's `<sp>`), sections;
     a section, paragraphs and verses that its prose quotes);
@@ -45,8 +45,9 @@ The script performs the following key functions:
     names and their parts (`<persName>`, `<placeName>`, `<name>`, `<forename>`, `<surname>`, `<addName>`, `<genName>`),
     unclear letters (`<unclear>`), words tagged as words (`<w>`), the titles of works (`<title>`) and dates (`<date>`),
     and without its milestones, its blank spaces (`<space/>`), its labels of another numbering
-    (a `<label>` whose type starts with `alt_` or whose place is the margin, which prints a milestone's numbering)
-    and its line breaks (a line break between words is a space);
+    (a `<label>` whose type starts with `alt_` or whose place is the margin, which prints a milestone's numbering),
+    its line breaks (a line break between words is a space)
+    and the stage directions straight in the edition, between its speeches, where no division takes one for its title;
     additions, deletions,
     and, outside a `<choice>`, the edition's sic (`<sic>`) and the editor's corrections (`<corr>`),
     each with a supplementary note over its tokens
@@ -394,7 +395,8 @@ The script performs the following key functions:
         and the error names the first one with a difference.
         The checks join a division's headings in a row into one title by their own code,
         without the headings that become notes,
-        and a letter's greeting is a title for them too.
+        and a letter's greeting is a title for them too,
+        and so is a stage direction, but for one straight in the edition.
         A paragraph of section `<seg>`s is its sections' paragraphs for them too, each the text of its `<seg>`.
         A verse, a paragraph or a title is named after its text,
         without notes, expansions, regularized spellings, misprints beside their corrections,

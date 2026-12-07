@@ -2037,8 +2037,10 @@ def _blocks_outside_notes(body: ET.Element) -> Iterator[Tuple[ET.Element, int | 
              in_a_code_switch: bool) -> Iterator[Tuple[ET.Element, int | None, ET.Element, bool]]:
         for child in element:
             is_heading = child.tag == f'{_TEI}head'
+            # A heading or a stage direction straight in the edition is no division's title
             is_block = child.tag in (f'{_TEI}l', f'{_TEI}p', f'{_TEI}speaker') and not _is_a_lost_line(child) \
                 or is_heading and _is_in_a_language_read(child) and element.get('type') != 'edition' \
+                or child.tag == f'{_TEI}stage' and element.get('type') != 'edition' \
                 or _is_a_quote_of_text(child) or _is_a_greeting(child)
             if _is_a_paragraph_of_sections(child):
                 yield from ((section, id(section), child, in_a_code_switch) for section in child)
@@ -2420,7 +2422,7 @@ def validate_gap_tags(errors, xml_string, subdivisions, contents, supp_entries):
 
 
 _BLOCK_TYPES_BY_TAG = {f'{_TEI}l': 'VERS', f'{_TEI}p': 'PARA', f'{_TEI}head': 'TITL', f'{_TEI}speaker': 'TITL',
-                       f'{_TEI}seg': 'TITL'}
+                       f'{_TEI}seg': 'TITL', f'{_TEI}stage': 'TITL'}
 
 
 def validate_blocks(errors, xml_string, subdivisions, contents, work: WorkConfiguration):

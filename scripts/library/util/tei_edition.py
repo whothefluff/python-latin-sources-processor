@@ -24,13 +24,13 @@ _DIVISION_KINDS_BY_HOLDER: Dict[str, Tuple[str, ...]] = {
     'speech': ('section',),
 }
 _PARTS_BY_DIVISION_KIND: Dict[str, Tuple[str, ...]] = {
-    'edition': ('div', 'l', 'sp', 'gap', 'milestone', 'lb', 'pb'),
+    'edition': ('div', 'l', 'sp', 'stage', 'gap', 'milestone', 'lb', 'pb'),
     'book': ('head', 'div', 'l', 'lg', 'p', 'gap', 'note', 'milestone', 'lb', 'pb'),
     'poem': ('head', 'div', 'l', 'lg', 'sp', 'p', 'gap', 'note', 'milestone', 'lb', 'pb'),
     'chapter': ('head', 'div', 'l', 'lg', 'p', 'quote', 'cit', 'gap', 'note', 'milestone', 'lb', 'pb', 'bibl'),
     'section': ('head', 'l', 'lg', 'p', 'quote', 'cit', 'gap', 'note', 'milestone', 'lb', 'pb'),
     'act': ('head', 'div', 'note', 'milestone', 'lb', 'pb'),
-    'scene': ('head', 'sp', 'l', 'gap', 'note', 'milestone', 'lb', 'pb'),
+    'scene': ('head', 'stage', 'sp', 'l', 'gap', 'note', 'milestone', 'lb', 'pb'),
     'letter': ('head', 'label', 'div', 'l', 'lg', 'p', 'gap', 'note', 'milestone', 'lb', 'pb'),
     'speech': ('head', 'div'),
     'lg': ('head', 'l', 'lg', 'gap', 'note', 'milestone', 'lb', 'pb'),
@@ -708,7 +708,8 @@ def _parts_and_notes(children: List[ET.Element], holder: str, where: str, cited:
     parts: List[Union[Division, TextBlock]] = []
     notes: List[str] = []
     notes_to_check_against_the_page: List[NoteToCheckAgainstThePage] = []
-    # A speaker, a letter's greeting, or the headings in a row before the first part, but not the ones that become notes
+    # A speaker, a letter's greeting, a scene's stage direction, or the headings in a row before the first part, but not
+    # the ones that become notes
     title_elements: List[ET.Element] = []
     lost_passages_before_the_first_block: List[LostPassage] = []
     quoted_parts: List[QuotedParts | None] = []
@@ -735,7 +736,7 @@ def _parts_and_notes(children: List[ET.Element], holder: str, where: str, cited:
                 NoteToCheckAgainstThePage('.'.join(cited), ' '.join(text.split()), ('outside any block',)))
         elif tag == 'head' and _is_in_a_language_not_read(child):
             notes.append(''.join(child.itertext()).strip())
-        elif tag in ('head', 'speaker'):
+        elif tag in ('head', 'speaker') or tag == 'stage' and holder == 'scene':
             add_to_the_title(child)
         elif _is_an_opener(child):
             read_the_opener(child)
