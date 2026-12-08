@@ -1021,8 +1021,8 @@ def test_a_word_printed_short_has_no_enclitic_whatever_its_letters_end_with(monk
      r"1\.1\.1: iam's \(idx 4\) is two words run together, so each needs its whole word in the configuration's "
      r"expansions"),
     ({"expansions": {0: 'lēvior', 2: 'es', 4: 'jam', 6: 'es', 9: 'vāniloquus', 11: 'es'}},
-     r"1\.1\.1: the edition expands 'Levi s' \(idx 0\) as 'levis es', but the configuration's expansions are "
-     r"'lēvior es', with other letters"),
+     r"1\.1\.1: the edition expands 'Levi s' \(idx 0\) as 'levis es', but its words with the configuration's "
+     r"expansions are 'lēvior es', with other letters"),
     ({"expansions": {0: 'lēvis', 2: 'es', 4: 'nam', 6: 'es', 9: 'vāniloquus', 11: 'es'}},
      r"1\.1\.1: iam's \(idx 4\) has the expansions 'nam' and 'es', but the first must start with the letters of 'iam', "
      r"and the second must be es"),
@@ -1100,11 +1100,23 @@ _NOMEN = """<TEI xmlns="http://www.tei-c.org/ns/1.0">
 def test_an_abbreviation_that_the_edition_expands_needs_an_expansion_with_the_edition_s_letters(monkeypatch, tmp_path):
     _morpheus(monkeypatch, {})
     _macronizer_echoes(monkeypatch)
-    with pytest.raises(ValueError, match=r"1\.1\.1: the edition expands 'L\.' \(idx 0\) as 'Lucio', but the "
-                                         r"configuration's expansions are 'Lūcius', with other letters"):
+    with pytest.raises(ValueError, match=r"1\.1\.1: the edition expands 'L\.' \(idx 0\) as 'Lucio', but its words "
+                                         r"with the configuration's expansions are 'Lūcius', with other letters"):
         process_work.process_verse(_NOMEN, tmp_path, _CARMEN_WORK._replace(expansions={0: 'Lūcius'}))
 
     process_work.process_verse(_NOMEN, tmp_path, _CARMEN_WORK._replace(expansions={0: 'Lūciō'}))
+
+    contents = pd.read_csv(tmp_path / "work_contents.csv", dtype={"word": str}, keep_default_na=False)
+    assert contents[["word", "tokenType", "expansion"]].values.tolist() == [["L.", 2, "Lūciō"], ["Sulla", 1, ""]]
+
+
+def test_a_whole_word_among_the_words_that_the_edition_expands_counts_by_its_printed_letters(monkeypatch, tmp_path):
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+    xml = _NOMEN.replace('<choice><abbr>L.</abbr><expan>L<ex>ucio</ex></expan></choice> Sulla',
+                         '<choice><abbr>L. Sulla</abbr><expan>L<ex>ucio</ex> Sulla</expan></choice>')
+
+    process_work.process_verse(xml, tmp_path, _CARMEN_WORK._replace(expansions={0: 'Lūciō'}))
 
     contents = pd.read_csv(tmp_path / "work_contents.csv", dtype={"word": str}, keep_default_na=False)
     assert contents[["word", "tokenType", "expansion"]].values.tolist() == [["L.", 2, "Lūciō"], ["Sulla", 1, ""]]
@@ -1805,6 +1817,20 @@ def test_the_capitals_of_a_letter_s_greeting_are_abbreviations_that_keep_their_p
         *((f"{capitals}.", TokenType.ABBREVIATION, 0) for capitals in (
             "AP", "CN", "COS", "COSS", "CVR", "DES", "DESIG", "DIC", "IMP", "ITER", "LEG", "MAX", "PL", "PLVR", "PONT",
             "PR", "PRAET", "PROCOS", "PROPR", "PROQ", "SER", "TR", "TRIB", "VRB")),
+        ("est", TokenType.WORD, 0), (".", TokenType.PUNCTUATION, 0)]
+
+
+def test_the_capitals_of_the_dialogues_speakers_are_abbreviations_that_keep_their_period_and_end_no_sentence(
+        monkeypatch, tmp_path):
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+    xml = _carmina('<div type="textpart" subtype="poem" n="1"><l n="1">ATT. CIC. LUC. PH. SC. VA. est.</l></div>')
+
+    process_work.process_verse(xml, tmp_path, _CARMEN_WORK)
+
+    contents = pd.read_csv(tmp_path / "work_contents.csv")
+    assert list(zip(contents["word"], contents["tokenType"], contents["sentenceIdx"])) == [
+        *((f"{capitals}.", TokenType.ABBREVIATION, 0) for capitals in ("ATT", "CIC", "LUC", "PH", "SC", "VA")),
         ("est", TokenType.WORD, 0), (".", TokenType.PUNCTUATION, 0)]
 
 
@@ -2761,6 +2787,52 @@ def _division(subtype: str, n: str, parts: str) -> str:
       ("SPCH", 1, None, 5, 9, None), ("TITL", 0, "SPCH", 5, 6, None), ("VERS", 0, "SPCH", 7, 9, "2")],
      [("AN", "1"), (".", "1"), ("Roma", "1"), ("est", "1"), (".", "1"), ("AN", "2"), (".", "2"), ("Levis", "2"),
       ("est", "2"), (".", "2")]),
+    (_edition_of(_division("section", "62", '<p>Et Scipio: Tum magis, Laeli. <label type="speaker">L.</label> '
+                                           'Quaenam ista sunt? <label type="speaker">S.</label> Tum ille: Videsne?'
+                                           '</p>')),
+     _CARMEN_WORK._replace(cited_division_subtypes=('section',), expansions={8: 'Laelius', 13: 'Scīpiō'}),
+     [("SECT", 0, None, 0, 18, "62"), ("PARA", 0, "SECT", 0, 7, None), ("SPCH", 0, "SECT", 8, 12, None),
+      ("TITL", 0, "SPCH", 8, 8, None), ("PARA", 0, "SPCH", 9, 12, None), ("SPCH", 1, "SECT", 13, 18, None),
+      ("TITL", 0, "SPCH", 13, 13, None), ("PARA", 0, "SPCH", 14, 18, None)],
+     [("Et", "62"), ("Scipio", "62"), (":", "62"), ("Tum", "62"), ("magis", "62"), (",", "62"), ("Laeli", "62"),
+      (".", "62"), ("L.", "62"), ("Quaenam", "62"), ("ista", "62"), ("sunt", "62"), ("?", "62"), ("S.", "62"),
+      ("Tum", "62"), ("ille", "62"), (":", "62"), ("Videsne", "62"), ("?", "62")]),
+    (_edition_of(_division("section", "4", '<p> <milestone unit="chapter" n="2"/><said who="#Scipio Aemilianus">'
+                                          '<label rend="smallcaps">SCIPIO.</label> Saepe <q>numero</q> soleo.</said>'
+                                          '</p> <p><said who="#Marcus Porcius Cato"><label rend="smallcaps">CATO.'
+                                          '</label> Rem haud sane.</said></p> <p><said who="#Marcus Porcius Cato" '
+                                          'rend="merge">quocirca si soletis.</said></p>')),
+     _CARMEN_WORK._replace(cited_division_subtypes=('section',)),
+     [("SECT", 0, None, 0, 17, "4"), ("SPCH", 0, "SECT", 0, 7, None), ("TITL", 0, "SPCH", 0, 1, None),
+      ("PARA", 0, "SPCH", 2, 7, None), ("SPCH", 1, "SECT", 8, 13, None), ("TITL", 0, "SPCH", 8, 9, None),
+      ("PARA", 0, "SPCH", 10, 13, None), ("PARA", 0, "SECT", 14, 17, None)],
+     [("SCIPIO", "4"), (".", "4"), ("Saepe", "4"), ("“", "4"), ("numero", "4"), ("”", "4"), ("soleo", "4"),
+      (".", "4"), ("CATO", "4"), (".", "4"), ("Rem", "4"), ("haud", "4"), ("sane", "4"), (".", "4"),
+      ("quocirca", "4"), ("si", "4"), ("soletis", "4"), (".", "4")]),
+    (_edition_of(_division("chapter", "3", '<p><seg type="section" n="4">faceret, <said>matrem</said> inquit. at '
+                                          'ille <said>merito</said> inquit <said>facio: nam pater.</said></seg></p>')),
+     _CARMEN_WORK._replace(cited_division_subtypes=('chapter', 'section')),
+     [("CHAP", 0, None, 0, 19, "3"), ("SECT", 0, "CHAP", 0, 19, "4"), ("PARA", 0, "SECT", 0, 19, None)],
+     [("faceret", "3.4"), (",", "3.4"), ("“", "3.4"), ("matrem", "3.4"), ("”", "3.4"), ("inquit", "3.4"),
+      (".", "3.4"), ("at", "3.4"), ("ille", "3.4"), ("“", "3.4"), ("merito", "3.4"), ("”", "3.4"),
+      ("inquit", "3.4"), ("“", "3.4"), ("facio", "3.4"), (":", "3.4"), ("nam", "3.4"), ("pater", "3.4"), (".", "3.4"),
+      ("”", "3.4")]),
+    (_edition_of(_division("section", "48", '<p> <quote> <label type="speaker">M.</label> Quam relinquis? '
+                                           '<label type="speaker">S.</label> Tum ille: Quid? <gap reason="lost"/> '
+                                           '</quote> <pb n="p.352"/> <gap reason="lost"/> </p>')),
+     _CARMEN_WORK._replace(cited_division_subtypes=('section',), expansions={0: 'Mānīlius', 4: 'Scīpiō'}),
+     [("SECT", 0, None, 0, 11, "48"), ("SPCH", 0, "SECT", 0, 3, None), ("TITL", 0, "SPCH", 0, 0, None),
+      ("PARA", 0, "SPCH", 1, 3, None), ("SPCH", 1, "SECT", 4, 11, None), ("TITL", 0, "SPCH", 4, 4, None),
+      ("PARA", 0, "SPCH", 5, 11, None)],
+     [("M.", "48"), ("Quam", "48"), ("relinquis", "48"), ("?", "48"), ("S.", "48"), ("Tum", "48"), ("ille", "48"),
+      (":", "48"), ("Quid", "48"), ("?", "48"), ("", "48"), ("", "48")]),
+    (_edition_of(_division("section", "62", '<p>Ait. <label type="speaker">L.</label> Video, inquit. '
+                                           '<gap reason="lost"/> </p> <gap reason="lost"/>')),
+     _CARMEN_WORK._replace(cited_division_subtypes=('section',), expansions={2: 'Laelius'}),
+     [("SECT", 0, None, 0, 8, "62"), ("PARA", 0, "SECT", 0, 1, None), ("SPCH", 0, "SECT", 2, 8, None),
+      ("TITL", 0, "SPCH", 2, 2, None), ("PARA", 0, "SPCH", 3, 8, None)],
+     [("Ait", "62"), (".", "62"), ("L.", "62"), ("Video", "62"), (",", "62"), ("inquit", "62"), (".", "62"),
+      ("", "62"), ("", "62")]),
 ], ids=["verses straight in a book", "chapters straight in the edition, of paragraphs and of sections",
         "sections straight in the edition", "sections straight in a book", "a poem of a preface and a poem",
         "verses straight in the edition, with printed marks",
@@ -2781,7 +2853,13 @@ def _division(subtype: str, n: str, parts: str) -> str:
         "paragraphs of section segs, Nepos's shape, with a quotation after a printed mark of the section before",
         "a book's heading and its paragraphs of section segs, the Histories' shape",
         "a scene's stage direction for its title, Terence's shape",
-        "a stage direction straight in the edition between two speeches, left out, Seneca's shape"])
+        "a stage direction straight in the edition between two speeches, left out, Seneca's shape",
+        "a paragraph's speakers' labels, each the title of a speech after its words before them, De re publica's shape",
+        "saids that name their speakers, each label the title of a speech and the said with none a paragraph, "
+        "De senectute's shape",
+        "saids that name no speaker, quotations in marks in a section's seg, Nepos's shape",
+        "speakers' labels in a quote without a rend that holds its paragraph's text, De re publica's book 3",
+        "a lost passage after a paragraph that ends with a speech, the end of its words"])
 def test_a_work_passes_validation_with(monkeypatch, tmp_path, xml, work, subdivisions, references):
     _morpheus(monkeypatch, {})
     _macronizer_echoes(monkeypatch)
@@ -2791,6 +2869,48 @@ def test_a_work_passes_validation_with(monkeypatch, tmp_path, xml, work, subdivi
 
     assert _subdivision_rows(tmp_path) == subdivisions
     assert _references(tmp_path) == references
+
+
+_SERMO = _edition_of(_division("section", "1", '<p><label type="speaker" rend="smallcaps" n="Cicero">C.</label> '
+                                              'Quid tu? <label type="speaker" rend="smallcaps" n="Pater">Pater.'
+                                              '</label> Ita.</p>'))
+_SERMO_WORK = _CARMEN_WORK._replace(cited_division_subtypes=('section',), expansions={0: 'Cicerō'})
+
+
+def test_the_name_in_a_speaker_s_label_has_the_letters_of_its_abbreviation_s_expansion_or_of_its_word(monkeypatch,
+                                                                                                       tmp_path):
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+
+    process_work.process_verse(_SERMO, tmp_path, _SERMO_WORK)
+    process_work.validate_csv_files(_SERMO, tmp_path, _SERMO_WORK)
+
+    contents = pd.read_csv(tmp_path / "work_contents.csv", dtype={"word": str}, keep_default_na=False)
+    assert contents[["word", "tokenType", "expansion"]].values.tolist()[:6] == [
+        ["C.", 2, "Cicerō"], ["Quid", 1, ""], ["tu", 1, ""], ["?", 4, ""], ["Pater", 1, ""], [".", 4, ""]]
+
+
+@pytest.mark.parametrize("xml, work, error", [
+    (_SERMO, _SERMO_WORK._replace(expansions={0: 'Gāius'}),
+     "The work's configuration doesn't fit its edition:\n    urn:cts:latinLit:fict001.fict001.fict-lat1 1: the "
+     "edition's label 'C.' (idx 0) names 'Cicero', but its words with the configuration's expansions are 'Gāius', "
+     "with other letters"),
+    (_SERMO.replace('>Pater.</label>', '>Patre.</label>'), _SERMO_WORK,
+     "The work's configuration doesn't fit its edition:\n    urn:cts:latinLit:fict001.fict001.fict-lat1 1: the "
+     "edition's label 'Patre' (idx 4) names 'Pater', but its words with the configuration's expansions are 'Patre', "
+     "with other letters"),
+    (_SERMO.replace('n="Cicero">C.', 'n="C">C.'), _SERMO_WORK._replace(expansions={}),
+     "The work's configuration doesn't fit its edition:\n    urn:cts:latinLit:fict001.fict001.fict-lat1 1: the "
+     "edition's label 'C.' (idx 0) names 'C', but its words with the configuration's expansions are '?', with other "
+     "letters"),
+], ids=["an abbreviation expanded as another name", "a word printed with other letters than its name",
+        "an abbreviation without its expansion, named with its own letters"])
+def test_the_name_in_a_speaker_s_label_with_other_letters_than_its_expansion_or_its_word_raises(monkeypatch, tmp_path,
+                                                                                               xml, work, error):
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+    with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
+        process_work.process_verse(xml, tmp_path, work)
 
 
 def test_a_regularized_word_outside_a_choice_gets_no_note_and_an_ellipsis_is_an_omitted_passage(monkeypatch, tmp_path):

@@ -9,8 +9,8 @@ from scripts.library.util.tei_edition import (AddedQuotationMark, Citation, Date
                                               EndOfAnOpener, Expansion, Indent, LemmaMatch, LostPassage, Misprint,
                                               NestedBlock, Note,
                                               NoteToCheckAgainstThePage, Numeral, QuotedParts, RegularizedSpelling,
-                                              Rendition, CodeSwitch, SourceOfTheWordsAfter, TextBlock, WorkTitle,
-                                              read_edition)
+                                              Rendition, CodeSwitch, SourceOfTheWordsAfter, SpeakersName, TextBlock,
+                                              WorkTitle, read_edition)
 
 _BOOKS_AND_POEMS = ('book', 'poem')
 _POEMS = ('poem',)
@@ -704,12 +704,28 @@ def test_a_label_of_another_numbering_is_left_out_of_its_paragraph(paragraph, pi
     (_section('fragments', '<label rend="align(center)">Fragmenta</label><p>condemnatus est</p>'),
      "the edition > section fragments holds a <label> without a type, which the edition should give one, or the "
      "element that it stands for."),
-    (_section('1', '<p>aut cui sermoni nos intervenimus? <label type="speaker">PH.</label> Quaesierat ex me</p>'),
+    (_section('1', '<p>aut cui sermoni nos intervenimus? <label type="gloss">PH.</label> Quaesierat ex me</p>'),
      "the edition > section 1 > p holds <label>, which isn't read there."),
+    (_section('1', '<label type="speaker">PH.</label><p>Quaesierat ex me</p>'),
+     "the edition > section 1 holds <label>, which isn't read in a section."),
+    (_section('1', '<l>aut cui sermoni <label type="speaker">PH.</label> Quaesierat ex me</l>'),
+     "the edition > section 1 > l holds <label>, which isn't read there."),
+    (_section('1', '<p><said><label>CATO.</label> Rem haud sane difficilem.</said></p>'),
+     "the edition > section 1 > p holds a <label> without a type, which the edition should give one, or the element "
+     "that it stands for."),
+    (_section('1', '<p><said who="#Cato">Rem <label>CATO.</label> haud sane difficilem.</said></p>'),
+     "the edition > section 1 > p holds a <label> without a type, which the edition should give one, or the element "
+     "that it stands for."),
+    (_section('1', '<p><said who="#Cato"><milestone unit="chapter" n="2"/><label>CATO.</label> Rem.</said></p>'),
+     "the edition > section 1 > p holds a <label> without a type, which the edition should give one, or the element "
+     "that it stands for."),
 ], ids=["a label of another numbering between two parts", "a label in the margin between two parts",
         "a label without a type in a paragraph", "a label without a type straight in a division",
-        "a label of another type"])
-def test_a_label_that_isn_t_another_numbering_inside_a_block_raises(body, error):
+        "a label of another type", "a speaker's label straight in a division", "a speaker's label in a verse",
+        "a label without a type first in a said that names no speaker",
+        "a label without a type after the text of a said that names its speaker",
+        "a label without a type after a milestone in a said that names its speaker"])
+def test_a_label_that_isn_t_another_numbering_or_a_speaker_s_in_a_paragraph_raises(body, error):
     with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
         read_edition(_edition(body), _SECTIONS, {}, {})
 
@@ -1583,6 +1599,7 @@ def test_typography_of_another_rend_raises(typography, opening_tag):
     (_poem('1', '<l n="1">Roma</l><head>Carmen</head>'), _POEMS, "the edition > poem 1 has a title after its text or "
                                                                  "another title."),
     (_poem('1', '<l n="1"> </l>'), _POEMS, "the edition > poem 1 > l 1 has no text."),
+    (_section('1', '<p>Roma est.</p><p> </p>'), _SECTIONS, "the edition > section 1 > p has no text."),
     (_poem('1', '<note>Desunt cetera.</note>'), _POEMS, "the edition > poem 1 has no text."),
     (_section('praef', '<head>Ausonius Gregorio filio sal.</head><p n="pr">En umquam vidisti</p>'), _LINES_ONLY,
      "the edition > section praef > p would have no reference: no division above it is cited."),
@@ -1657,7 +1674,8 @@ def test_typography_of_another_rend_raises(typography, opening_tag):
         "books and poems at the top", "a book in a poem", "a book in a book", "another subtype",
         "a speech in a line group", "a paragraph in a line group",
         "a title after a verse",
-        "a verse without text", "a poem without text", "a paragraph under no division that the edition cites",
+        "a verse without text", "a paragraph of white space", "a poem without text",
+        "a paragraph under no division that the edition cites",
         "a heading without text under no division that the edition cites",
         "an empty edition", "a book of poems and chapters", "a numbered verse in a section", "a chapter in a chapter",
         "a scene at the top", "an act without n", "a speech without what is said",
@@ -2337,10 +2355,13 @@ def test_a_foreign_that_the_edition_indents_is_an_indented_quote_and_one_in_ital
     ('<p>Ait <foreign xml:lang="grc" rend="bold">ἔπη</foreign>.</p>',
      "the edition > section 1 > p holds <foreign rend=\"bold\">, but only blockquote, align(blockquote), italic, "
      "italics, ital, smallcaps, spacing, single, double and merge are read in the rend of a <foreign>."),
+    ('<p><said who="#Cato" rend="block">Roma est.</said></p>',
+     "the edition > section 1 > p holds <said rend=\"block\">, but only single, double, merge, italic, italics, ital, "
+     "smallcaps and spacing are read in the rend of a <said>."),
 ], ids=["a misspelled indent of a quote in a paragraph", "a misspelled indent of a quote in a citation in a section",
         "misspelled small capitals of a quote of text in a section", "undirect on a q", "block on a q",
-        "bold on a foreign"])
-def test_a_word_of_a_quote_s_a_q_s_or_a_foreign_s_rend_outside_its_closed_list_raises(content, error):
+        "bold on a foreign", "block on a said"])
+def test_a_word_of_a_quote_s_a_q_s_a_said_s_or_a_foreign_s_rend_outside_its_closed_list_raises(content, error):
     with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
         read_edition(_edition(_section('1', content)), _SECTIONS, {}, {})
 
@@ -2631,3 +2652,171 @@ def test_a_stage_direction_straight_in_the_edition_is_left_out():
 def test_a_stage_direction_after_its_scene_s_text_or_title_or_in_an_act_or_a_speech_raises(body, error):
     with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
         read_edition(_edition(body), _LINES_ONLY, {}, {})
+
+
+def test_a_speaker_s_label_in_a_paragraph_is_the_title_of_a_speech_of_the_words_after_it_up_to_the_next_label():
+    edition = _edition(_section('62', '<p>Et Scipio: Tum magis adsentiare, Laeli. <label type="speaker">L.</label> '
+                                      'Quaenam ista sunt? <label type="speaker">S.</label> Tum ille: Videsne?</p>'))
+
+    assert read_edition(edition, _SECTIONS, {}, {}) == (Division('SECT', '62', (
+        _paragraph('62', 'Et Scipio: Tum magis adsentiare, Laeli. '),
+        Division('SPCH', None, (_title('62', 'L.'), _paragraph('62', ' Quaenam ista sunt? ')), ()),
+        Division('SPCH', None, (_title('62', 'S.'), _paragraph('62', ' Tum ille: Videsne?')), ())), ()),)
+
+
+def test_a_said_that_names_its_speaker_is_its_words_without_marks_and_its_first_label_the_title_of_their_speech():
+    edition = _edition(_section('4', '<p rend="align(indent)"> <milestone unit="chapter" n="2"/>'
+                                     '<said who="#Scipio Aemilianus"><label rend="smallcaps">SCIPIO.</label> Saepe '
+                                     'numero admirari soleo.</said></p> <p rend="align(indent)">'
+                                     '<said who="#Marcus Porcius Cato"><label rend="smallcaps">CATO.</label> Rem haud '
+                                     'sane difficilem.</said></p> <p rend="align(indent)">'
+                                     '<said who="#Marcus Porcius Cato" rend="merge">quocirca si sapientiam meam '
+                                     'admirari soletis.</said></p>'))
+
+    assert read_edition(edition, _SECTIONS, {}, {}) == (Division('SECT', '4', (
+        Division('SPCH', None, (_title('4', 'SCIPIO.'), _paragraph('4', ' Saepe numero admirari soleo.')), ()),
+        Division('SPCH', None, (_title('4', 'CATO.'), _paragraph('4', ' Rem haud sane difficilem.')), ()),
+        _paragraph('4', 'quocirca si sapientiam meam admirari soletis.')), ()),)
+
+
+def test_a_said_with_no_label_goes_on_with_the_words_of_the_last_said_s_speaker_from_the_division_before():
+    edition = _edition(_section('4', '<p><said who="#Marcus Porcius Cato"><label>CATO.</label> Rem.</said></p>')
+                       + _section('5', '<p><said who="#Marcus Porcius Cato" rend="merge">quocirca.</said></p>'))
+
+    assert read_edition(edition, _SECTIONS, {}, {}) == (
+        Division('SECT', '4', (Division('SPCH', None, (_title('4', 'CATO.'), _paragraph('4', ' Rem.')), ()),), ()),
+        Division('SECT', '5', (_paragraph('5', 'quocirca.'),), ()))
+
+
+@pytest.mark.parametrize("content, error", [
+    ('<p><said who="#Scipio Aemilianus"><label>SCIPIO.</label> Saepe.</said></p> '
+     '<p><said who="#Marcus Porcius Cato" rend="merge">quocirca.</said></p>',
+     "the edition > section 1 > p holds a <said who=\"#Marcus Porcius Cato\"> that doesn't start with a label, "
+     "after a <said who=\"#Scipio Aemilianus\">, but only the last speaker's words are read without one."),
+    ('<p><said who="#Scipio Aemilianus"><label>SCIPIO.</label> Saepe.</said></p> '
+     '<p><said who="#Scipio Aemilianus">numero.</said></p> <p><said who="#Marcus Porcius Cato">quocirca.</said></p>',
+     "the edition > section 1 > p holds a <said who=\"#Marcus Porcius Cato\"> that doesn't start with a label, "
+     "after a <said who=\"#Scipio Aemilianus\">, but only the last speaker's words are read without one."),
+    ('<p><said who="#Marcus Porcius Cato" rend="merge">quocirca.</said></p>',
+     "the edition > section 1 > p holds a <said who=\"#Marcus Porcius Cato\"> that doesn't start with a label, "
+     "with no <said> with a who before it, but only the last speaker's words are read without one."),
+    ('<p><said who="#Scipio Aemilianus"><label>SCIPIO.</label> Saepe <note><said who="#Marcus Porcius Cato">Rem.'
+     '</said></note> soleo.</said></p> <p><said who="#Marcus Porcius Cato" rend="merge">quocirca.</said></p>',
+     "the edition > section 1 > p holds a <said who=\"#Marcus Porcius Cato\"> that doesn't start with a label, "
+     "after a <said who=\"#Scipio Aemilianus\">, but only the last speaker's words are read without one."),
+    ('<p><said who="#Scipio Aemilianus"><label>SCIPIO.</label> Saepe.</said></p> '
+     '<p><said who="#Marcus Porcius Cato">quocirca <label type="speaker">CATO.</label> Rem.</said></p>',
+     "the edition > section 1 > p holds a <said who=\"#Marcus Porcius Cato\"> that doesn't start with a label, "
+     "after a <said who=\"#Scipio Aemilianus\">, but only the last speaker's words are read without one."),
+    ('<p><said who="#Scipio Aemilianus"><label>SCIPIO.</label> Saepe.</said></p> '
+     '<p><said who="#Marcus Porcius Cato"><milestone unit="chapter" n="2"/>quocirca.</said></p>',
+     "the edition > section 1 > p holds a <said who=\"#Marcus Porcius Cato\"> that doesn't start with a label, "
+     "after a <said who=\"#Scipio Aemilianus\">, but only the last speaker's words are read without one."),
+], ids=["after another speaker's label", "after another speaker's said with no label", "with no said before it",
+        "after another speaker's label and a said in a note", "with its label of a type after its text",
+        "with a milestone first"])
+def test_a_said_with_no_label_that_names_another_speaker_than_the_said_before_it_or_follows_none_raises(content,
+                                                                                                         error):
+    with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
+        read_edition(_edition(_section('1', content)), _SECTIONS, {}, {})
+
+
+def test_a_said_that_names_no_speaker_is_a_quotation_in_marks_like_a_q():
+    edition = _edition(_chapter('3', '<p><seg type="section" n="4">faceret, <said>matrem</said> inquit. at ille '
+                                     '<said>merito</said> inquit <said>facio: nam pater.</said></seg></p>'))
+
+    assert read_edition(edition, _CHAPTERS + _SECTIONS, {}, {}) == (Division('CHAP', '3', (Division('SECT', '4', (
+        _paragraph('3.4', 'faceret, “matrem” inquit. at ille “merito” inquit “facio: nam pater.”',
+                   added_quotation_marks=(AddedQuotationMark(True, None, 0, 9, 10),
+                                          AddedQuotationMark(False, None, 0, 16, 17),
+                                          AddedQuotationMark(True, None, 0, 34, 35),
+                                          AddedQuotationMark(False, None, 0, 41, 42),
+                                          AddedQuotationMark(True, None, 0, 50, 51),
+                                          AddedQuotationMark(False, None, 0, 68, 69))),), ()),), ()),)
+
+
+def test_the_name_in_a_speaker_s_label_s_n_is_kept_over_the_label_s_words():
+    edition = _edition(_section('1', '<p><label type="speaker" rend="smallcaps" n="Cicero">C.</label> Quid tu?</p>'))
+
+    assert read_edition(edition, _SECTIONS, {}, {}) == (Division('SECT', '1', (Division('SPCH', None, (
+        _title('1', 'C.')._replace(speakers_names=(SpeakersName('Cicero', 0, 0, 2),)),
+        _paragraph('1', ' Quid tu?')), ()),), ()),)
+
+
+def test_the_lost_passages_after_a_paragraph_that_ends_with_a_speech_end_the_speech_s_words():
+    edition = _edition(_section('62', '<p>Ait. <label type="speaker">L.</label> Video, inquit. <gap reason="lost"/> '
+                                      '</p> <gap reason="lost"/> <gap reason="lost"/>'))
+
+    assert read_edition(edition, _SECTIONS, {}, {}) == (Division('SECT', '62', (
+        _paragraph('62', 'Ait. '),
+        Division('SPCH', None, (_title('62', 'L.'), _paragraph(
+            '62', ' Video, inquit. ', LostPassage('lost'), ' ', LostPassage('lost'), LostPassage('lost'))), ())), ()),)
+
+
+@pytest.mark.parametrize("body, cited, divisions", [
+    (_chapter('3', '<p><seg type="section" n="4"><label type="speaker">L.</label> Video.</seg></p>'),
+     _CHAPTERS + _SECTIONS,
+     (Division('CHAP', '3', (Division('SECT', '4', (
+         Division('SPCH', None, (_title('3.4', 'L.'), _paragraph('3.4', ' Video.')), ()),), ()),), ()),)),
+    (_section('48', '<quote><label type="speaker">M.</label> Quam igitur relinquis? <label type="speaker">S.</label> '
+                    'Tum ille: Quid?</quote>'),
+     _SECTIONS,
+     (Division('SECT', '48', (
+         Division('SPCH', None, (_title('48', 'M.'), _paragraph('48', ' Quam igitur relinquis? ')), ()),
+         Division('SPCH', None, (_title('48', 'S.'), _paragraph('48', ' Tum ille: Quid?')), ())), ()),)),
+    (_section('48', '<p> <quote> <label type="speaker">M.</label> Quam igitur relinquis? '
+                    '<label type="speaker">S.</label> Tum ille: Quid? <gap reason="lost"/> </quote> <pb n="p.352"/> '
+                    '<gap reason="lost"/> </p>'),
+     _SECTIONS,
+     (Division('SECT', '48', (
+         Division('SPCH', None, (_title('48', 'M.'), _paragraph('48', ' Quam igitur relinquis? ')), ()),
+         Division('SPCH', None, (_title('48', 'S.'), _paragraph(
+             '48', ' Tum ille: Quid? ', LostPassage('lost'), '   ', LostPassage('lost'), ' ')), ())), ()),)),
+], ids=["in a section's seg", "in a quote of text straight in a section",
+        "in a quote without a rend straight in a paragraph, De re publica's shape"])
+def test_a_speaker_s_label_in_any_paragraph_of_a_division_is_the_title_of_a_speech(body, cited, divisions):
+    assert read_edition(_edition(body), cited, {}, {}) == divisions
+
+
+@pytest.mark.parametrize("content, error", [
+    ('<p>Ait <q>Roma <label type="speaker">L.</label> est.</q></p>',
+     "the edition > section 1 > p holds a speaker's label in a <q>, which isn't read there."),
+    ('<p>Ait <said>Roma <label type="speaker">L.</label> est.</said></p>',
+     "the edition > section 1 > p holds a speaker's label in a <said>, which isn't read there."),
+    ('<p>Ait <q><said who="#Laelius"><label>L.</label> Roma est.</said></q></p>',
+     "the edition > section 1 > p holds a speaker's label in a <said>, which isn't read there."),
+    ('<p>Ait <q><p>Roma <label type="speaker">L.</label> est.</p></q></p>',
+     "the edition > section 1 > p holds a speaker's label in a <p>, which isn't read there."),
+    ('<p>Ait <quote rend="blockquote"><label type="speaker">L.</label> Roma est.</quote></p>',
+     "the edition > section 1 > p holds a speaker's label in a <quote>, which isn't read there."),
+    ('<p>Ait <quote rend="italic"><label type="speaker">L.</label> Roma est.</quote></p>',
+     "the edition > section 1 > p holds a speaker's label in a <quote>, which isn't read there."),
+    ('<p>Ait <q><quote><label type="speaker">L.</label> Roma est.</quote></q></p>',
+     "the edition > section 1 > p holds a speaker's label in a <quote>, which isn't read there."),
+    ('<p><hi rend="italic"><label type="speaker">L.</label></hi> Roma est.</p>',
+     "the edition > section 1 > p holds a speaker's label in a <hi>, which isn't read there."),
+], ids=["inside a quotation", "inside a said that names no speaker",
+        "first in a said that names its speaker inside a quotation", "inside a paragraph of a quotation",
+        "inside an indented quote", "inside a quote in italics", "inside a quote inside a quotation",
+        "inside a rendition"])
+def test_a_speaker_s_label_inside_another_element_of_its_paragraph_raises(content, error):
+    with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
+        read_edition(_edition(_section('1', content)), _SECTIONS, {}, {})
+
+
+@pytest.mark.parametrize("content, error", [
+    ('<p>Ait. <label type="speaker"></label> Video.</p>', "the edition > section 1 > p > label has no text."),
+    ('<p>Video, inquit. <label type="speaker">L.</label> </p>', "the edition > section 1 > p has no text."),
+    ('<p>Ait. <label type="speaker"><l>L.</l></label> Video.</p>',
+     "the edition > section 1 > p holds <l>, which isn't read there."),
+    ('<p>Ait. <label type="speaker">L. <label type="speaker">S.</label></label> Video.</p>',
+     "the edition > section 1 > p holds <label>, which isn't read there."),
+    ('<gap reason="lost"/><p><label type="speaker">L.</label> Video.</p>',
+     "the edition > section 1 holds a lost passage with no verse or paragraph right before it, or at its start right "
+     "after it, which isn't read there."),
+], ids=["with no words in it", "with no words after it", "with a verse inside it", "with a label inside it",
+        "after a lost passage before its paragraph"])
+def test_a_speaker_s_label_with_no_words_in_it_or_after_it_or_a_part_inside_it_or_a_lost_passage_before_it_raises(
+        content, error):
+    with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
+        read_edition(_edition(_section('1', content)), _SECTIONS, {}, {})

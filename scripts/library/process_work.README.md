@@ -33,12 +33,12 @@ The script performs the following key functions:
     an oration (a `speech` of a collection, not a play's `<sp>`), sections;
     a section, paragraphs and verses that its prose quotes);
     line groups (`<lg>`, also nested) and speeches (`<sp>`, whose `<speaker>` is their title);
-    verses, titles and paragraphs, each with the text of its quotations (`<q>`, `<quote>`, `<cit>`),
+    verses, titles and paragraphs, each with the text of its quotations (`<q>`, `<said>`, `<quote>`, `<cit>`),
     words set in capitals (`<hi rend="uppercase">`, and `<emph>` with the same `rend`),
     words set in small capitals (`<hi rend="smallcaps">`, and `<emph>` with the same `rend`),
     words set in italics or in bold
     (`<hi rend="italic">`, `"italics"`, `"ital"` or `"bold"`, and `<emph>` with the same `rend`,
-    and a `<q>`, a `<quote>` or a `<foreign>` with `italic`, `italics` or `ital` in its `rend`),
+    and a `<q>`, a `<said>`, a `<quote>` or a `<foreign>` with `italic`, `italics` or `ital` in its `rend`),
     numerals (`<num>`, whose `rend` can have `overline` and `smallcaps`),
     numerals overlined or in a box (`<hi rend="overline">` or `"box"`, and `<emph>` with the same `rend`),
     regularized words that have no other spelling beside them (`<reg>` outside a `<choice>`),
@@ -47,7 +47,8 @@ The script performs the following key functions:
     and without its milestones, its blank spaces (`<space/>`), its labels of another numbering
     (a `<label>` whose type starts with `alt_` or whose place is the margin, which prints a milestone's numbering),
     its line breaks (a line break between words is a space)
-    and the stage directions straight in the edition, between its speeches, where no division takes one for its title;
+    and the stage directions straight in the edition, before or between its speeches,
+    where no division takes one for its title;
     additions, deletions,
     and, outside a `<choice>`, the edition's sic (`<sic>`) and the editor's corrections (`<corr>`),
     each with a supplementary note over its tokens
@@ -60,14 +61,31 @@ The script performs the following key functions:
     Nepos's lives number their sections so, inside a paragraph for each chapter.
     Every paragraph of that division is then made of them,
     and the walker raises on text or any other element beside them.
+    A speaker's label in a prose dialogue is the title of a speech,
+    whose paragraph holds the words after it, up to the next label or the paragraph's end:
+    a `<label type="speaker">` straight in a paragraph or in a `<quote>` without a rend straight in it,
+    or a label first in a `<said>` straight in the paragraph that names its speaker in its `who`.
+    Partitiones oratoriae, De re publica, the Academica and the Lucullus label their speakers the first way,
+    and De senectute and De amicitia the second.
+    A `<said>` with a `who` and no label first in it is the words of the last label's speaker,
+    so it raises unless the last `<said>` with a `who` before it, in the edition's order and outside notes,
+    has the same `who`: the `who` itself gets no row.
+    The words before the first label, white space aside, are a paragraph of their own,
+    so a division that holds paragraphs holds speeches too.
+    The name in a label's `n` (`<label type="speaker" n="Cicero">C.</label>`) is kept
+    to check the label's words with the work's expansions (step 6).
+    A speaker's label anywhere else in a paragraph raises,
+    since it would split the quotation, the block or the rendition that holds it,
+    and so does one with no words after it.
     A lost passage straight in a division, or a verse without an `n` that is only one,
     ends the verse or the paragraph right before it,
     or starts the first part after it where no part stands before it and that part is a verse or a paragraph,
     and raises anywhere else.
-    A verse or a line group straight in a paragraph, in a quotation inside it (`<q>` or `<quote>`) or in a line group
+    A verse or a line group straight in a paragraph,
+    in a quotation inside it (`<q>`, `<said>` or `<quote>`) or in a line group
     is a row inside the paragraph's row, over its own tokens, which are the paragraph's too, in place,
     with no edition label and the paragraph's reference: a quoted verse counts no line of the work's.
-    So is a paragraph straight in a quotation (`<q>` or `<quote>`) inside a paragraph,
+    So is a paragraph straight in a quotation (`<q>`, `<said>` or `<quote>`) inside a paragraph,
     which can hold verses, line groups and quotations of paragraphs in its turn.
     Each holds the marks added to a quotation that begins or ends with it, white space aside,
     and the closing signs right after it (`.`, `!`, `?`, `:`, `,`, `;`, `)` or `]`):
@@ -95,7 +113,7 @@ The script performs the following key functions:
     `blockquote` and `align(blockquote)` for its indent, `italic`, `italics` and `ital` for its italics,
     and `smallcaps`, `spacing`, `single`, `double` and `merge` for nothing.
     A `<foreign>`'s rend comes from the same list, so one with `blockquote` is an indented quote in another language,
-    and a `<q>`'s from a list of its own:
+    and a `<q>`'s or a `<said>`'s from a list of its own:
     `single`, `double` and `merge` for its marks, the italics' three, and `smallcaps` and `spacing` for nothing.
     A word outside its list raises, with the list in the message.
     A verse, a line group or a paragraph inside a verse or a title raises,
@@ -189,7 +207,7 @@ The script performs the following key functions:
     and a `DATE` row over the letter for the `when` of each date in it.
     An opener inside a paragraph, by its `rend` or its `n`, is the paragraph's text, with its greeting,
     and one elsewhere raises, and so does a dateline inside a paragraph.
-    Any other label raises too,
+    Any other label raises too, but a speaker's in a paragraph,
     and the error for one without a type names the edition's fix: a type, or the element that it stands for.
     A note with more than one lemma raises, and so does one with a lemma outside a verse, title or paragraph.
     A note that stands outside any verse, title or paragraph, that its `n`, `type` or `place` calls marginal,
@@ -234,7 +252,8 @@ The script performs the following key functions:
     (with `'Mercvrivs': 'Mercurius'` in it, `Mercvrivs` → `Mercurius`).
     Each quotation mark and apostrophe is a token too,
     which gets its character once the whole text is segmented (`util/quotation_marks.py`).
-    A quotation that the edition tags (`<q>`) gets marks before the first element of its chain and after the last:
+    A quotation that the edition tags (`<q>`, or a `<said>` that names no speaker, like Nepos's three)
+    gets marks before the first element of its chain and after the last:
     an element whose rend has `merge` goes on with the last chain in the chain that holds it.
     Their pair is the one whose openings the edition prints most,
     a straight mark counting half and a chain's rend (`single`, `double`) one, or “ ” with no evidence;
@@ -253,11 +272,13 @@ The script performs the following key functions:
     and on a «, », „ or backtick, which no edition of the corpus prints as a quotation mark.
     A tie between the two pairs, where a quotation takes the work's pair, isn't read yet.
     `<quote>` gets no marks: it isn't always a quotation in marks.
+    Nor does a `<said>` that names its speaker, whose words are the speaker's own and not a quotation.
 3.  **Classifies Tokens**: Each token is assigned a `tokenType`
     (1 = word, 2 = abbreviation, 3 = roman numeral, 4 = punctuation, 5 = editorial marker, 6 = other).
     A word in a code-switch is of type 6, whatever its letters.
     Known abbreviations (praenomina like `C.`, `M.` and `CN.`,
-    and offices and greeting words like `tr.`, `pl.`, `IMP.`, `COS.` and `DIC.`)
+    offices and greeting words like `tr.`, `pl.`, `IMP.`, `COS.` and `DIC.`,
+    and the speakers of a dialogue like `ATT.`, `SC.` and `VA.`)
     are re-attached to their trailing period during segmentation so they are treated as single tokens.
     Each is known in its own case alone: `TR.` is an abbreviation, and `Tr.` a word and a period.
     Manius's is the token `M'.` whichever apostrophe the edition prints (`M’.`), and so it is in its row's name.
@@ -307,6 +328,10 @@ The script performs the following key functions:
     when it doesn't (Catullus's `beatu's`),
     and the first one's expansion doesn't start with the letters that it prints, or the s's isn't es;
     and when any other word has an expansion.
+    The work fails too when the words that the edition expands,
+    each with its expansion or a word without one as printed, have other letters than the edition's,
+    and so does a speaker's label whose words have other letters than the name in its `n`:
+    Partitiones oratoriae's `C.` takes `Cicerō`, and its `Pater.` takes none, since it prints the whole name.
     A word that starts with a tagged numeral is printed short too:
     `<num>c</num>virali` is the word cvirali, and its expansion is its whole word (`centumvirālī`).
     The work fails when such a word lacks its expansion,
@@ -398,6 +423,9 @@ The script performs the following key functions:
         and a letter's greeting is a title for them too,
         and so is a stage direction, but for one straight in the edition.
         A paragraph of section `<seg>`s is its sections' paragraphs for them too, each the text of its `<seg>`.
+        A speaker's label splits its paragraph for them too:
+        the words before the first label are a paragraph, unless they're white space,
+        and each label is a title, with the words after it, up to the next label, a paragraph.
         A verse, a paragraph or a title is named after its text,
         without notes, expansions, regularized spellings, misprints beside their corrections,
         labels of another numbering and sources (`<bibl>`),

@@ -917,6 +917,7 @@ class _Numbering:
         work_titles: List[Tuple[str, List[int]]] = []
         whens_of_the_dates: List[Tuple[str, List[int]]] = []
         edition_expansions_and_positions: List[Tuple[str, List[int]]] = []
+        speakers_names_and_positions: List[Tuple[str, List[int]]] = []
         contraction_positions: List[int] = []
         places_in_the_pieces_by_mark: Dict[int, Tuple[int, int]] = {}
         for index, piece in enumerate(block.pieces):
@@ -971,6 +972,9 @@ class _Numbering:
             for expansion in (expansion for expansion in block.expansions if expansion.piece == index):
                 edition_expansions_and_positions.append((expansion.text, _positions_of_segments_overlapping(
                     piece_segments, expansion.start, expansion.end, first_position=len(segments))))
+            for name in (name for name in block.speakers_names if name.piece == index):
+                speakers_names_and_positions.append((name.text, _positions_of_segments_overlapping(
+                    piece_segments, name.start, name.end, first_position=len(segments))))
             contraction_positions.extend(_positions_of_contractions(piece_segments, first_position=len(segments)))
             added_by_position = {_positions_of_segments_overlapping(piece_segments, mark.start, mark.end,
                                                                     first_position=0)[0]: mark
@@ -1079,6 +1083,7 @@ class _Numbering:
             for position, length in lengths_of_numerals_by_position_of_the_word_that_each_starts.items())
         self.check_expansions(first, edition_expansions_and_positions, contraction_positions,
                               lengths_of_numerals_by_position_of_the_word_that_each_starts)
+        self.check_speakers_names(first, speakers_names_and_positions)
         # The rows come parent first, so a note's innermost block is the last one to hold it
         tokens_of_the_innermost_block_by_note = {note_index: (nested_row[6], nested_row[7])
                                                  for nested, nested_row in nested_rows
@@ -1144,12 +1149,13 @@ class _Numbering:
         for edition_expansion, covered in edition_expansions_and_positions:
             words = [tokens[position] for position in covered if tokens[position][5] <= int(TokenType.NUMERAL)]
             printed = ' '.join(word[2] for word in words)
-            configured = ' '.join(word[9] if word[9] is not None else '?' for word in words)
+            configured = _with_the_configuration_s_expansions(words)
             if words and unexpanded.isdisjoint(covered) and not has_the_letters_of(
                     edition_expansion, configured, convention):
                 self.configuration_problems.append(
                     f"{self.work.edition_urn} {words[0][3]}: the edition expands {printed!r} (idx {words[0][1]}) as "
-                    f"{edition_expansion!r}, but the configuration's expansions are {configured!r}, with other letters")
+                    f"{edition_expansion!r}, but its words with the configuration's expansions are {configured!r}, "
+                    f"with other letters")
         for position, length_of_numeral in lengths_of_numerals_by_position_of_the_word_that_each_starts.items():
             word = tokens[position]
             letters_after_the_numeral, expansion = word[2][length_of_numeral:], word[9]
@@ -1173,6 +1179,20 @@ class _Numbering:
                     f"s of locutu's (locutus es), and a word that starts with a tagged numeral, as cvirali "
                     f"(centumvirali)")
 
+    def check_speakers_names(self, first: int, speakers_names_and_positions: List[Tuple[str, List[int]]]):
+        """Adds a configuration problem for each speaker's label whose words with the configuration's expansions have
+        other letters than the name in its n"""
+        tokens = self.contents[first:]
+        for name, covered in speakers_names_and_positions:
+            words = [tokens[position] for position in covered if tokens[position][5] <= int(TokenType.NUMERAL)]
+            printed = ' '.join(word[2] for word in words)
+            configured = _with_the_configuration_s_expansions(words)
+            if words and not has_the_letters_of(name, configured, self.work.letter_convention):
+                self.configuration_problems.append(
+                    f"{self.work.edition_urn} {words[0][3]}: the edition's label {printed!r} (idx {words[0][1]}) names "
+                    f"{name!r}, but its words with the configuration's expansions are {configured!r}, with other "
+                    f"letters")
+
     def give_marks_their_characters(self):
         """In their tokens and in the names that hold them, adding the configuration's problems with them"""
         found, problems = characters(self.marks, self.work.unsettled_printed_marks,
@@ -1193,6 +1213,10 @@ class _Numbering:
     def add_supplementary(self, typ: str, from_index: int, to_index: int, val: str):
         self.supplementary.append([self.work_id, typ, self.supplementary_counts[typ], from_index, to_index, val])
         self.supplementary_counts[typ] += 1
+
+
+def _with_the_configuration_s_expansions(words: List[list]) -> str:
+    return ' '.join(word[9] if word[9] is not None else word[2] if word[5] == TokenType.WORD else '?' for word in words)
 
 
 def _macronization_of_word_printed_short(idx: int, word: str, expansion: str,
@@ -1850,6 +1874,22 @@ def _is_a_paragraph_of_sections(element: ET.Element) -> bool:
     return element.tag == f'{_TEI}p' and any(_is_a_section_segment(child) for child in element)
 
 
+def _is_a_speaker_s_label(element: ET.Element, holder: ET.Element) -> bool:
+    """A label of type speaker, or one that starts a <said> that names its speaker"""
+    return element.tag == f'{_TEI}label' and (
+            element.get('type') == 'speaker'
+            or _is_a_said_that_names_the_speaker(holder) and element is holder[0] and not (holder.text or '').strip())
+
+
+def _is_a_said_that_names_the_speaker(element: ET.Element) -> bool:
+    return element.tag == f'{_TEI}said' and bool(element.get('who'))
+
+
+def _is_a_quotation_in_marks(element: ET.Element) -> bool:
+    """A <q>, or a <said> that doesn't name its speaker: a speaker's words have no marks"""
+    return element.tag in (f'{_TEI}q', f'{_TEI}said') and not _is_a_said_that_names_the_speaker(element)
+
+
 def _body_of(root: ET.Element) -> ET.Element:
     """The walker has read the edition, so it has a body"""
     return cast(ET.Element, root.find(f'{_TEI}text/{_TEI}body'))
@@ -1862,7 +1902,7 @@ def _gaps_outside_notes_and_datelines(root: ET.Element) -> List[ET.Element]:
 
 
 class _ExpectedAddedMark(NamedTuple):
-    """A mark that the checks add before or after a chain of <q>s, as the producer does"""
+    """A mark that the checks add before or after a chain of quotations in marks, like the producer's"""
     opens: bool
     pair_by_rend: str | None
 
@@ -1877,7 +1917,7 @@ class _ExpectedApostropheInAnotherLanguage(NamedTuple):
 
 
 class _QuotationChains(NamedTuple):
-    """By id: the <q>s that open a chain, with the pair that its rend gives, and those that close one"""
+    """By id: the quotations in marks that open a chain, with the pair that its rend gives, and those that close one"""
     opening: Dict[int, str | None]
     closing: Set[int]
 
@@ -1888,8 +1928,14 @@ class _ExpectedEdge(NamedTuple):
     starts: bool
 
 
+class _ExpectedSpeakersLabel(NamedTuple):
+    """A speaker's label among a paragraph's items, with its own, until the paragraph is split into its speeches"""
+    element: ET.Element
+    items: List['_ExpectedItemOrEdge']
+
+
 _ExpectedItem = Union[str, _ExpectedAddedMark, _ExpectedLostPassage, _ExpectedApostropheInAnotherLanguage]
-_ExpectedItemOrEdge = Union[_ExpectedItem, _ExpectedEdge]
+_ExpectedItemOrEdge = Union[_ExpectedItem, _ExpectedEdge, _ExpectedSpeakersLabel]
 # Repeated from the walker, since the checks read the edition with code of their own
 _GREEK_XML_LANGS = ('grc', 'greek')
 _XML_LANGS_OF_CODE_SWITCHES = (*_GREEK_XML_LANGS, 'latpunic')
@@ -1902,11 +1948,8 @@ _CLOSING_SIGNS_SPACED_AFTER_AND_NOT_BEFORE = '.!?:,;)]'
 
 def _expected_items(element: ET.Element, chains: _QuotationChains,
                     in_a_code_switch: bool) -> List[_ExpectedItemOrEdge]:
-    """Reads the element by the checks' own rules, not by the walker's code, so that they don't share its mistakes,
-    a character at a time, with the marks around each chain of <q>s. A line break separates two words, a label of
-    another numbering is left out like its milestone, and a source (<bibl>) like a note. A <choice> holds only its
-    readings, so the whitespace between them isn't text, and neither is the regularized spelling beside a printed one
-    or the misprint beside its correction. Only Greek typed in beta code goes through the walker's own function"""
+    """Reads the element a character at a time by the checks' own rules, not by the walker's code, so that they don't
+    share its mistakes, but for Greek typed in beta code, which goes through the walker's own function"""
     if element.tag in _TAGS_LEFT_OUT_OF_THE_TEXT or _is_a_label_of_another_numbering(element):
         return []
     if element.tag == f'{_TEI}gap':
@@ -1915,16 +1958,21 @@ def _expected_items(element: ET.Element, chains: _QuotationChains,
         return [' ']
     starts_a_greek_code_switch = not in_a_code_switch and element.get(_XML_LANG) in _GREEK_XML_LANGS
     in_a_code_switch = in_a_code_switch or element.get(_XML_LANG) in _XML_LANGS_OF_CODE_SWITCHES
+    # A <choice> holds only its readings, so the whitespace between them isn't text
     if element.tag == f'{_TEI}choice':
         return [item for reading in element if reading.tag not in (f'{_TEI}reg', f'{_TEI}sic')
                 for item in _expected_items(reading, chains, in_a_code_switch)]
     items: List[_ExpectedItemOrEdge] = _expected_characters(element.text or '', in_a_code_switch)
     for child in element:
-        items += [*_with_the_edges_of_a_block(child, _expected_items(child, chains, in_a_code_switch)),
-                  *_expected_characters(child.tail or '', in_a_code_switch)]
+        child_s_items = _expected_items(child, chains, in_a_code_switch)
+        if _is_a_speaker_s_label(child, element):
+            items.append(_ExpectedSpeakersLabel(child, child_s_items))
+        else:
+            items.extend(_with_the_edges_of_a_block(child, child_s_items))
+        items.extend(_expected_characters(child.tail or '', in_a_code_switch))
     if element.tag == f'{_TEI}num' and not in_a_code_switch:
         items = _expected_numeral_items(items)
-    if element.tag == f'{_TEI}q':
+    if _is_a_quotation_in_marks(element):
         opening = [_ExpectedAddedMark(True, chains.opening[id(element)])] if id(element) in chains.opening else []
         closing = [_ExpectedAddedMark(False, None)] if id(element) in chains.closing else []
         items = [*opening, *items, *closing]
@@ -1990,8 +2038,8 @@ def _is_a_label_of_another_numbering(element: ET.Element) -> bool:
 
 
 def _quotation_chains(body: ET.Element) -> _QuotationChains:
-    """Returns the body's chains of <q>s outside notes: a <q> whose rend has merge goes on with the last in the chain
-    that holds it"""
+    """Returns the body's chains of quotations in marks outside notes: one whose rend has merge goes on with the last in
+    the chain that holds it"""
     opening: Dict[int, str | None] = {}
     last_chains: Dict[int | None, int] = {}
     last_elements: Dict[int, int] = {}
@@ -1999,7 +2047,7 @@ def _quotation_chains(body: ET.Element) -> _QuotationChains:
     def visit(element: ET.Element, holder: int | None):
         for child in element:
             rend = child.get('rend') or ''
-            if child.tag == f'{_TEI}q':
+            if _is_a_quotation_in_marks(child):
                 chain = last_chains.get(holder, id(child)) if re.search(r'\bmerge\b', rend) else id(child)
                 if chain == id(child):
                     opening[chain] = 'single' if re.search(r'\bsingle\b', rend) else \
@@ -2156,21 +2204,37 @@ def _expected_blocks(root: ET.Element) -> List[_ExpectedBlock]:
             *[_ExpectedLostPassage()] * beside.at_the_start.get(id(element), 0),
             *_expected_items(element, chains, in_a_code_switch),
             *[_ExpectedLostPassage()] * beside.at_the_end.get(id(element), 0)])
-        items = _without_edges(items_and_edges)
         follows_a_heading = holder is holder_of_the_last_block and blocks[-1].element.tag == f'{_TEI}head'
         if element.tag == f'{_TEI}head' and follows_a_heading:
-            blocks[-1] = blocks[-1]._replace(items=[*blocks[-1].items, ' ', *items])
+            blocks[-1] = blocks[-1]._replace(items=[*blocks[-1].items, ' ', *_without_edges(items_and_edges)])
         else:
-            blocks.append(_ExpectedBlock(element, div_id, items, _expected_nested_blocks(items_and_edges, items)))
+            for part, part_s_items_and_edges in _block_or_its_speeches(element, items_and_edges):
+                items = _without_edges(part_s_items_and_edges)
+                blocks.append(_ExpectedBlock(part, div_id, items,
+                                             _expected_nested_blocks(part_s_items_and_edges, items)))
         holder_of_the_last_block = holder
     return blocks
+
+
+def _block_or_its_speeches(element: ET.Element, items_and_edges: List[_ExpectedItemOrEdge]
+                           ) -> List[Tuple[ET.Element, List[_ExpectedItemOrEdge]]]:
+    """Returns the block, or else the items of a paragraph before its first speaker's label, where it has any but white
+    space, and each label with its own items and the paragraph of the items after it, up to the next label"""
+    parts: List[Tuple[ET.Element, List[_ExpectedItemOrEdge]]] = [(element, [])]
+    for item in items_and_edges:
+        if isinstance(item, _ExpectedSpeakersLabel):
+            parts += [(item.element, item.items), (element, [])]
+        else:
+            parts[-1][1].append(item)
+    holds_items_before_its_first_label = not all(_is_white_space(item) for item in parts[0][1])
+    return parts if len(parts) == 1 or holds_items_before_its_first_label else parts[1:]
 
 
 def _without_edges(items: List[_ExpectedItemOrEdge]) -> List[_ExpectedItem]:
     kept: List[_ExpectedItem] = []
     # In a comprehension, PyCharm 2025.1+ drops the `not` and narrows item to _ExpectedEdge
     for item in items:
-        if not isinstance(item, _ExpectedEdge):
+        if not isinstance(item, (_ExpectedEdge, _ExpectedSpeakersLabel)):
             kept.append(item)
     return kept
 
@@ -2230,7 +2294,7 @@ def _expected_end_after_the_marks_and_signs_that_touch_the_block(items: List[_Ex
     return last
 
 
-def _is_white_space(item: _ExpectedItem) -> bool:
+def _is_white_space(item: _ExpectedItemOrEdge) -> bool:
     return isinstance(item, str) and item.isspace()
 
 
@@ -2422,7 +2486,7 @@ def validate_gap_tags(errors, xml_string, subdivisions, contents, supp_entries):
 
 
 _BLOCK_TYPES_BY_TAG = {f'{_TEI}l': 'VERS', f'{_TEI}p': 'PARA', f'{_TEI}head': 'TITL', f'{_TEI}speaker': 'TITL',
-                       f'{_TEI}seg': 'TITL', f'{_TEI}stage': 'TITL'}
+                       f'{_TEI}seg': 'TITL', f'{_TEI}stage': 'TITL', f'{_TEI}label': 'TITL'}
 
 
 def validate_blocks(errors, xml_string, subdivisions, contents, work: WorkConfiguration):

@@ -83,7 +83,7 @@ _READ_AS_MARKED_TEXT_TAGS = (*_EDITORIAL_MARKS_BY_TAG, 'num', *_WORK_TITLE_TAGS,
 _READ_AS_MARKED_TEXT_IN_A_CODE_SWITCH_TAGS = (*_EDITORIAL_MARKS_BY_TAG, *_WORK_TITLE_TAGS, *_DATE_TAGS)
 _READ_AS_TEXT_TAGS = (*_READ_AS_PLAIN_TEXT_TAGS, *_CODE_SWITCH_FOREIGN_TAGS, *_TYPOGRAPHY_TAGS,
                       *_READ_AS_MARKED_TEXT_TAGS)
-_QUOTATION_TAGS = ('q',)
+_QUOTATION_TAGS = ('q', 'said')
 _TAGS_RENDERED_BY_THEIR_REND = (*_TYPOGRAPHY_TAGS, *_QUOTATION_TAGS, 'quote', 'num', *_CODE_SWITCH_FOREIGN_TAGS)
 _CITATION_TAGS = ('cit',)
 _SOURCE_TAGS = ('bibl',)
@@ -106,10 +106,12 @@ _INDENT_REND_WORDS = ('blockquote', 'align(blockquote)')
 _ITALIC_REND_WORDS = tuple(word for word, rendition in _RENDITIONS_BY_REND.items() if rendition == 'italic')
 _QUOTE_REND_WORDS_READ = (*_INDENT_REND_WORDS, *_ITALIC_REND_WORDS, 'smallcaps', 'spacing', 'single', 'double', 'merge')
 #: A word that the walker doesn't know could be a lost indent
-_REND_WORDS_READ_BY_TAG = {'quote': _QUOTE_REND_WORDS_READ,
-                           'q': ('single', 'double', 'merge', *_ITALIC_REND_WORDS, 'smallcaps', 'spacing'),
-                           # A <foreign> that the edition indents is a quote in another language
-                           'foreign': _QUOTE_REND_WORDS_READ}
+_REND_WORDS_READ_BY_TAG: Dict[str, Tuple[str, ...]] = {
+    'quote': _QUOTE_REND_WORDS_READ,
+    **dict.fromkeys(_QUOTATION_TAGS, ('single', 'double', 'merge', *_ITALIC_REND_WORDS, 'smallcaps', 'spacing')),
+    # A <foreign> that the edition indents is a quote in another language
+    'foreign': _QUOTE_REND_WORDS_READ,
+}
 _INDENTED_TAGS = ('quote', *_CODE_SWITCH_FOREIGN_TAGS)
 _LEFT_OUT_OF_AN_ABBREVIATION_TAGS = ('expan',)
 #: A misprint's correction can hold a word that the print brackets for deletion
@@ -157,6 +159,15 @@ class Numeral(NamedTuple):
 
 class Expansion(NamedTuple):
     """An <expan>'s text, and where its abbreviation is printed: a range of characters in one of its block's pieces"""
+    text: str
+    piece: int
+    start: int
+    end: int
+
+
+class SpeakersName(NamedTuple):
+    """The name in a speaker's label's n, and where the label is printed: a range of characters in one of its block's
+    pieces"""
     text: str
     piece: int
     start: int
@@ -329,6 +340,7 @@ class TextBlock(NamedTuple):
     nested_blocks: Tuple[NestedBlock, ...] = ()
     indents: Tuple[Indent, ...] = ()
     ends_of_openers: Tuple[EndOfAnOpener, ...] = ()
+    speakers_names: Tuple[SpeakersName, ...] = ()
 
     @property
     def name(self) -> str:
@@ -415,11 +427,12 @@ class _MarkedText(NamedTuple):
 
 
 class _QuotationChains(NamedTuple):
-    """By id: the quotation elements that open a chain, with the pair that its rend gives, those that close one, and
-    those whose rend has merge with no chain before them to continue"""
+    """By id: the quotation elements that open a chain, with the pair that its rend gives, those that close one, those
+    whose rend has merge with no chain before them to continue, and the last speaker before each said with a who"""
     opening: Dict[int, str | None]
     closing: Set[int]
     continuing_nothing: Set[int]
+    last_speaker_before: Dict[int, str | None]
 
 
 class _InlineNote(NamedTuple):
@@ -454,8 +467,31 @@ class _PlacedEdgeOfAnIndent(NamedTuple):
     place: int
 
 
-_InlinePiece = Union[_MarkedText, LostPassage, _InlineNote, _EdgeOfANestedBlock, _EdgeOfAnIndent]
+class _SpeakersLabel(NamedTuple):
+    """A speaker's label in a paragraph's text, with the pieces of its own text and the element that holds it, until the
+    paragraph is split into its speeches"""
+    pieces: '_InlinePieces'
+    holder: ET.Element
+
+
+_InlinePiece = Union[_MarkedText, LostPassage, _InlineNote, _EdgeOfANestedBlock, _EdgeOfAnIndent, _SpeakersLabel]
 _InlinePieces = List[_InlinePiece]
+
+
+class _Speech(NamedTuple):
+    """The pieces of a speaker's label in a paragraph, and of the words after it, up to the next label or the
+    paragraph's end"""
+    label: _InlinePieces
+    words: _InlinePieces
+
+
+class _PiecesOfABlock(NamedTuple):
+    """A block's pieces before they're joined, with the place that its errors name, its n and its reference"""
+    where: str
+    n: str | None
+    reference: str
+    is_deleted: bool
+    pieces: _InlinePieces
 
 
 class _MarkedRange(NamedTuple):
@@ -521,21 +557,27 @@ def _is_a_printed_volume(element: ET.Element) -> bool:
 
 
 def _quotation_chains(body: ET.Element) -> _QuotationChains:
-    """Returns the body's chains of quotations: one whose rend has merge continues the last chain in the chain that
-    holds it, as Perseus means it"""
+    """Returns the body's chains of quotations in marks: one whose rend has merge continues the last chain in the chain
+    that holds it, in Perseus's sense of merge, and the last speaker before each said with a who"""
     last_chain_in: Dict[int | None, int] = {}
     last_element_of: Dict[int, int] = {}
     opening: Dict[int, str | None] = {}
     continuing_nothing: Set[int] = set()
+    speakers_in_order: List[str] = []
+    last_speaker_before: Dict[int, str | None] = {}
 
     def visit(element: ET.Element, holder: int | None):
         for child in element:
             tag = _tag(child)
             rend = child.get('rend') or ''
             merges = re.search(r'\bmerge\b', rend) is not None
-            if tag in _QUOTATION_TAGS and merges and holder not in last_chain_in:
+            is_a_quotation_in_marks = _is_a_quotation_in_marks(child)
+            if is_a_quotation_in_marks and merges and holder not in last_chain_in:
                 continuing_nothing.add(id(child))
-            if tag in _QUOTATION_TAGS:
+            if _is_a_said_that_names_the_speaker(child):
+                last_speaker_before[id(child)] = speakers_in_order[-1] if speakers_in_order else None
+                speakers_in_order.append(cast(str, child.get('who')))
+            if is_a_quotation_in_marks:
                 chain = last_chain_in.get(holder, id(child)) if merges else id(child)
                 if not merges:
                     opening[chain] = next((pair for pair in ('single', 'double')
@@ -547,7 +589,7 @@ def _quotation_chains(body: ET.Element) -> _QuotationChains:
                 visit(child, holder)
 
     visit(body, None)
-    return _QuotationChains(opening, set(last_element_of.values()), continuing_nothing)
+    return _QuotationChains(opening, set(last_element_of.values()), continuing_nothing, last_speaker_before)
 
 
 def _tag(element: ET.Element) -> str:
@@ -714,6 +756,7 @@ def _parts_and_notes(children: List[ET.Element], holder: str, where: str, cited:
     lost_passages_before_the_first_block: List[LostPassage] = []
     quoted_parts: List[QuotedParts | None] = []
     whens_of_the_letter_s_dateline: List[str] = []
+    places_of_the_speeches_that_end_a_paragraph: Set[int] = set()
 
     def read(child: ET.Element, child_in_a_code_switch: bool, child_in_greek: bool):
         tag = _tag(child)
@@ -722,6 +765,8 @@ def _parts_and_notes(children: List[ET.Element], holder: str, where: str, cited:
             part_before = parts[-1] if parts else None
             if isinstance(part_before, TextBlock) and part_before.typ in _BLOCK_TYPES_OF_LOST_PASSAGES_BESIDE_THEM:
                 parts[-1] = part_before._replace(pieces=(*part_before.pieces, lost_passage))
+            elif isinstance(part_before, Division) and len(parts) - 1 in places_of_the_speeches_that_end_a_paragraph:
+                parts[-1] = _speech_with_a_lost_passage_at_its_end(part_before, lost_passage)
             elif part_before is None:
                 lost_passages_before_the_first_block.append(lost_passage)
             else:
@@ -755,13 +800,23 @@ def _parts_and_notes(children: List[ET.Element], holder: str, where: str, cited:
         elif tag == 'p' and paragraphs_are_of_sections:
             parts.extend(_sections_of_a_paragraph(child, where, cited, cited_division_subtypes, chains,
                                                   child_in_a_code_switch, child_in_greek))
-        elif tag in ('l', 'p'):
-            parts.append(_block((child,), _BLOCK_TYPES_BY_TAG[tag], where, cited, chains, child_in_a_code_switch,
+        elif tag == 'l':
+            parts.append(_block((child,), 'VERS', where, cited, chains, child_in_a_code_switch,
                                 lost_passages_before=tuple(lost_passages_before_the_first_block),
                                 is_quoted=are_quoted, in_greek=child_in_greek))
             lost_passages_before_the_first_block.clear()
+        elif tag == 'p':
+            add_the_parts_of_a_paragraph(_paragraph_and_its_speeches(
+                child, where, cited, chains, child_in_a_code_switch, tuple(lost_passages_before_the_first_block),
+                child_in_greek))
+            lost_passages_before_the_first_block.clear()
         elif tag in _QUOTATIONS_READ_THROUGH_TAGS:
             read_through(child, child_in_a_code_switch, child_in_greek)
+
+    def add_the_parts_of_a_paragraph(parts_of_the_paragraph: List[Union[TextBlock, Division]]):
+        parts.extend(parts_of_the_paragraph)
+        if isinstance(parts[-1], Division):
+            places_of_the_speeches_that_end_a_paragraph.add(len(parts) - 1)
 
     def add_to_the_title(element: ET.Element):
         """Adds a heading to the headings before it, or else takes the element for the whole title"""
@@ -792,8 +847,9 @@ def _parts_and_notes(children: List[ET.Element], holder: str, where: str, cited:
         first = len(parts)
         language = None
         if tag == 'quote' and not any(_tag(part) in _TAGS_OF_A_DIVISION_S_OWN_TEXT for part in quotation):
-            parts.append(_block((quotation,), 'PARA', where, cited, chains, quotation_in_a_code_switch,
-                                lost_passages_before=tuple(lost_passages_before_the_first_block)))
+            add_the_parts_of_a_paragraph(_paragraph_and_its_speeches(
+                quotation, where, cited, chains, quotation_in_a_code_switch,
+                tuple(lost_passages_before_the_first_block)))
             lost_passages_before_the_first_block.clear()
         else:
             quotation_s_where = f"{where} > {tag}"
@@ -859,8 +915,8 @@ def _sections_of_a_paragraph(paragraph: ET.Element, where: str, cited: Tuple[str
         if not n:
             raise ValueError(f"A section in {where} has no n.")
         section_s_cited = cited + (n,) if 'section' in cited_division_subtypes else cited
-        sections.append(Division('SECT', n, (_block((segment,), 'PARA', f"{where} > section {n}", section_s_cited,
-                                                     chains, in_a_code_switch, in_greek=in_greek),), ()))
+        sections.append(Division('SECT', n, tuple(_paragraph_and_its_speeches(
+            segment, f"{where} > section {n}", section_s_cited, chains, in_a_code_switch, in_greek=in_greek)), ()))
     return sections
 
 
@@ -869,6 +925,12 @@ def _is_a_lost_line(element: ET.Element) -> bool:
     children = list(element)
     return (_tag(element) == 'l' and not element.get('n') and len(children) == 1 and _tag(children[0]) == 'gap'
             and not (element.text or '').strip() and not (children[0].tail or '').strip())
+
+
+def _speech_with_a_lost_passage_at_its_end(speech: Division, lost_passage: LostPassage) -> Division:
+    """The lost passage after a paragraph belongs to its last block, which is the words of the speech that ends it"""
+    words = cast(TextBlock, speech.parts[-1])
+    return speech._replace(parts=(*speech.parts[:-1], words._replace(pieces=(*words.pieces, lost_passage))))
 
 
 def _lost_passage_of_no_block(where: str) -> ValueError:
@@ -891,6 +953,37 @@ def _block(elements: Sequence[ET.Element], typ: str, where: str, cited: Tuple[st
            in_greek: bool = False, is_a_letter_s_title: bool = False) -> TextBlock:
     """Returns the block of the element, or of a title's headings in a row with a space between each two, with the
     reference given, or else one made of what's cited and a verse's n, and with the lost passages given at its start"""
+    return _text_block(typ, _pieces_of_a_block(elements, typ, where, cited, chains, in_a_code_switch, reference,
+                                                is_quoted),
+                       lost_passages_before, in_a_code_switch, in_greek, is_a_letter_s_title)
+
+
+def _paragraph_and_its_speeches(paragraph: ET.Element, where: str, cited: Tuple[str, ...], chains: _QuotationChains,
+                                in_a_code_switch: bool, lost_passages_before: Tuple[LostPassage, ...] = (),
+                                in_greek: bool = False) -> List[Union[TextBlock, Division]]:
+    """Returns the paragraph of the element, or else the paragraph of its words before the first speaker's label, if
+    any, and the speech of each label, with the label for its title and the words after it for its paragraph"""
+    read = _pieces_of_a_block((paragraph,), 'PARA', where, cited, chains, in_a_code_switch)
+    words_before, speeches = _words_before_and_speeches(read.pieces, paragraph, read.where)
+    starts_with_a_speech = bool(speeches) and all(_is_white_space(piece) for piece in words_before)
+    if starts_with_a_speech and lost_passages_before:
+        raise _lost_passage_of_no_block(where)
+    parts: List[Union[TextBlock, Division]] = []
+    if not starts_with_a_speech:
+        parts.append(_text_block('PARA', read._replace(pieces=words_before), lost_passages_before, in_a_code_switch,
+                                 in_greek))
+    for speech in speeches:
+        title = _text_block('TITL', read._replace(where=f"{read.where} > label", pieces=speech.label), (),
+                            in_a_code_switch, in_greek)
+        words = _text_block('PARA', read._replace(pieces=speech.words), (), in_a_code_switch, in_greek)
+        parts.append(Division('SPCH', None, (title, words), ()))
+    return parts
+
+
+def _pieces_of_a_block(elements: Sequence[ET.Element], typ: str, where: str, cited: Tuple[str, ...],
+                       chains: _QuotationChains, in_a_code_switch: bool, reference: str | None = None,
+                       is_quoted: bool = False) -> _PiecesOfABlock:
+    """Returns the pieces of the block's elements, with a space between each two, and its n and its reference"""
     element = elements[0]
     tag = _tag(element)
     n = element.get('n') if typ == 'VERS' else None
@@ -906,11 +999,44 @@ def _block(elements: Sequence[ET.Element], typ: str, where: str, cited: Tuple[st
     deletions = [_whole_deletion(each) for each in elements]
     is_deleted = all(deletion is not None for deletion in deletions)
     tags = _INLINE_TAGS_OF_A_PARAGRAPH if typ == 'PARA' else _INLINE_TAGS
-    # TEI gives the white space between two verses no meaning, so an edition can write none between their words
-    joined = _joined(_with_a_space_between_the_blocks_that_touch([*lost_passages_before, *_with_a_space_between(
+    return _PiecesOfABlock(where, n, reference, is_deleted, _with_a_space_between(
         _inline_of_a_block(each, cast(ET.Element, deletion) if is_deleted else each, where, tags, chains,
                            in_a_code_switch)
-        for each, deletion in zip(elements, deletions))]))
+        for each, deletion in zip(elements, deletions)))
+
+
+def _words_before_and_speeches(pieces: _InlinePieces, paragraph: ET.Element, where: str
+                               ) -> Tuple[_InlinePieces, List[_Speech]]:
+    """Splits a paragraph's pieces at each speaker's label. Raises on a label inside an element that can't hold one"""
+    words_before: _InlinePieces = []
+    speeches: List[_Speech] = []
+    for piece in pieces:
+        if isinstance(piece, _SpeakersLabel) and not _can_hold_a_speaker_s_label(piece.holder, paragraph):
+            raise ValueError(f"{where} holds a speaker's label in a <{_tag(piece.holder)}>, which isn't read there.")
+        if isinstance(piece, _SpeakersLabel):
+            speeches.append(_Speech(piece.pieces, []))
+        else:
+            (speeches[-1].words if speeches else words_before).append(piece)
+    return words_before, speeches
+
+
+def _can_hold_a_speaker_s_label(element: ET.Element, paragraph: ET.Element) -> bool:
+    """The paragraph, or a <said> that names its speaker or a <quote> without a rend straight in it: elsewhere a label
+    would split the quotation, the block or the rendition that holds it"""
+    is_straight_in_the_paragraph = any(child is element for child in paragraph)
+    return element is paragraph or is_straight_in_the_paragraph and (
+            _is_a_said_that_names_the_speaker(element) or _tag(element) == 'quote' and not element.get('rend'))
+
+
+def _is_white_space(piece: _InlinePiece) -> bool:
+    return isinstance(piece, _MarkedText) and not piece.text.strip()
+
+
+def _text_block(typ: str, block: _PiecesOfABlock, lost_passages_before: Tuple[LostPassage, ...],
+                in_a_code_switch: bool, in_greek: bool, is_a_letter_s_title: bool = False) -> TextBlock:
+    where = block.where
+    # TEI gives the white space between two verses no meaning, so an edition can write none between their words
+    joined = _joined(_with_a_space_between_the_blocks_that_touch([*lost_passages_before, *block.pieces]))
     nested_blocks = _nested_blocks(joined)
     indents = _indents(joined)
     own_pieces = joined.pieces[len(lost_passages_before):]
@@ -969,10 +1095,13 @@ def _block(elements: Sequence[ET.Element], typ: str, where: str, cited: Tuple[st
                          f"{_words_around(numeral_character)!r}, which isn't read yet.")
     expansions = tuple(Expansion(text, piece, start, end)
                        for text, piece, start, end in _kept_readings(joined, 'expan'))
+    speakers_names = tuple(SpeakersName(marking.attrib['n'], piece, start, end)
+                           for marking, piece, start, end in joined.marked_ranges
+                           if _tag(marking) in _LABEL_TAGS and 'n' in marking.attrib)
     regularized_spellings = tuple(RegularizedSpelling(text, piece, start, end)
                                   for text, piece, start, end in _kept_readings(joined, 'reg'))
     notes_to_check_against_the_page = tuple(
-        NoteToCheckAgainstThePage(reference, ' '.join(text.split()), shapes)
+        NoteToCheckAgainstThePage(block.reference, ' '.join(text.split()), shapes)
         for text, shapes in joined.texts_and_shapes_of_notes_to_check_against_the_page)
     renditions = (*(Rendition(rendition, piece, start, end) for marking, piece, start, end in joined.marked_ranges
                     if (rendition := _rendition_of(marking)) is not None),
@@ -1000,10 +1129,10 @@ def _block(elements: Sequence[ET.Element], typ: str, where: str, cited: Tuple[st
                       for first, last in _first_and_last_ranges_of_each_element(
                           tuple(each for each in joined.marked_ranges if _tag(each.marking) in _CITATION_TAGS))
                       if (source := _source_of_a_citation(first.marking)))
-    return TextBlock(typ, n, reference, joined.pieces, is_deleted, joined.notes, marks, numerals, expansions,
-                     joined.added_quotation_marks, regularized_spellings, notes_to_check_against_the_page, misprints,
-                     code_switches, renditions, work_titles, dates, citations, joined.sources_of_the_words_after,
-                     nested_blocks, indents, joined.ends_of_openers)
+    return TextBlock(typ, block.n, block.reference, joined.pieces, block.is_deleted, joined.notes, marks, numerals,
+                     expansions, joined.added_quotation_marks, regularized_spellings, notes_to_check_against_the_page,
+                     misprints, code_switches, renditions, work_titles, dates, citations,
+                     joined.sources_of_the_words_after, nested_blocks, indents, joined.ends_of_openers, speakers_names)
 
 
 def _inline_of_a_block(element: ET.Element, read: ET.Element, where: str, tags: Tuple[str, ...],
@@ -1374,9 +1503,10 @@ def _inline(element: ET.Element, where: str, tags: Tuple[str, ...], chains: _Quo
         is_a_paragraph_s_opener = _is_an_opener(child) and is_a_paragraph_s_text
         is_a_paragraph_s_opener_or_greeting = (is_a_paragraph_s_opener
                                                or _is_a_greeting(child) and _is_an_opener(element))
+        is_a_paragraph_s_speaker_s_label = is_a_paragraph_s_text and _is_a_speaker_s_label(child, element)
         if tag not in tags and not is_a_paragraph_s_opener_or_greeting \
                 or tag in _LABEL_TAGS and not _is_a_label_of_another_numbering(child) \
-                and not is_a_paragraph_s_opener_or_greeting \
+                and not is_a_paragraph_s_opener_or_greeting and not is_a_paragraph_s_speaker_s_label \
                 or tag in _CODE_SWITCH_FOREIGN_TAGS and child.get(_XML_LANG) not in _LANGUAGE_CODES_BY_XML_LANG \
                 or _is_a_verse_outside_its_holders(child, element) \
                 or _is_a_paragraph_outside_a_quotation(child, element):
@@ -1397,7 +1527,11 @@ def _inline(element: ET.Element, where: str, tags: Tuple[str, ...], chains: _Quo
         read_in_a_code_switch = in_a_code_switch or is_a_code_switch
         is_rendered = _rendition_of(child) is not None or bool(_renditions_read_as_text_of(child))
         read: _InlinePieces
-        if tag in _READ_AS_TEXT_TAGS or is_a_paragraph_s_opener_or_greeting:
+        if is_a_paragraph_s_speaker_s_label:
+            read = [_SpeakersLabel([_marked_by(piece, child)
+                                    for piece in _inline(child, where, _INLINE_TAGS, chains, read_in_a_code_switch)],
+                                   element)]
+        elif tag in _READ_AS_TEXT_TAGS or is_a_paragraph_s_opener_or_greeting:
             marking_tags = _READ_AS_MARKED_TEXT_IN_A_CODE_SWITCH_TAGS if read_in_a_code_switch \
                 else _READ_AS_MARKED_TEXT_TAGS
             is_a_numeral = tag == 'num' and not read_in_a_code_switch
@@ -1537,6 +1671,26 @@ def _is_a_section_segment(element: ET.Element) -> bool:
     return _tag(element) in _SEGMENT_TAGS and element.get('type') == 'section'
 
 
+def _is_a_speaker_s_label(element: ET.Element, holder: ET.Element) -> bool:
+    """A label of type speaker, or one that starts a <said> that names its speaker"""
+    return _tag(element) in _LABEL_TAGS and (
+            element.get('type') == 'speaker'
+            or _is_a_said_that_names_the_speaker(holder) and element is holder[0] and not (holder.text or '').strip())
+
+
+def _is_a_said_that_names_the_speaker(element: ET.Element) -> bool:
+    return _tag(element) == 'said' and bool(element.get('who'))
+
+
+def _starts_with_a_speaker_s_label(element: ET.Element) -> bool:
+    return len(element) > 0 and _is_a_speaker_s_label(element[0], element) and not (element.text or '').strip()
+
+
+def _is_a_quotation_in_marks(element: ET.Element) -> bool:
+    """A <q>, or a <said> that doesn't name its speaker: a speaker's words have no marks"""
+    return _tag(element) in _QUOTATION_TAGS and not _is_a_said_that_names_the_speaker(element)
+
+
 def _not_read(element: ET.Element, where: str, place: str) -> ValueError:
     """Returns the error for an element that isn't read in the place given, which names the edition's fix for a label
     without a type: code can't tell its heading from a number"""
@@ -1549,17 +1703,33 @@ def _not_read(element: ET.Element, where: str, place: str) -> ValueError:
 def _quoted(element: ET.Element, where: str, tags: Tuple[str, ...], chains: _QuotationChains,
             in_a_code_switch: bool) -> _InlinePieces:
     """Returns the quotation's text between the places of its chain's marks, where it opens or closes the chain.
-    Raises on a merge with no chain to continue"""
+    Raises on a merge with no chain to continue, and on a said with no label first of another speaker than the last"""
     if id(element) in chains.continuing_nothing:
         raise ValueError(f"{where} holds a <{_tag(element)} rend=\"{element.get('rend')}\"> that continues no "
                          f"quotation before it, which isn't read.")
+    # Read first: a label after a milestone or text raises as itself, not as a said with no label first
+    text = _inline(element, where, tags, chains, in_a_code_switch)
+    if _is_a_said_that_names_the_speaker(element) and not _starts_with_a_speaker_s_label(element):
+        last_speaker = chains.last_speaker_before[id(element)]
+        if last_speaker != element.get('who'):
+            raise _said_with_no_label_first_of_another_speaker(element, last_speaker, where)
     opening_mark = _QuotationMarkToAdd(opens=True, pair_by_rend=chains.opening.get(id(element)))
     closing_mark = _QuotationMarkToAdd(opens=False, pair_by_rend=None)
     opening = [_MarkedText(_OPENING_MARK_PLACEHOLDER, holds_the_place_of=opening_mark)] \
         if id(element) in chains.opening else []
     closing = [_MarkedText(_CLOSING_MARK_PLACEHOLDER, holds_the_place_of=closing_mark)] \
         if id(element) in chains.closing else []
-    return [*opening, *_inline(element, where, tags, chains, in_a_code_switch), *closing]
+    return [*opening, *text, *closing]
+
+
+def _said_with_no_label_first_of_another_speaker(said: ET.Element, last_speaker: str | None,
+                                                 where: str) -> ValueError:
+    """Returns the error for a said with a who and no label first after another speaker's said or none: the who gets
+    no row, so the said's words would go under the last speech's title unseen"""
+    after = f"after a <said who=\"{last_speaker}\">" if last_speaker is not None \
+        else "with no <said> with a who before it"
+    return ValueError(f"{where} holds a <said who=\"{said.get('who')}\"> that doesn't start with a label, {after}, "
+                      f"but only the last speaker's words are read without one.")
 
 
 def _marked_by(piece: _InlinePiece, element: ET.Element) -> _InlinePiece:
@@ -1676,9 +1846,9 @@ def _joined(inline_pieces: _InlinePieces) -> _JoinedText:
         elif isinstance(inline_piece, _EdgeOfAnIndent):
             edges_of_indents.append(_PlacedEdgeOfAnIndent(inline_piece.starts,
                                                           *_place_of_an_edge(joined, inline_piece.starts)))
-        elif inline_piece.text and isinstance(last, str):
+        elif isinstance(inline_piece, _MarkedText) and inline_piece.text and isinstance(last, str):
             joined[-1] = last + inline_piece.text
-        elif inline_piece.text:
+        elif isinstance(inline_piece, _MarkedText) and inline_piece.text:
             joined.append(inline_piece.text)
         source_of_the_words_after = inline_piece.source_of_the_words_after \
             if isinstance(inline_piece, _MarkedText) else None

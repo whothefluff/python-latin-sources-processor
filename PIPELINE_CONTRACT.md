@@ -94,6 +94,7 @@ In `work_contents.csv`, every chunk of text is assigned a `tokenType`:
 but for the apostrophe of an abbreviation such as `M'.`, which is in its token.
 Quotation marks are typographic, “ ” ‘ ’, and every apostrophe is the straight `'`: `locutu's`, `talin'`.
 A quotation that the edition tags gets marks of the work's pair, and of the other pair inside another quotation.
+A speaker's words that the edition tags (a `<said>` that names its speaker) get none.
 
 **Code-Switches:** A code-switch is a passage in Greek, or in Punic in Latin letters, inside the Latin text,
 and none of Latin's rules applies to it.
@@ -166,13 +167,14 @@ In `work_content_subdivisions.csv`:
   `SECT` (a section of a chapter, of a book, of a letter, of an oration or of the work), `ACT`,
   `SCEN` (a scene of an act), `LETT` (a letter, whose `TITL` is its greeting),
   `ORAT` (an oration, a speech of a collection), `LGRP` (a group of lines, `<lg>`),
-  `SPCH` (a speech, `<sp>`, whose `TITL` is its speaker), `TITL`, `VERS` and `PARA`.
+  `SPCH` (a speech of a play, `<sp>`, or of a prose dialogue, whose `TITL` is its speaker), `TITL`, `VERS` and `PARA`.
 * **What holds what:** a book holds poems, chapters, sections, letters, or its own verses, line groups and paragraphs;
   a chapter, sections, or paragraphs, verses and line groups;
   a section, paragraphs, verses and line groups;
   a letter, sections, or its own verses, line groups and paragraphs;
   an oration, sections;
   a poem, poems or its own verses, line groups, speeches and paragraphs.
+  One that holds paragraphs holds a prose dialogue's speeches too, each a `TITL` with its speaker's label and a `PARA`.
   One that holds books, poems, chapters, sections, acts, scenes, letters or orations holds them all of one kind,
   and no verse, line group, speech or paragraph of its own.
   A paragraph can hold verses, line groups and the paragraphs of a quotation, each a row inside its row,
