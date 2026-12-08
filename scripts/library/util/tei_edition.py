@@ -872,8 +872,8 @@ def _parts_and_notes(children: List[ET.Element], holder: str, where: str, cited:
         else:
             del quoted_parts[position]
 
-    for each in children:
-        read(each, in_a_code_switch, in_greek)
+    for child_element in children:
+        read(child_element, in_a_code_switch, in_greek)
     if lost_passages_before_the_first_block:
         raise _lost_passage_of_no_block(where)
     title_takes_the_first_block_s_reference = \
