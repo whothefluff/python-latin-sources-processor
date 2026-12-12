@@ -465,6 +465,17 @@ The script performs the following key functions:
         and the words that keep the edition's letters because no analysis has the same letters.
 
     It may require small manual adjustments.
+
+## Shapes in no edition
+
+No edition of the corpus has any of these shapes, so no rule reads one yet.
+A shape gets a rule or a test with the first edition that has it, and its row leaves the table with that commit.
+
+| Shape                                                                                                                                    | The producer's answer today                            | Count                                                         |
+|------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------|---------------------------------------------------------------|
+| A citation whose quotes hold no token, lost passages aside: `<cit><bibl>Char.</bibl><quote> <gap reason="lost"/> </quote></cit>`         | A bare `IndexError` that names no place in the edition | None of the corpus's 154 citations outside notes (2026-12-11) |
+| A block or an indented quote inside a paragraph, of one word against the word before it: `<p>Ait<quote><l>que</l></quote> et levis.</p>` | A bare `IndexError` that names no place in the edition | None outside notes (canonical-latinLit `ec4cd4e`)             |
+
 ## Prerequisites
 
 This script requires two local APIs to be running on your machine.
