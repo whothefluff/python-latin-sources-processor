@@ -468,13 +468,17 @@ The script performs the following key functions:
 
 ## Shapes in no edition
 
-No edition of the corpus has any of these shapes, so no rule reads one yet.
-A shape gets a rule or a test with the first edition that has it, and its row leaves the table with that commit.
+No edition of the corpus has any of these shapes, so the producer's answer to each has met no real edition yet.
+The first edition with a shape settles its answer, with a rule or a test,
+and the shape's row leaves the table with that commit.
 
-| Shape                                                                                                                                    | The producer's answer today                            | Count                                                         |
-|------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------|---------------------------------------------------------------|
-| A citation whose quotes hold no token, lost passages aside: `<cit><bibl>Char.</bibl><quote> <gap reason="lost"/> </quote></cit>`         | A bare `IndexError` that names no place in the edition | None of the corpus's 154 citations outside notes (2026-12-11) |
-| A block or an indented quote inside a paragraph, of one word against the word before it: `<p>Ait<quote><l>que</l></quote> et levis.</p>` | A bare `IndexError` that names no place in the edition | None outside notes (canonical-latinLit `ec4cd4e`)             |
+| Shape                                                                                                                                                                                               | The producer's answer today                                                               | Count                                                         |
+|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------|---------------------------------------------------------------|
+| A citation whose quotes hold no token, lost passages aside: `<cit><bibl>Char.</bibl><quote> <gap reason="lost"/> </quote></cit>`                                                                    | A bare `IndexError` that names no place in the edition                                    | None of the corpus's 154 citations outside notes (2026-12-11) |
+| A block or an indented quote inside a paragraph, of one word against the word before it: `<p>Ait<quote><l>que</l></quote> et levis.</p>`                                                            | A bare `IndexError` that names no place in the edition                                    | None outside notes (canonical-latinLit `ec4cd4e`)             |
+| A block or an indented quote inside a paragraph, against the word after it: `<p>Ait: <quote><l>Roma est</l></quote>et levis.</p>`                                                                   | One token of both words, `estet`, inside the block's row, and no error from the checks    | None outside notes (canonical-latinLit `ec4cd4e`)             |
+| A block or an indented quote inside a paragraph, of more than one word against the word before it: `<p>Ait<quote><l>que Roma</l></quote> et levis.</p>`                                             | A failed check: more tokens in the block's name than in its row                           | None outside notes (canonical-latinLit `ec4cd4e`)             |
+| A verse without an `n` that is only a lost passage, among the verses of a quote straight in a section: `<p>Ait:</p> <quote><l>Roma est</l> <l><gap reason="omitted"/></l> <l>levis iam</l></quote>` | The lost passage of the verse before it, where inside a paragraph it's a verse of its own | None (2026-12-05)                                             |
 
 ## Prerequisites
 
