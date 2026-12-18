@@ -244,6 +244,8 @@ and its `val` holds, by its `typ`, one of these:
   `regularization aer` over `aër`, a spelling that the edition regularizes,
   and `misprint Exempium` over `exemplum`, the correction beside the edition's misprint.
   So `val` starts with one of six words, and whatever follows its first space is a reading.
+  A type of its own and no `NOTE`, since a mark styles its tokens where a note is text to read,
+  and a word for each, since a reader matches its word in a closed list, like `LANG`'s and `REND`'s.
 * `MLST`: the start of a unit of a numbering beside the divisions, over the first token after its milestone,
   a lost passage's too:
   `section` or `chapter`, a space and the milestone's n (`section 2`, `chapter 18`, `section 1a`),
@@ -252,3 +254,12 @@ and its `val` holds, by its `typ`, one of these:
   The n is the edition's text, like a division's `editionLabel`.
   A milestone with no token after it in its block is over the first token of the next block,
   so several rows can share a token, and one after the edition's last token has no row.
+  Its name is TEI's milestone, whose class takes in the line break too.
+  A row of this file, the shape of an empty `<bibl>`'s, needs no table, CSV or importer of its own.
+  It's no subdivision, since a section or a chapter can start inside a paragraph, after its text,
+  and a chapter can run across the divisions of the sections:
+  Pro Archia's chapter 4 starts inside section 6 and ends inside section 9.
+  It marks a start and no range, since a unit ends at the next restart of its numbering, with no attribute for it:
+  a range to the next milestone of its unit would take in the headings between two books.
+  A line is the edition's own break, and another print can divide a scene's lines otherwise,
+  so a citation by act, scene and line can land a break or so away from its words.

@@ -63,6 +63,8 @@ The script performs the following key functions:
     on a section's, a chapter's or a line's milestone without an `n`,
     and on a section's or a chapter's inside a division of its own unit or inside a note,
     and the other units get no row: a card's, a page's or a print's, names, and second numberings.
+    A unit or an `ed` outside the lists could be a lost section, chapter or line under a misspelling,
+    so it raises, like an unknown word of a rend.
     In a division that holds sections, a paragraph of section `<seg>`s (`<seg type="section" n="1">`) is its sections,
     each with the seg's `n` and a paragraph of its text:
     Nepos's lives number their sections so, inside a paragraph for each chapter.
