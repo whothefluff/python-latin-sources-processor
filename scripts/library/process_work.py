@@ -825,8 +825,9 @@ class _Numbering:
     configuration_problems: List[str] = field(default_factory=list)
     supplementary_counts: Dict[str, int] = field(
         default_factory=lambda: {"NOTE": 0, "GAP": 0, "ABBR": 0, "LANG": 0, "WORK": 0, "DATE": 0, "BIBL": 0,
-                                 "REND": 0, "EDIT": 0})
+                                 "REND": 0, "EDIT": 0, "MLST": 0})
     idxs_in_another_language: Set[int] = field(default_factory=set)
+    vals_of_the_milestones_waiting_for_a_token: List[str] = field(default_factory=list)
 
     def __post_init__(self):
         self.enclosing_textpart_ids.append(self.work_id)  # the edition, which holds the text that no division does
@@ -1036,6 +1037,7 @@ class _Numbering:
         for source in block.sources_of_the_words_after:
             position = _position_of_the_token_after(places_of_segments, (source.piece, source.place))
             self.add_supplementary("BIBL", first + position, first + position, source.source)
+        self.add_a_row_over_the_first_token_after_each_milestone(block, places_of_tokens, first)
         for indent in block.indents:
             held = [position for position, place in enumerate(places_of_tokens) if indent.holds(*place)]
             self.add_supplementary("REND", first + held[0], first + held[-1], 'blockquote')
@@ -1093,6 +1095,23 @@ class _Numbering:
             from_index, to_index = (first + covered[0], first + covered[-1]) if covered \
                 else tokens_of_the_innermost_block_by_note.get(note_index) or (first, last)
             self.add_supplementary("NOTE", from_index, to_index, note.text)
+
+    def add_a_row_over_the_first_token_after_each_milestone(self, block: TextBlock,
+                                                            places_of_tokens: List[Tuple[int, int]], first: int):
+        """Adds the rows of the block's milestones and of those that wait from a block before it, with a lost passage
+        for a token"""
+        waiting = self.vals_of_the_milestones_waiting_for_a_token
+        self.vals_of_the_milestones_waiting_for_a_token = []
+        for val in waiting:
+            self.add_supplementary("MLST", first, first, val)
+        for milestone in block.milestones:
+            val = f"{milestone.unit} {milestone.n}"
+            position = next((position for position, place in enumerate(places_of_tokens)
+                             if place >= (milestone.piece, milestone.place)), None)
+            if position is None:
+                self.vals_of_the_milestones_waiting_for_a_token.append(val)
+            else:
+                self.add_supplementary("MLST", first + position, first + position, val)
 
     def add_nested_blocks(self, block: TextBlock, nested_blocks: Tuple[NestedBlock, ...], parent_path: str,
                           places_of_tokens: List[Tuple[int, int]], first: int) -> List[Tuple[NestedBlock, list]]:

@@ -44,7 +44,7 @@ The script performs the following key functions:
     regularized words that have no other spelling beside them (`<reg>` outside a `<choice>`),
     names and their parts (`<persName>`, `<placeName>`, `<name>`, `<forename>`, `<surname>`, `<addName>`, `<genName>`),
     unclear letters (`<unclear>`), words tagged as words (`<w>`), the titles of works (`<title>`) and dates (`<date>`),
-    and without its milestones, its blank spaces (`<space/>`), its labels of another numbering
+    and without its blank spaces (`<space/>`), its labels of another numbering
     (a `<label>` whose type starts with `alt_` or whose place is the margin, which prints a milestone's numbering),
     its line breaks (a line break between words is a space)
     and the stage directions straight in the edition, before or between its speeches,
@@ -55,6 +55,14 @@ The script performs the following key functions:
     and blocks marked for deletion as a whole;
     and lost passages (`<gap reason="lost">`, `"omitted"` and `"ellipsis"`, which is text left out too,
     so its supplementary entry says omitted) where they are in a block.
+    A milestone of a section or a chapter (`<milestone unit="section" n="2"/>`)
+    and a line break of Plautus's or Terence's old count by act and scene (`<lb ed="actscene" n="15"/>`)
+    get a supplementary `MLST` row over the first token after them (`section 2`, `line 15`), a lost passage's too,
+    or over the next block's first token where their own block has none after them.
+    The walker raises on a milestone's unit or a line break's `ed` in none of its lists,
+    on a section's, a chapter's or a line's milestone without an `n`,
+    and on a section's or a chapter's inside a division of its own unit or inside a note,
+    and the other units get no row: a card's, a page's or a print's, names, and second numberings.
     In a division that holds sections, a paragraph of section `<seg>`s (`<seg type="section" n="1">`) is its sections,
     each with the seg's `n` and a paragraph of its text:
     Nepos's lives number their sections so, inside a paragraph for each chapter.
@@ -145,7 +153,8 @@ The script performs the following key functions:
     A page break (`<pb>`) is left out wherever it is, so that a page that starts inside a word doesn't split it,
     and so is the edition's title page, which its header gives:
     each heading and author's name (`<docAuthor>`) before the edition's first part.
-    A milestone, a line break or a page break between the parts of the edition or of a division is left out too,
+    A line break between the parts of the edition or of a division, outside the old count by act and scene,
+    is left out too,
     and so is a commentary beside the edition (`<div type="commentary">`), which isn't the work's.
     A printed volume straight in the edition (`<div subtype="part">`) is nothing of the work's,
     and its divisions are read as the edition's: the edition cites them straight through it.

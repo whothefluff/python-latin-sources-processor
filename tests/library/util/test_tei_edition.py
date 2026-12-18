@@ -6,8 +6,8 @@ from typing import cast
 import pytest
 
 from scripts.library.util.tei_edition import (AddedQuotationMark, Citation, Date, Division, EditorialMark,
-                                              EndOfAnOpener, Expansion, Indent, LemmaMatch, LostPassage, Misprint,
-                                              NestedBlock, Note,
+                                              EndOfAnOpener, Expansion, Indent, LemmaMatch, LostPassage,
+                                              MilestoneInABlock, Misprint, NestedBlock, Note,
                                               NoteToCheckAgainstThePage, Numeral, QuotedParts, RegularizedSpelling,
                                               Rendition, CodeSwitch, SourceOfTheWordsAfter, SpeakersName, TextBlock,
                                               WorkTitle, read_edition)
@@ -69,24 +69,24 @@ def _notes(notes) -> tuple:
 
 def _verse(n: str | None, reference: str, *pieces, marked_for_deletion=False, notes=(), marks=(), expansions=(),
            added_quotation_marks=(), regularized_spellings=(), notes_to_check_against_the_page=(),
-           misprints=(), code_switches=(), renditions=()) -> TextBlock:
+           misprints=(), code_switches=(), renditions=(), milestones=()) -> TextBlock:
     return TextBlock('VERS', n, reference, pieces, marked_for_deletion, _notes(notes), marks, (), expansions,
                      added_quotation_marks, regularized_spellings, notes_to_check_against_the_page, misprints,
-                     code_switches, renditions)
+                     code_switches, renditions, milestones=milestones)
 
 
 def _paragraph(reference: str, *pieces, notes=(), marks=(), numerals=(), added_quotation_marks=(),
                notes_to_check_against_the_page=(), misprints=(), code_switches=(), renditions=(),
                work_titles=(), dates=(), citations=(), sources_of_the_words_after=(), nested_blocks=(),
-               indents=(), ends_of_openers=()) -> TextBlock:
+               indents=(), ends_of_openers=(), milestones=()) -> TextBlock:
     return TextBlock('PARA', None, reference, pieces, False, _notes(notes), marks, numerals, (),
                      added_quotation_marks, (), notes_to_check_against_the_page, misprints, code_switches,
                      renditions, work_titles, dates, citations, sources_of_the_words_after, nested_blocks, indents,
-                     ends_of_openers)
+                     ends_of_openers, milestones=milestones)
 
 
-def _title(reference: str, text: str) -> TextBlock:
-    return TextBlock('TITL', None, reference, (text,), False, ())
+def _title(reference: str, text: str, milestones=()) -> TextBlock:
+    return TextBlock('TITL', None, reference, (text,), False, (), milestones=milestones)
 
 
 def test_books_poems_titles_verses_and_paragraphs_get_the_references_of_the_divisions_that_the_edition_cites():
@@ -756,7 +756,8 @@ def test_a_scene_holds_verses_of_its_own():
     assert read_edition(edition, _LINES_ONLY, {'prologue': 'PROL'}, {}) == (
         Division('PROL', 'prologue', (Division('SCEN', 'pr', (
             _title('1', 'PROLOGVS'), _verse('1', '1', 'Perparvam partem postulat Plautus loci'),
-            _verse('5', '5', 'scio rém quidem urbis me ablaturum sine mora;')), ()),), ()),)
+            _verse('5', '5', 'scio rém quidem urbis me ablaturum sine mora;',
+                   milestones=(MilestoneInABlock('line', '5', 0, 0),))), ()),), ()),)
 
 
 def test_a_line_group_in_a_scene_raises():
@@ -915,13 +916,15 @@ def test_a_heading_after_its_division_s_first_part_or_a_second_speaker_raises(bo
     ('<head rend="align(center)">M. Tulli Ciceroni in Q. Caecilium Oratio</head> '
      '<head rend="align(center)">Quae Divinatio Dicitur</head> ',
      _section('1', '<p rend="align(indent)"><milestone n="1" unit="chapter"/> <reg>si</reg> quis vestrum, iudices</p>'),
-     (Division('SECT', '1', (_paragraph('1', ' si quis vestrum, iudices'),), ()),)),
+     (Division('SECT', '1', (_paragraph('1', ' si quis vestrum, iudices',
+                                        milestones=(MilestoneInABlock('chapter', '1', 0, 0),)),), ()),)),
     ('<docAuthor>Flavius Vopiscus Syracusius</docAuthor>',
-     _section('1', '<p><milestone unit="section" n="1"/> Hilaribus, quibus omnia festa</p>'),
-     (Division('SECT', '1', (_paragraph('1', ' Hilaribus, quibus omnia festa'),), ()),)),
+     _chapter('1', '<p><milestone unit="section" n="1"/> Hilaribus, quibus omnia festa</p>'),
+     (Division('CHAP', '1', (_paragraph('1', ' Hilaribus, quibus omnia festa',
+                                        milestones=(MilestoneInABlock('section', '1', 0, 0),)),), ()),)),
 ], ids=["two headings", "an author's name"])
 def test_the_edition_s_title_page_before_its_first_part_is_left_out(title_page, first_part, divisions):
-    assert read_edition(_edition(title_page + first_part), _SECTIONS, {}, {}) == divisions
+    assert read_edition(_edition(title_page + first_part), _BOOKS_CHAPTERS_AND_SECTIONS, {}, {}) == divisions
 
 
 def test_a_commentary_beside_the_edition_is_left_out():
@@ -945,8 +948,9 @@ def test_acts_of_scenes_hold_speeches_whose_speakers_take_the_reference_of_their
     assert read_edition(edition, _LINES_ONLY, {'prologue': 'PROL'}, {}) == (
         Division('PROL', 'prologue', (
             Division('SCEN', 'pr', (
-                Division('SPCH', None, (_title('1', 'Mercvrivs'), _verse('1', '1', 'Vt vos'),
-                                        _verse('2', '2', 'emundis')), ()),), ()),), ()),
+                Division('SPCH', None, (
+                    _title('1', 'Mercvrivs'), _verse('1', '1', 'Vt vos'),
+                    _verse('2', '2', 'emundis', milestones=(MilestoneInABlock('line', '5', 0, 0),))), ()),), ()),), ()),
         Division('ACT', '1', (
             Division('SCEN', '1', (
                 Division('SPCH', None, (_title('153', 'Sosia'),
@@ -1029,7 +1033,8 @@ def test_a_regularized_word_outside_a_choice_is_read_as_its_text_and_nothing_is_
 
     assert read_edition(edition, _SECTIONS, {}, {}) == (
         Division('SECT', '1', (_paragraph('1', ' credo ego vos, “iudices, mirari”', added_quotation_marks=(
-            AddedQuotationMark(True, None, 0, 16, 17), AddedQuotationMark(False, None, 0, 32, 33))),), ()),)
+            AddedQuotationMark(True, None, 0, 16, 17), AddedQuotationMark(False, None, 0, 32, 33)),
+                                          milestones=(MilestoneInABlock('chapter', '1', 0, 0),)),), ()),)
 
 
 def test_names_unclear_letters_and_words_tagged_as_words_are_read_as_their_text_and_a_blank_space_as_nothing():
@@ -1288,16 +1293,91 @@ def test_speeches_straight_in_the_edition_hold_their_verses():
         Division('SPCH', None, (_title('67', 'Chorvs'), _verse('67', '67', 'Non rude vulgus')), ()))
 
 
-def test_milestones_line_breaks_and_page_breaks_between_the_divisions_of_the_edition_are_left_out():
+def test_a_milestone_between_the_divisions_of_the_edition_starts_the_next_block_and_breaks_there_are_left_out():
     edition = _edition('<head>ORATIO CVM SENATVI GRATIAS EGIT</head><milestone n="1" unit="chapter"/>'
                        + _section('1', '<p>Si, patres conscripti</p>') + '<lb/><pb n="2"/>'
                        + _section('2', '<p>quod si parentes</p>') + '<milestone n="2" unit="chapter"/>'
                        + _section('3', '<p>nec enim plus</p>'))
 
     assert read_edition(edition, _SECTIONS, {}, {}) == (
-        Division('SECT', '1', (_paragraph('1', 'Si, patres conscripti'),), ()),
+        Division('SECT', '1', (_paragraph('1', 'Si, patres conscripti',
+                                          milestones=(MilestoneInABlock('chapter', '1', 0, 0),)),), ()),
         Division('SECT', '2', (_paragraph('2', 'quod si parentes'),), ()),
-        Division('SECT', '3', (_paragraph('3', 'nec enim plus'),), ()))
+        Division('SECT', '3', (_paragraph('3', 'nec enim plus',
+                                          milestones=(MilestoneInABlock('chapter', '2', 0, 0),)),), ()))
+
+
+def test_a_milestone_of_a_section_or_a_chapter_is_kept_at_its_place_in_the_text_and_another_unit_s_left_out():
+    edition = _edition(_book('2', '<p>Contra gravis. <milestone unit="section" n="3"/><milestone unit="section" n="4"/>'
+                                  'Mali etiam <milestone unit="card" n="2"/>est. '
+                                  '<milestone unit="chapter" n="2"/></p>'))
+
+    assert read_edition(edition, _BOOKS, {}, {}) == (
+        Division('BOOK', '2', (_paragraph('2', 'Contra gravis. Mali etiam est. ', milestones=(
+            MilestoneInABlock('section', '3', 0, 15), MilestoneInABlock('section', '4', 0, 15),
+            MilestoneInABlock('chapter', '2', 0, 31))),), ()),)
+
+
+def test_a_line_break_of_the_old_count_by_act_and_scene_is_a_space_and_the_start_of_a_line_and_another_ed_s_a_space():
+    edition = _edition(_act('2', _scene('2', '<sp><speaker>Sosia</speaker>'
+                                             '<l n="577">domi ego sum, inquam, écquid audis? <lb ed="actscene" n="30"/>'
+                                             'et apud te adsum Sosia idem.</l>'
+                                             '<lb ed="TLN" n="578"/><l n="578">satin hoc plane</l></sp>')))
+
+    assert read_edition(edition, _LINES_ONLY, {}, {}) == (
+        Division('ACT', '2', (Division('SCEN', '2', (Division('SPCH', None, (
+            _title('577', 'Sosia'),
+            _verse('577', '577', 'domi ego sum, inquam, écquid audis?  et apud te adsum Sosia idem.',
+                   milestones=(MilestoneInABlock('line', '30', 0, 37),)),
+            _verse('578', '578', 'satin hoc plane')), ()),), ()),), ()),)
+
+
+def test_a_line_of_the_old_count_after_a_speaker_starts_the_first_verse_and_one_after_the_last_verse_follows_it():
+    edition = _edition(_act('1', _scene('1', '<sp><speaker>Mercvrivs</speaker><lb ed="actscene" n="275"/>'
+                                             '<l n="277">Perge, Nox, ut occepisti</l><lb ed="actscene" n="280"/></sp>'
+                                             '<sp><speaker>Sosia</speaker><l n="278">Optume.</l></sp>')))
+
+    assert read_edition(edition, _LINES_ONLY, {}, {}) == (
+        Division('ACT', '1', (Division('SCEN', '1', (
+            Division('SPCH', None, (_title('277', 'Mercvrivs'), _verse(
+                '277', '277', 'Perge, Nox, ut occepisti',
+                milestones=(MilestoneInABlock('line', '275', 0, 0), MilestoneInABlock('line', '280', 1, 0)))), ()),
+            Division('SPCH', None, (_title('278', 'Sosia'), _verse('278', '278', 'Optume.')), ())), ()),), ()),)
+
+
+def test_a_milestone_of_a_unit_that_the_dataset_leaves_out_may_stand_inside_a_division_of_that_unit():
+    edition = _edition(_book('frag', '<milestone unit="book" n="frag"/><p>Hildebertus Cenomanensis</p>'))
+
+    assert read_edition(edition, _BOOKS, {}, {}) == (
+        Division('BOOK', 'frag', (_paragraph('frag', 'Hildebertus Cenomanensis'),), ()),)
+
+
+@pytest.mark.parametrize("division, error", [
+    (_book('1', '<p>Antiochia et <milestone unit="sectin" n="5"/>Alexandria</p>'),
+     "the edition > book 1 > p holds <milestone unit=\"sectin\">, a unit in none of the walker's lists."),
+    (_book('1', '<milestone unit="alt_chpater" n="13"/><p>Antiochia et Alexandria</p>'),
+     "the edition > book 1 holds <milestone unit=\"alt_chpater\">, a unit in none of the walker's lists."),
+    (_book('1', '<p>Antiochia <lb ed="TNL" n="5"/>et Alexandria</p>'),
+     "the edition > book 1 > p holds <lb ed=\"TNL\">, an ed in none of the walker's lists."),
+    (_book('1', '<p>Antiochia <milestone unit="section"/>et Alexandria</p>'),
+     "A section's <milestone> in the edition > book 1 > p has no n."),
+    (_book('1', '<milestone unit="chapter" n=""/><p>Antiochia et Alexandria</p>'),
+     "A chapter's <milestone> in the edition > book 1 has no n."),
+    (_book('1', '<l n="1">Antiochia <lb ed="actscene"/>et Alexandria</l>'),
+     "A line's <lb> in the edition > book 1 > l 1 has no n."),
+    (_section('28', '<p>illa <milestone unit="section" n="29(fr)"/>vero</p>'),
+     "the edition > section 28 holds <milestone unit=\"section\" n=\"29(fr)\">, but a section can't hold the start of "
+     "another section."),
+    (_chapter('3', _section('1', '<p>Sed <milestone unit="chapter" n="4"/>ego</p>')),
+     "the edition > chapter 3 holds <milestone unit=\"chapter\" n=\"4\">, but a chapter can't hold the start of "
+     "another chapter."),
+], ids=["an unknown unit in a block", "an unknown unit between parts", "an unknown ed of a line break",
+        "a section without an n", "a chapter with an empty n", "a line without an n", "a section in a section",
+        "a chapter in a section of a chapter"])
+def test_a_milestone_raises_on_a_unit_or_an_ed_of_no_list_on_a_kept_one_without_an_n_and_inside_its_own_unit(
+        division, error):
+    with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
+        read_edition(_edition(division), _BOOKS_CHAPTERS_AND_SECTIONS, {}, {})
 
 
 def test_titles_and_paragraphs_read_what_verses_read():
@@ -1338,7 +1418,7 @@ def test_an_editorial_mark_around_a_page_break_and_a_quotation_is_one_mark():
                                                                  AddedQuotationMark(False, None, 0, 14, 15))),), ()),)
 
 
-def test_typography_in_capitals_is_read_as_its_text_and_a_line_break_between_speeches_is_left_out():
+def test_typography_in_capitals_is_read_as_its_text_and_a_line_of_the_old_count_between_speeches_starts_the_next():
     edition = _edition(_act('1', _scene('1', '<sp><speaker>Lygdamus</speaker><l n="29"><hi rend="uppercase">Lygdamus '
                                              'hic</hi> <emph rend="uppercase">situs</emph> est</l></sp>'
                                              '<lb ed="actscene" n="5"/>'
@@ -1347,7 +1427,8 @@ def test_typography_in_capitals_is_read_as_its_text_and_a_line_break_between_spe
     assert read_edition(edition, _LINES_ONLY, {}, {}) == (
         Division('ACT', '1', (Division('SCEN', '1', (
             Division('SPCH', None, (_title('29', 'Lygdamus'), _verse('29', '29', 'Lygdamus hic situs est')), ()),
-            Division('SPCH', None, (_title('30', 'Neaera'), _verse('30', '30', 'dolor')), ())), ()),), ()),)
+            Division('SPCH', None, (_title('30', 'Neaera', milestones=(MilestoneInABlock('line', '5', 0, 0),)),
+                                    _verse('30', '30', 'dolor')), ())), ()),), ()),)
 
 
 def test_small_capitals_are_read_as_their_text():
@@ -2674,7 +2755,8 @@ def test_a_said_that_names_its_speaker_is_its_words_without_marks_and_its_first_
                                      'admirari soletis.</said></p>'))
 
     assert read_edition(edition, _SECTIONS, {}, {}) == (Division('SECT', '4', (
-        Division('SPCH', None, (_title('4', 'SCIPIO.'), _paragraph('4', ' Saepe numero admirari soleo.')), ()),
+        Division('SPCH', None, (_title('4', 'SCIPIO.', milestones=(MilestoneInABlock('chapter', '2', 0, 0),)),
+                                _paragraph('4', ' Saepe numero admirari soleo.')), ()),
         Division('SPCH', None, (_title('4', 'CATO.'), _paragraph('4', ' Rem haud sane difficilem.')), ()),
         _paragraph('4', 'quocirca si sapientiam meam admirari soletis.')), ()),)
 

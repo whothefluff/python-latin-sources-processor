@@ -50,7 +50,25 @@ _DIVISION_KINDS_TYPED_BY_N = ('poem', 'act')
 _DIVISION_KINDS_BY_TYPE = {_DIVISION_TYPES_BY_KIND[kind]: kind for kind in _NUMBERED_DIVISION_KINDS}
 _BLOCK_TYPES_BY_TAG = {'head': 'TITL', 'speaker': 'TITL', 'l': 'VERS', 'p': 'PARA'}
 _BLOCK_INSIDE_A_PARAGRAPH_TYPES_BY_TAG = {'l': 'VERS', 'lg': 'LGRP', 'p': 'PARA'}
-_LEFT_OUT_BETWEEN_PARTS_TAGS = ('milestone', 'lb', 'pb')
+_TAGS_WITHOUT_TEXT_BETWEEN_PARTS = ('milestone', 'lb', 'pb')
+#: Citations count by these where no division of the edition holds the unit, Lewis & Short's links among them
+_MILESTONE_UNITS_KEPT = ('section', 'chapter')
+#: Left out like a page break
+_MILESTONE_UNITS_OF_A_PRINT_A_MANUSCRIPT_OR_PERSEUS = ('card', 'line', 'loebline', 'carte', 'mspage', 'volume', 'para')
+_MILESTONE_UNITS_WHOSE_N_IS_A_NAME = ('tale', 'meter')
+#: Each numbers a work or a few, so it waits for their own steps
+_MILESTONE_UNITS_OF_A_SECOND_NUMBERING = ('paragraph', 'vulgate-letter', 'fragment', 'alt', 'alt_poem_line',
+                                          'chapter_alt', 'alt_line', 'alt_section', 'chapter2', 'alt_letter',
+                                          'oldbooknum', 'oldbook')
+#: Suetonius's next life's book at the end of a life, an act B and a book of fragments
+_MILESTONE_UNITS_THAT_NUMBER_NO_UNIT_OF_THE_EDITION = ('Book', 'act', 'book')
+_MILESTONE_UNITS_LEFT_OUT = (*_MILESTONE_UNITS_OF_A_PRINT_A_MANUSCRIPT_OR_PERSEUS, *_MILESTONE_UNITS_WHOSE_N_IS_A_NAME,
+                             *_MILESTONE_UNITS_OF_A_SECOND_NUMBERING,
+                             *_MILESTONE_UNITS_THAT_NUMBER_NO_UNIT_OF_THE_EDITION)
+#: Plautus's and Terence's old count of lines by act and scene, which citations use
+_LINE_BREAK_EDS_KEPT_AS_LINES = ('actscene',)
+#: The Cistellaria's four repeat the n of the verse after each
+_LINE_BREAK_EDS_LEFT_OUT = ('TLN',)
 _TITLE_PAGE_TAGS = ('head', 'docAuthor')
 _QUOTATIONS_READ_THROUGH_TAGS = ('quote', 'cit')
 _TAGS_OF_A_DIVISION_S_OWN_TEXT = ('l', 'lg', 'sp', 'p', *_QUOTATIONS_READ_THROUGH_TAGS)
@@ -87,8 +105,8 @@ _QUOTATION_TAGS = ('q', 'said')
 _TAGS_RENDERED_BY_THEIR_REND = (*_TYPOGRAPHY_TAGS, *_QUOTATION_TAGS, 'quote', 'num', *_CODE_SWITCH_FOREIGN_TAGS)
 _CITATION_TAGS = ('cit',)
 _SOURCE_TAGS = ('bibl',)
-_READ_EACH_IN_ITS_OWN_WAY_TAGS = ('choice', 'abbr', 'lb', 'gap', 'note', *_CITATION_TAGS, *_SOURCE_TAGS)
-_LEFT_OUT_TAGS = ('milestone', 'pb', 'space')
+_READ_EACH_IN_ITS_OWN_WAY_TAGS = ('choice', 'abbr', 'lb', 'milestone', 'gap', 'note', *_CITATION_TAGS, *_SOURCE_TAGS)
+_LEFT_OUT_TAGS = ('pb', 'space')
 #: A note may be in any language, and a heading in a language that isn't read becomes a note
 _READ_IN_ANY_LANGUAGE_TAGS = ('head', 'note')
 _LABEL_TAGS = ('label',)
@@ -98,7 +116,7 @@ _DATELINE_REND = 'dateline'
 _INLINE_TAGS = (*_READ_AS_TEXT_TAGS, *_QUOTATION_TAGS, *_READ_EACH_IN_ITS_OWN_WAY_TAGS, *_LEFT_OUT_TAGS, *_LABEL_TAGS)
 _INLINE_TAGS_OF_A_PARAGRAPH = (*_INLINE_TAGS, *_BLOCK_INSIDE_A_PARAGRAPH_TYPES_BY_TAG)
 _INLINE_TAGS_BY_TYPE_OF_A_BLOCK_INSIDE_A_PARAGRAPH = {'VERS': _INLINE_TAGS,
-                                                      'LGRP': ('l', 'lg', *_LEFT_OUT_TAGS, 'lb', 'note'),
+                                                      'LGRP': ('l', 'lg', *_LEFT_OUT_TAGS, 'lb', 'milestone', 'note'),
                                                       'PARA': _INLINE_TAGS_OF_A_PARAGRAPH}
 _HOLDERS_OF_A_VERSE_INSIDE_A_PARAGRAPH_TAGS = ('p', *_QUOTATION_TAGS, 'quote', 'lg')
 _HOLDERS_OF_A_PARAGRAPH_INSIDE_A_PARAGRAPH_TAGS = (*_QUOTATION_TAGS, 'quote')
@@ -235,6 +253,20 @@ class SourceOfTheWordsAfter(NamedTuple):
     place: int
 
 
+class Milestone(NamedTuple):
+    """The start of a section, a chapter or a line, in a numbering that the dataset keeps beside the divisions"""
+    unit: str
+    n: str
+
+
+class MilestoneInABlock(NamedTuple):
+    """A milestone in a block's text, or right before or after it: a place in one of its pieces, or after its last"""
+    unit: str
+    n: str
+    piece: int
+    place: int
+
+
 class EndOfAnOpener(NamedTuple):
     """Where an opener ends in a paragraph's text: a place in one of the paragraph's pieces"""
     piece: int
@@ -341,6 +373,7 @@ class TextBlock(NamedTuple):
     indents: Tuple[Indent, ...] = ()
     ends_of_openers: Tuple[EndOfAnOpener, ...] = ()
     speakers_names: Tuple[SpeakersName, ...] = ()
+    milestones: Tuple[MilestoneInABlock, ...] = ()
 
     @property
     def name(self) -> str:
@@ -424,6 +457,7 @@ class _MarkedText(NamedTuple):
     rendition_typed_with_characters: str | None = None
     source_of_the_words_after: str | None = None
     ends_an_opener: bool = False
+    milestone_after: Milestone | None = None
 
 
 class _QuotationChains(NamedTuple):
@@ -513,6 +547,7 @@ class _JoinedText(NamedTuple):
     edges_of_nested_blocks: Tuple[_PlacedEdgeOfANestedBlock, ...]
     edges_of_indents: Tuple[_PlacedEdgeOfAnIndent, ...]
     ends_of_openers: Tuple[EndOfAnOpener, ...]
+    milestones: Tuple[MilestoneInABlock, ...]
 
 
 def read_edition(root: ET.Element, cited_division_subtypes: Tuple[str, ...], types_by_n: Dict[str, str],
@@ -540,7 +575,7 @@ def _without_the_title_page(children: List[ET.Element]) -> List[ET.Element]:
     """Returns the edition's children without its headings and its author's name before its first part, both in its
     header too"""
     first_part = next((position for position, child in enumerate(children)
-                       if _tag(child) not in (*_TITLE_PAGE_TAGS, *_LEFT_OUT_BETWEEN_PARTS_TAGS)), len(children))
+                       if _tag(child) not in (*_TITLE_PAGE_TAGS, *_TAGS_WITHOUT_TEXT_BETWEEN_PARTS)), len(children))
     return [child for child in children[:first_part] if _tag(child) not in _TITLE_PAGE_TAGS] + children[first_part:]
 
 
@@ -681,6 +716,12 @@ def _division(element: ET.Element, kind: str, where: str, cited: Tuple[str, ...]
         cited = cited + (n,) if subtype in cited_division_subtypes else cited
     else:
         where = f"{where} > {kind}"
+    milestone_of_its_own_unit = next((inner for inner in _elements_outside_notes(element)
+                                      if _tag(inner) == 'milestone' and inner.get('unit') == subtype), None)
+    if subtype in _MILESTONE_UNITS_KEPT and milestone_of_its_own_unit is not None:
+        raise ValueError(f"{where} holds <milestone unit=\"{subtype}\" "
+                         f"n=\"{milestone_of_its_own_unit.get('n') or ''}\">, but a {subtype} can't hold the start of "
+                         f"another {subtype}.")
     typ = ((types_by_n.get(n or '') if kind in _DIVISION_KINDS_TYPED_BY_N else None)
            or _POEM_TYPES_BY_FOLDED_SUBTYPE.get(subtype) or _DIVISION_TYPES_BY_KIND[kind])
     language = _language_of_a_code_switch(element, in_a_code_switch, where)
@@ -757,6 +798,7 @@ def _parts_and_notes(children: List[ET.Element], holder: str, where: str, cited:
     quoted_parts: List[QuotedParts | None] = []
     whens_of_the_letter_s_dateline: List[str] = []
     places_of_the_speeches_that_end_a_paragraph: Set[int] = set()
+    milestones_by_the_number_of_parts_before: Dict[int, List[Milestone]] = {}
 
     def read(child: ET.Element, child_in_a_code_switch: bool, child_in_greek: bool):
         tag = _tag(child)
@@ -812,6 +854,16 @@ def _parts_and_notes(children: List[ET.Element], holder: str, where: str, cited:
             lost_passages_before_the_first_block.clear()
         elif tag in _QUOTATIONS_READ_THROUGH_TAGS:
             read_through(child, child_in_a_code_switch, child_in_greek)
+        elif tag == 'milestone':
+            keep_for_the_next_part(_kept_milestone(child, where))
+        elif tag == 'lb':
+            keep_for_the_next_part(_kept_milestone_of_a_line_break(child, where))
+
+    def keep_for_the_next_part(milestone: Milestone | None):
+        parts_before_once_the_title_is_first = len(parts) + len(title_elements[:1])
+        if milestone is not None:
+            milestones_by_the_number_of_parts_before.setdefault(parts_before_once_the_title_is_first, []).append(
+                milestone)
 
     def add_the_parts_of_a_paragraph(parts_of_the_paragraph: List[Union[TextBlock, Division]]):
         parts.extend(parts_of_the_paragraph)
@@ -886,11 +938,56 @@ def _parts_and_notes(children: List[ET.Element], holder: str, where: str, cited:
                                cast(TextBlock, first_said).reference
                                if title_takes_the_first_block_s_reference else None,
                                is_a_letter_s_title=holder == 'letter'))
+    for parts_before, milestones in milestones_by_the_number_of_parts_before.items():
+        if parts_before < len(parts):
+            parts[parts_before] = _with_milestones_at_the_start(parts[parts_before], milestones)
+        else:
+            parts[-1] = _with_milestones_at_the_end(cast(TextBlock, parts[-1]), milestones)
     places_after_the_title = len(title_elements[:1])
     return _PartsAndNotes(tuple(parts), tuple(notes), tuple(notes_to_check_against_the_page), tuple(
         each._replace(first_part=each.first_part + places_after_the_title,
                       last_part=each.last_part + places_after_the_title)
         for each in quoted_parts if each is not None), tuple(whens_of_the_letter_s_dateline))
+
+
+def _with_milestones_at_the_start(part: Union[Division, TextBlock], milestones: List[Milestone]
+                                  ) -> Union[Division, TextBlock]:
+    if isinstance(part, Division):
+        return part._replace(parts=(_with_milestones_at_the_start(part.parts[0], milestones), *part.parts[1:]))
+    return part._replace(milestones=_placed_at(milestones, 0, 0) + part.milestones)
+
+
+def _with_milestones_at_the_end(block: TextBlock, milestones: List[Milestone]) -> TextBlock:
+    return block._replace(milestones=block.milestones + _placed_at(milestones, len(block.pieces), 0))
+
+
+def _placed_at(milestones: List[Milestone], piece: int, place: int) -> Tuple[MilestoneInABlock, ...]:
+    return tuple(MilestoneInABlock(milestone.unit, milestone.n, piece, place) for milestone in milestones)
+
+
+def _kept_milestone(milestone: ET.Element, where: str) -> Milestone | None:
+    """Returns the unit and the n of a <milestone>, where the dataset keeps its numbering. Raises on a unit in none of
+    the walker's lists"""
+    unit = milestone.get('unit') or ''
+    if unit not in (*_MILESTONE_UNITS_KEPT, *_MILESTONE_UNITS_LEFT_OUT):
+        raise ValueError(f"{where} holds <milestone unit=\"{unit}\">, a unit in none of the walker's lists.")
+    return _milestone_numbered_by(milestone, unit, where) if unit in _MILESTONE_UNITS_KEPT else None
+
+
+def _kept_milestone_of_a_line_break(line_break: ET.Element, where: str) -> Milestone | None:
+    """Returns the line and its n where an <lb> starts one of the old count by act and scene. Raises on an ed in none
+    of the walker's lists"""
+    ed = line_break.get('ed')
+    if ed is not None and ed not in (*_LINE_BREAK_EDS_KEPT_AS_LINES, *_LINE_BREAK_EDS_LEFT_OUT):
+        raise ValueError(f"{where} holds <lb ed=\"{ed}\">, an ed in none of the walker's lists.")
+    return _milestone_numbered_by(line_break, 'line', where) if ed in _LINE_BREAK_EDS_KEPT_AS_LINES else None
+
+
+def _milestone_numbered_by(element: ET.Element, unit: str, where: str) -> Milestone:
+    n = element.get('n')
+    if not n:
+        raise ValueError(f"A {unit}'s <{_tag(element)}> in {where} has no n.")
+    return Milestone(unit, n)
 
 
 def _holds_paragraphs_of_sections(children: List[ET.Element], holder: str) -> bool:
@@ -968,6 +1065,8 @@ def _paragraph_and_its_speeches(paragraph: ET.Element, where: str, cited: Tuple[
     starts_with_a_speech = bool(speeches) and all(_is_white_space(piece) for piece in words_before)
     if starts_with_a_speech and lost_passages_before:
         raise _lost_passage_of_no_block(where)
+    if starts_with_a_speech:
+        speeches[0] = speeches[0]._replace(label=[*_milestones_among(words_before), *speeches[0].label])
     parts: List[Union[TextBlock, Division]] = []
     if not starts_with_a_speech:
         parts.append(_text_block('PARA', read._replace(pieces=words_before), lost_passages_before, in_a_code_switch,
@@ -1026,6 +1125,10 @@ def _can_hold_a_speaker_s_label(element: ET.Element, paragraph: ET.Element) -> b
     is_straight_in_the_paragraph = any(child is element for child in paragraph)
     return element is paragraph or is_straight_in_the_paragraph and (
             _is_a_said_that_names_the_speaker(element) or _tag(element) == 'quote' and not element.get('rend'))
+
+
+def _milestones_among(pieces: _InlinePieces) -> _InlinePieces:
+    return [piece for piece in pieces if isinstance(piece, _MarkedText) and piece.milestone_after is not None]
 
 
 def _is_white_space(piece: _InlinePiece) -> bool:
@@ -1132,7 +1235,8 @@ def _text_block(typ: str, block: _PiecesOfABlock, lost_passages_before: Tuple[Lo
     return TextBlock(typ, block.n, block.reference, joined.pieces, block.is_deleted, joined.notes, marks, numerals,
                      expansions, joined.added_quotation_marks, regularized_spellings, notes_to_check_against_the_page,
                      misprints, code_switches, renditions, work_titles, dates, citations,
-                     joined.sources_of_the_words_after, nested_blocks, indents, joined.ends_of_openers, speakers_names)
+                     joined.sources_of_the_words_after, nested_blocks, indents, joined.ends_of_openers, speakers_names,
+                     joined.milestones)
 
 
 def _inline_of_a_block(element: ET.Element, read: ET.Element, where: str, tags: Tuple[str, ...],
@@ -1490,9 +1594,9 @@ def _whole_deletion(element: ET.Element) -> ET.Element | None:
 
 def _inline(element: ET.Element, where: str, tags: Tuple[str, ...], chains: _QuotationChains,
             in_a_code_switch: bool) -> _InlinePieces:
-    """Returns the element's text, with its lost passages and its notes where they are, the elements that mark its
-    parts and the code-switches that hold them. Raises on any element that isn't one of tags, on typography whose
-    rend isn't read, and on an element in a language that isn't read yet.
+    """Returns the element's text, with its lost passages, its notes and its milestones where they are, the elements
+    that mark its parts and the code-switches that hold them. Raises on any element that isn't one of tags, on
+    typography whose rend isn't read, and on an element in a language that isn't read yet.
     A line break separates two words, a page break joins the text around it, an abbreviation is read as printed,
     without its expansion, and so is a word without the regularized spelling beside it, a misprint is read as its
     correction, and a quotation has the places of the marks that open and close its chain."""
@@ -1572,7 +1676,9 @@ def _inline(element: ET.Element, where: str, tags: Tuple[str, ...], chains: _Quo
         elif tag in _BLOCK_INSIDE_A_PARAGRAPH_TYPES_BY_TAG:
             read = _inline_of_a_block_inside_a_paragraph(child, where, chains, read_in_a_code_switch)
         elif tag == 'lb':
-            read = [_MarkedText(' ')]
+            read = [_MarkedText(' '), _MarkedText('', milestone_after=_kept_milestone_of_a_line_break(child, where))]
+        elif tag == 'milestone':
+            read = [_MarkedText('', milestone_after=_kept_milestone(child, where))]
         elif tag == 'gap':
             read = [_lost_passage(child, where)]
         elif tag == 'note':
@@ -1827,6 +1933,7 @@ def _joined(inline_pieces: _InlinePieces) -> _JoinedText:
     edges_of_nested_blocks: List[_PlacedEdgeOfANestedBlock] = []
     edges_of_indents: List[_PlacedEdgeOfAnIndent] = []
     ends_of_openers: List[EndOfAnOpener] = []
+    milestones: List[MilestoneInABlock] = []
     for position, inline_piece in enumerate(inline_pieces):
         last = joined[-1] if joined else None
         if isinstance(inline_piece, _InlineNote):
@@ -1857,6 +1964,9 @@ def _joined(inline_pieces: _InlinePieces) -> _JoinedText:
             sources_of_the_words_after.append(SourceOfTheWordsAfter(source_of_the_words_after, piece, place))
         if isinstance(inline_piece, _MarkedText) and inline_piece.ends_an_opener:
             ends_of_openers.append(EndOfAnOpener(*_place_of_an_edge(joined, starts=True)))
+        milestone = inline_piece.milestone_after if isinstance(inline_piece, _MarkedText) else None
+        if milestone is not None:
+            milestones.append(MilestoneInABlock(milestone.unit, milestone.n, *_place_of_an_edge(joined, starts=True)))
         if isinstance(inline_piece, _MarkedText) and inline_piece.text:
             index, end = len(joined) - 1, len(cast(str, joined[-1]))
             for element in inline_piece.marking:
@@ -1877,7 +1987,7 @@ def _joined(inline_pieces: _InlinePieces) -> _JoinedText:
                        tuple(added_quotation_marks), tuple(texts_and_shapes_of_notes_to_check_against_the_page),
                        _ranges(ranges_by_code_switch_id_and_piece), tuple(renditions_typed_with_characters),
                        tuple(sources_of_the_words_after), tuple(edges_of_nested_blocks), tuple(edges_of_indents),
-                       tuple(ends_of_openers))
+                       tuple(ends_of_openers), tuple(milestones))
 
 
 def _place_of_an_edge(joined: List[Union[str, LostPassage]], starts: bool) -> Tuple[int, int]:
@@ -1957,6 +2067,12 @@ def _shapes_to_check_against_the_page(note: ET.Element) -> Tuple[str, ...]:
 
 
 def _note_text(note: ET.Element, where: str) -> str:
+    kept_milestone_inside_the_note = next((milestone for milestone in note.iter(f'{_TEI}milestone')
+                                           if _kept_milestone(milestone, where) is not None), None)
+    if kept_milestone_inside_the_note is not None:
+        unit = kept_milestone_inside_the_note.get('unit')
+        raise ValueError(f"{where} holds a note with <milestone unit=\"{unit}\" "
+                         f"n=\"{kept_milestone_inside_the_note.get('n')}\">, but a {unit} can't start inside a note.")
     text = ''.join(_texts_in_greek_script(note, where)).strip()
     if not text:
         raise ValueError(f"{where} holds an empty note, which the edition should fill or leave out.")

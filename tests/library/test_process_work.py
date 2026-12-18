@@ -1161,7 +1161,7 @@ def test_acts_of_scenes_of_speeches_cited_by_line_with_an_omitted_passage_and_a_
         ("jam", "2"), ("est", "2"), ("levis", "2"), (".", "2"), ("Fictor", "3"), ("et", "3"), ("jacere", "3"),
         (".", "3")]
     assert _rows(tmp_path / "work_content_supplementary.csv", "workId") == [
-        ("EDIT", 0, 13, 13, "deletion"), ("GAP", 0, 3, 3, "omitted")]
+        ("EDIT", 0, 13, 13, "deletion"), ("GAP", 0, 3, 3, "omitted"), ("MLST", 0, 7, 7, "line 5")]
 
 
 _COMOEDIA = """<TEI xmlns="http://www.tei-c.org/ns/1.0">
@@ -3019,6 +3019,75 @@ def test_a_deletion_in_a_misprint_s_correction_is_written_with_the_edit_rows_of_
     assert _rows(tmp_path / "work_content_supplementary.csv", "workId") == [
         ("EDIT", 0, 6, 6, "deletion"), ("EDIT", 1, 6, 7, "misprint habuit;"),
         ("EDIT", 2, 11, 11, "deletion"), ("EDIT", 3, 11, 11, "misprint cos")]
+
+
+_LIBER_SECTIONUM = _edition_of(_division(
+    "book", "2", '<p>Contra gravis. <milestone unit="section" n="3"/><milestone unit="section" n="4"/>Mali etiam '
+                 '<milestone unit="section" n="5"/><gap reason="lost"/> est. <milestone unit="card" n="2"/>'
+                 '<milestone unit="chapter" n="2"/></p><p>Pessimum est.</p>'))
+
+
+def test_a_milestone_gets_an_mlst_row_over_the_first_token_after_it_a_lost_passage_too_or_else_the_next_block_s_first(
+        monkeypatch, tmp_path):
+    work = _CARMEN_WORK._replace(cited_division_subtypes=('book',))
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+
+    process_work.process_verse(_LIBER_SECTIONUM, tmp_path, work)
+    process_work.validate_csv_files(_LIBER_SECTIONUM, tmp_path, work)
+
+    assert [word for word, _ in _references(tmp_path)] == [
+        "Contra", "gravis", ".", "Mali", "etiam", "", "est", ".", "Pessimum", "est", "."]
+    assert _rows(tmp_path / "work_content_supplementary.csv", "workId") == [
+        ("GAP", 0, 5, 5, "lost"), ("MLST", 0, 3, 3, "section 3"), ("MLST", 1, 3, 3, "section 4"),
+        ("MLST", 2, 5, 5, "section 5"), ("MLST", 3, 8, 8, "chapter 2")]
+
+
+_FABULA_LINEARUM = _edition_of(_division("act", "1", _division(
+    "scene", "1", '<sp><speaker>Mercvrivs</speaker><lb ed="actscene" n="275"/><l n="277">Perge, Nox, ut '
+                  '<lb ed="actscene" n="276"/>occepisti.</l><lb ed="actscene" n="277"/></sp>'
+                  '<sp><speaker>Sosia</speaker><l n="278">Optume.</l></sp>')))
+
+
+def test_a_line_of_the_old_count_gets_an_mlst_row_over_the_first_word_after_it_and_after_a_speech_the_next_speaker_s(
+        monkeypatch, tmp_path):
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+
+    process_work.process_verse(_FABULA_LINEARUM, tmp_path, _FABULA_WORK)
+    process_work.validate_csv_files(_FABULA_LINEARUM, tmp_path, _FABULA_WORK)
+
+    assert [word for word, _ in _references(tmp_path)] == [
+        "Mercvrivs", "Perge", ",", "Nox", ",", "ut", "occepisti", ".", "Sosia", "Optume", "."]
+    assert _rows(tmp_path / "work_content_supplementary.csv", "workId") == [
+        ("MLST", 0, 1, 1, "line 275"), ("MLST", 1, 6, 6, "line 276"), ("MLST", 2, 8, 8, "line 277")]
+
+
+def test_a_milestone_after_the_edition_s_last_token_gets_no_row(monkeypatch, tmp_path):
+    xml = _edition_of(_division("book", "1", '<p>Roma est.<milestone unit="section" n="2"/></p>'))
+    work = _CARMEN_WORK._replace(cited_division_subtypes=('book',))
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+
+    process_work.process_verse(xml, tmp_path, work)
+    process_work.validate_csv_files(xml, tmp_path, work)
+
+    assert _rows(tmp_path / "work_content_supplementary.csv", "workId") == []
+
+
+def test_a_section_s_milestone_inside_a_note_raises_and_names_the_note_even_in_a_division_of_its_unit(
+        monkeypatch, tmp_path):
+    xml = _edition_of(_division("section", "8", '<p>qui consularem<note><milestone unit="section" n="9"/>consularem '
+                                                'codd.</note> imperium.</p>')
+                      + _division("section", "9", '<p>Roma est.</p>'))
+    work = _CARMEN_WORK._replace(cited_division_subtypes=('section',))
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+
+    with pytest.raises(ValueError, match="^" + re.escape(
+            "the edition > section 8 > p holds a note with <milestone unit=\"section\" n=\"9\">, but a section can't "
+            "start inside a note.") + "$"):
+        process_work.process_verse(xml, tmp_path, work)
 
 
 def test_names_unclear_letters_words_tagged_as_words_and_blank_spaces_are_written_and_checked_as_their_text(

@@ -244,3 +244,11 @@ and its `val` holds, by its `typ`, one of these:
   `regularization aer` over `aër`, a spelling that the edition regularizes,
   and `misprint Exempium` over `exemplum`, the correction beside the edition's misprint.
   So `val` starts with one of six words, and whatever follows its first space is a reading.
+* `MLST`: the start of a unit of a numbering beside the divisions, over the first token after its milestone,
+  a lost passage's too:
+  `section` or `chapter`, a space and the milestone's n (`section 2`, `chapter 18`, `section 1a`),
+  never inside a division of its own unit or inside a note,
+  and `line`, a space and its n, for a line of Plautus's or Terence's old count by act and scene (`line 15`).
+  The n is the edition's text, like a division's `editionLabel`.
+  A milestone with no token after it in its block is over the first token of the next block,
+  so several rows can share a token, and one after the edition's last token has no row.
