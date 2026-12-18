@@ -215,11 +215,8 @@ and its `val` holds, by its `typ`, one of these:
 * `NOTE`: a note's text, over the words of its lemma
   or else over its block, the innermost verse, line group or paragraph around it;
   a division's note, or its heading in English or another language that isn't read, over the division;
-  a letter's dateline, where and when the editor dates the letter, over the letter,
-  with nothing for a lost passage in it;
-  and the producer's words for what the editor marks, over its tokens:
-  `added by the editor`, `marked for deletion`, `corrected by the editor`, `sic`,
-  `regularized as …` and `printed as …`.
+  and a letter's dateline, where and when the editor dates the letter, over the letter,
+  with nothing for a lost passage in it.
 * `GAP`: the reason why a passage is lost, `lost` or `omitted`, over its token, which has no word.
 * `LANG`: the language of a code-switch, over its tokens:
   `grc` for Greek and `xpu-Latn` for Punic in Latin letters.
@@ -241,3 +238,9 @@ and its `val` holds, by its `typ`, one of these:
   with the marks and signs that belong to the blocks at its edges,
   so that it covers every token of the rows inside it.
   One straight in a division covers the verses and paragraphs inside it.
+* `EDIT`: what the editor marks, over its tokens:
+  `addition`, `deletion`, `correction` or `sic`, a verse or a paragraph marked for deletion as a whole among them;
+  and the other reading of a `<choice>`, after a space:
+  `regularization aer` over `aër`, a spelling that the edition regularizes,
+  and `misprint Exempium` over `exemplum`, the correction beside the edition's misprint.
+  So `val` starts with one of six words, and whatever follows its first space is a reading.

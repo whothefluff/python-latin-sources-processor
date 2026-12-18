@@ -417,7 +417,7 @@ def test_a_poem_ends_at_the_last_token_of_its_last_verse(monkeypatch, tmp_path):
     subdivisions = pd.read_csv(tmp_path / "work_content_subdivisions.csv")
     assert list(zip(subdivisions["typ"], subdivisions["fromIndex"], subdivisions["toIndex"])) == [
         ("BOOK", 0, 14), ("POEM", 0, 14), ("VERS", 0, 4), ("VERS", 5, 9), ("VERS", 10, 14)]
-    assert _rows(tmp_path / "work_content_supplementary.csv", "workId") == [("NOTE", 0, 10, 14, "marked for deletion")]
+    assert _rows(tmp_path / "work_content_supplementary.csv", "workId") == [("EDIT", 0, 10, 14, "deletion")]
 
 
 _STRUCTURES = """<TEI xmlns="http://www.tei-c.org/ns/1.0">
@@ -649,7 +649,7 @@ def test_the_producer_and_its_checks_convert_greek_in_beta_code_to_greek_script(
         (26, ",", 4), (27, "et", 1), (28, "σάρκεσἐκ", 6), (29, "τῆς", 6), (30, "“", 4), (31, "Ὄλυμπον", 6),
         (32, "”", 4), (33, "et", 1), (34, "ἡ", 6), (35, "ᾱ", 6), (36, "mihi", 1)]
     assert [row for row in supplementary if row[2] in range(19, 37)] == [
-        ["NOTE", 0, 28, 28, "added by the editor"], ["LANG", 4, 20, 25, "grc"], ["LANG", 5, 28, 29, "grc"],
+        ["EDIT", 0, 28, 28, "addition"], ["LANG", 4, 20, 25, "grc"], ["LANG", 5, 28, 29, "grc"],
         ["LANG", 6, 30, 32, "grc"], ["LANG", 7, 34, 35, "grc"]]
     process_work.validate_csv_files(_BETA_CODE, tmp_path, _GRAECA_WORK)
 
@@ -719,7 +719,7 @@ def test_a_greek_heading_in_a_row_is_part_of_its_division_s_title_under_its_lang
            :2] == [("BOOK", "Paradoxon secundum ὅτι “αὐτάρκης” ἡ ἀρετὴ In quo virtus sit.", 0, 19),
                    ("TITL", "Paradoxon secundum ὅτι “αὐτάρκης” ἡ ἀρετὴ In quo virtus sit.", 0, 12)]
     assert pd.read_csv(tmp_path / "work_content_supplementary.csv").drop(columns="workId").values.tolist() == [
-        ["NOTE", 0, 8, 12, "marked for deletion"], ["LANG", 0, 2, 7, "grc"]]
+        ["EDIT", 0, 8, 12, "deletion"], ["LANG", 0, 2, 7, "grc"]]
     process_work.validate_csv_files(_PARADOXA, tmp_path, work)
 
 
@@ -770,15 +770,15 @@ def test_books_of_chapters_of_sections_of_paragraphs_with_additions_and_lost_pas
         (".", "1.1.1"), ("Et", "1.1.2"), ("jam", "1.1.2"), ("", "1.1.2"), ("est", "1.1.2"), (".", "1.1.2")]
 
 
-def test_an_addition_gets_a_note_over_the_tokens_that_it_is_part_of(monkeypatch, tmp_path):
+def test_an_addition_gets_an_edit_row_over_the_tokens_that_it_is_part_of(monkeypatch, tmp_path):
     _morpheus(monkeypatch, _CARMEN_ANALYSES)
     _macronizer_echoes(monkeypatch)
 
     process_work.process_verse(_COMMENTARIUS, tmp_path, _COMMENTARIUS_WORK)
 
     assert pd.read_csv(tmp_path / "work_content_supplementary.csv").drop(columns="workId").values.tolist() == [
-        ["NOTE", 0, 3, 3, "added by the editor"], ["NOTE", 1, 4, 4, "added by the editor"], ["GAP", 0, 9, 9, "lost"],
-        ["NOTE", 2, 7, 7, "added by the editor"]]
+        ["EDIT", 0, 3, 3, "addition"], ["EDIT", 1, 4, 4, "addition"], ["GAP", 0, 9, 9, "lost"],
+        ["EDIT", 2, 7, 7, "addition"]]
 
 
 _NUMERI = """<TEI xmlns="http://www.tei-c.org/ns/1.0">
@@ -879,7 +879,7 @@ _EMENDATA = """<TEI xmlns="http://www.tei-c.org/ns/1.0">
 </TEI>"""
 
 
-def test_sic_and_a_correction_of_the_editors_get_a_note_over_their_tokens(monkeypatch, tmp_path):
+def test_sic_and_a_correction_of_the_editors_get_an_edit_row_over_their_tokens(monkeypatch, tmp_path):
     _morpheus(monkeypatch, _CARMEN_ANALYSES)
     _macronizer_echoes(monkeypatch)
 
@@ -887,7 +887,7 @@ def test_sic_and_a_correction_of_the_editors_get_a_note_over_their_tokens(monkey
     process_work.validate_csv_files(_EMENDATA, tmp_path, _CARMEN_WORK)
 
     assert _rows(tmp_path / "work_content_supplementary.csv", "workId") == [
-        ("NOTE", 0, 1, 2, "sic"), ("NOTE", 1, 5, 5, "corrected by the editor")]
+        ("EDIT", 0, 1, 2, "sic"), ("EDIT", 1, 5, 5, "correction")]
 
 
 _APPARATUS = """<TEI xmlns="http://www.tei-c.org/ns/1.0">
@@ -1161,7 +1161,7 @@ def test_acts_of_scenes_of_speeches_cited_by_line_with_an_omitted_passage_and_a_
         ("jam", "2"), ("est", "2"), ("levis", "2"), (".", "2"), ("Fictor", "3"), ("et", "3"), ("jacere", "3"),
         (".", "3")]
     assert _rows(tmp_path / "work_content_supplementary.csv", "workId") == [
-        ("GAP", 0, 3, 3, "omitted"), ("NOTE", 0, 13, 13, "marked for deletion")]
+        ("EDIT", 0, 13, 13, "deletion"), ("GAP", 0, 3, 3, "omitted")]
 
 
 _COMOEDIA = """<TEI xmlns="http://www.tei-c.org/ns/1.0">
@@ -2913,7 +2913,8 @@ def test_the_name_in_a_speaker_s_label_with_other_letters_than_its_expansion_or_
         process_work.process_verse(xml, tmp_path, work)
 
 
-def test_a_regularized_word_outside_a_choice_gets_no_note_and_an_ellipsis_is_an_omitted_passage(monkeypatch, tmp_path):
+def test_a_regularized_word_outside_a_choice_gets_no_edit_row_and_an_ellipsis_is_an_omitted_passage(monkeypatch,
+                                                                                                    tmp_path):
     xml = _edition_of(_division("section", "1", '<p><reg>Roma</reg> est, <gap reason="ellipsis"/></p>'))
     work = _CARMEN_WORK._replace(cited_division_subtypes=('section',))
     _morpheus(monkeypatch, {})
@@ -2926,7 +2927,8 @@ def test_a_regularized_word_outside_a_choice_gets_no_note_and_an_ellipsis_is_an_
     assert _rows(tmp_path / "work_content_supplementary.csv", "workId") == [("GAP", 0, 3, 3, "omitted")]
 
 
-def test_a_choice_of_two_spellings_is_written_as_printed_with_a_note_for_the_regularized_one(monkeypatch, tmp_path):
+def test_a_choice_of_two_spellings_is_written_as_printed_with_an_edit_row_for_the_regularized_one(monkeypatch,
+                                                                                                   tmp_path):
     xml = _edition_of(_division("book", "3", '<l n="234">nec calor est quisquam, cui non sit mixtus et <choice>'
                                              '<reg>aer</reg><orig>aër</orig></choice>;</l>'))
     work = _CARMEN_WORK._replace(cited_division_subtypes=('book',))
@@ -2938,10 +2940,10 @@ def test_a_choice_of_two_spellings_is_written_as_printed_with_a_note_for_the_reg
 
     assert _references(tmp_path) == [(word, "3.234") for word in (
         "nec", "calor", "est", "quisquam", ",", "cui", "non", "sit", "mixtus", "et", "aër", ";")]
-    assert _rows(tmp_path / "work_content_supplementary.csv", "workId") == [("NOTE", 0, 10, 10, "regularized as aer")]
+    assert _rows(tmp_path / "work_content_supplementary.csv", "workId") == [("EDIT", 0, 10, 10, "regularization aer")]
 
 
-def test_the_notes_of_an_addition_and_of_a_regularized_spelling_after_a_lost_passage_are_over_their_own_tokens(
+def test_the_edit_rows_of_an_addition_and_of_a_regularized_spelling_after_a_lost_passage_are_over_their_own_tokens(
         monkeypatch, tmp_path):
     xml = _edition_of(_division("book", "3", '<l n="1">Roma levis <gap reason="lost"/> <add>est</add> <choice>'
                                              '<reg>aer</reg><orig>aër</orig></choice>.</l>'))
@@ -2954,10 +2956,10 @@ def test_the_notes_of_an_addition_and_of_a_regularized_spelling_after_a_lost_pas
 
     assert _references(tmp_path) == [(word, "3.1") for word in ("Roma", "levis", "", "est", "aër", ".")]
     assert _rows(tmp_path / "work_content_supplementary.csv", "workId") == [
-        ("GAP", 0, 2, 2, "lost"), ("NOTE", 0, 3, 3, "added by the editor"), ("NOTE", 1, 4, 4, "regularized as aer")]
+        ("EDIT", 0, 3, 3, "addition"), ("EDIT", 1, 4, 4, "regularization aer"), ("GAP", 0, 2, 2, "lost")]
 
 
-def test_a_choice_of_a_misprint_and_its_correction_is_written_as_corrected_with_a_note_for_the_misprint(
+def test_a_choice_of_a_misprint_and_its_correction_is_written_as_corrected_with_an_edit_row_for_the_misprint(
         monkeypatch, tmp_path):
     xml = _edition_of(_division("section", "3", '<p><choice><sic>Exempium</sic> <corr>exemplum</corr></choice>  '
                                                 'Epicuri referam, <choice><corr>fuit</corr><sic>fruit</sic></choice>.'
@@ -2971,11 +2973,11 @@ def test_a_choice_of_a_misprint_and_its_correction_is_written_as_corrected_with_
 
     assert _references(tmp_path) == [(word, "3") for word in ("exemplum", "Epicuri", "referam", ",", "fuit", ".")]
     assert _rows(tmp_path / "work_content_supplementary.csv", "workId") == [
-        ("NOTE", 0, 0, 0, "printed as Exempium"), ("NOTE", 1, 4, 4, "printed as fruit")]
+        ("EDIT", 0, 0, 0, "misprint Exempium"), ("EDIT", 1, 4, 4, "misprint fruit")]
 
 
-def test_a_misprint_s_note_is_over_each_token_of_its_correction_and_after_a_lost_passage_over_its_own(monkeypatch,
-                                                                                                      tmp_path):
+def test_a_misprint_s_edit_row_is_over_each_token_of_its_correction_and_after_a_lost_passage_over_its_own(
+        monkeypatch, tmp_path):
     xml = _edition_of(
         _division("section", "6", '<p>multa succurrunt, quae dicerentur, <gap reason="lost"/> nisi forte implacabiles '
                                   '<choice> <sic>tfueritis</sic> <corr>fueritis</corr> </choice> implicaverint animos '
@@ -2994,11 +2996,11 @@ def test_a_misprint_s_note_is_over_each_token_of_its_correction_and_after_a_lost
                                    "implacabiles", "fueritis", "implicaverint", "animos", "vestros", ".")),
         *((word, "8") for word in ("concors", "etiam", "regnum", "duobus", "regibus", "fuit", "."))]
     assert _rows(tmp_path / "work_content_supplementary.csv", "workId") == [
-        ("GAP", 0, 6, 6, "lost"), ("NOTE", 0, 10, 10, "printed as tfueritis"),
-        ("NOTE", 1, 20, 21, "printed as fruit.")]
+        ("EDIT", 0, 10, 10, "misprint tfueritis"), ("EDIT", 1, 20, 21, "misprint fruit."),
+        ("GAP", 0, 6, 6, "lost")]
 
 
-def test_a_deletion_in_a_misprint_s_correction_is_written_with_the_notes_of_both(monkeypatch, tmp_path):
+def test_a_deletion_in_a_misprint_s_correction_is_written_with_the_edit_rows_of_both(monkeypatch, tmp_path):
     xml = _edition_of(
         _division("section", "4", '<p>a Marcello ei traditae erant, <choice> <sic>habuit;</sic> '
                                   '<corr><del>habuit</del>:</corr> </choice> postea</p>')
@@ -3015,8 +3017,8 @@ def test_a_deletion_in_a_misprint_s_correction_is_written_with_the_notes_of_both
         *((word, "4") for word in ("a", "Marcello", "ei", "traditae", "erant", ",", "habuit", ":", "postea")),
         *((word, "5") for word in ("tum", "separatim", "eos", "ab", "illis"))]
     assert _rows(tmp_path / "work_content_supplementary.csv", "workId") == [
-        ("NOTE", 0, 6, 6, "marked for deletion"), ("NOTE", 1, 6, 7, "printed as habuit;"),
-        ("NOTE", 2, 11, 11, "marked for deletion"), ("NOTE", 3, 11, 11, "printed as cos")]
+        ("EDIT", 0, 6, 6, "deletion"), ("EDIT", 1, 6, 7, "misprint habuit;"),
+        ("EDIT", 2, 11, 11, "deletion"), ("EDIT", 3, 11, 11, "misprint cos")]
 
 
 def test_names_unclear_letters_words_tagged_as_words_and_blank_spaces_are_written_and_checked_as_their_text(
@@ -3037,7 +3039,7 @@ def test_names_unclear_letters_words_tagged_as_words_and_blank_spaces_are_writte
     assert _rows(tmp_path / "work_content_supplementary.csv", "workId") == []
 
 
-def test_an_addition_that_holds_only_a_lost_passage_gets_no_note(monkeypatch, tmp_path):
+def test_an_addition_that_holds_only_a_lost_passage_gets_no_edit_row(monkeypatch, tmp_path):
     xml = _edition_of(_division("chapter", "31", _division("section", "5", (
         '<p>ut ad illorum <add>\n <gap reason="omitted"/>\n </add> uelut</p>'))))
     work = _CARMEN_WORK._replace(cited_division_subtypes=('chapter', 'section'))
@@ -3121,7 +3123,7 @@ def test_a_note_inside_one_word_that_the_configuration_vouches_for_leaves_its_wo
 
     assert _references(tmp_path) == [(word, "1.21.1") for word in ("et", "summique", "viri", ".")]
     assert _rows(tmp_path / "work_content_supplementary.csv", "workId") == [
-        ("NOTE", 0, 1, 1, "added by the editor"), ("NOTE", 1, 1, 1, "summi summique Muell.")]
+        ("EDIT", 0, 1, 1, "addition"), ("NOTE", 0, 1, 1, "summi summique Muell.")]
 
 
 def test_a_printed_mark_that_code_cant_follow_in_a_verse_that_no_division_holds_counts_in_the_whole_edition(

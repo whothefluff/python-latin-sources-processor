@@ -51,8 +51,7 @@ The script performs the following key functions:
     where no division takes one for its title;
     additions, deletions,
     and, outside a `<choice>`, the edition's sic (`<sic>`) and the editor's corrections (`<corr>`),
-    each with a supplementary note over its tokens
-    ("added by the editor", "marked for deletion", "sic", "corrected by the editor"),
+    each with a supplementary `EDIT` row over its tokens (`addition`, `deletion`, `sic`, `correction`),
     and blocks marked for deletion as a whole;
     and lost passages (`<gap reason="lost">`, `"omitted"` and `"ellipsis"`, which is text left out too,
     so its supplementary entry says omitted) where they are in a block.
@@ -156,10 +155,10 @@ The script performs the following key functions:
     until their editions are fixed.
     A word with a regularized spelling beside it, `<choice><reg>aer</reg><orig>aër</orig></choice>`,
     is read as printed too,
-    and gets a supplementary note over its tokens with the other spelling ("regularized as aer").
+    and gets a supplementary `EDIT` row over its tokens with the other spelling (`regularization aer`).
     A misprint with its correction beside it, `<choice><sic>Exempium</sic> <corr>exemplum</corr></choice>`,
     is read as corrected,
-    and gets a supplementary note over its tokens with the printed spelling ("printed as Exempium").
+    and gets a supplementary `EDIT` row over its tokens with the printed spelling (`misprint Exempium`).
     A work's title in the text, `qui in <title>Oratore</title> tuo`, gets a supplementary `WORK` row over its tokens:
     the URN of the cited work's edition, from the work's `cited_edition_urns_by_idx_of_the_title_s_first_token`,
     or the title's words where it has `None`, for a work outside the corpus.

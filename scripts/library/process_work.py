@@ -69,8 +69,6 @@ CAPITALIZATION_RESET_PUNCTUATION = ".!?:—"
 SENTENCE_TERMINATORS = ".!?"
 _SENTENCE_IDX_BEFORE_THE_FIRST_SENTENCE = -1
 
-_NOTES_BY_EDITORIAL_MARK = {'addition': 'added by the editor', 'deletion': 'marked for deletion',
-                            'correction': 'corrected by the editor', 'sic': 'sic'}
 _WHAT_MAKES_A_NOTE_ONE_TO_CHECK_BY_ITS_SHAPE = {
     'outside any block': 'stands outside any verse, title or paragraph',
     'marginal': 'is marginal by its n, type or place',
@@ -827,7 +825,7 @@ class _Numbering:
     configuration_problems: List[str] = field(default_factory=list)
     supplementary_counts: Dict[str, int] = field(
         default_factory=lambda: {"NOTE": 0, "GAP": 0, "ABBR": 0, "LANG": 0, "WORK": 0, "DATE": 0, "BIBL": 0,
-                                 "REND": 0})
+                                 "REND": 0, "EDIT": 0})
     idxs_in_another_language: Set[int] = field(default_factory=set)
 
     def __post_init__(self):
@@ -910,7 +908,7 @@ class _Numbering:
         places_of_tokens: List[Tuple[int, int]] = []
         positions_in_another_language: Set[int] = set()
         masks_of_the_tokens: List[_CharacterMasks] = []
-        marked: List[Tuple[str, int, int]] = []  # each note over characters of a piece, and its first and last segment
+        edits_with_their_first_and_last_segments: List[Tuple[str, int, int]] = []
         tagged_numeral_positions: Set[int] = set()
         lengths_of_numerals_by_position_of_the_word_that_each_starts: Dict[int, int] = {}
         covered_by_note_index: Dict[int, List[int]] = {}
@@ -932,17 +930,16 @@ class _Numbering:
             renditions_of_the_piece = [rendition for rendition in block.renditions if rendition.piece == index]
             positions_in_another_language.update(len(segments) + position for position, segment
                                                  in enumerate(piece_segments) if segment.is_in_another_language)
-            notes_over_characters_of_the_piece = [
-                *((_NOTES_BY_EDITORIAL_MARK[mark.kind], mark.start, mark.end)
-                  for mark in block.marks if mark.piece == index),
-                *((f"regularized as {spelling.text}", spelling.start, spelling.end)
+            edits_over_characters_of_the_piece = [
+                *((mark.kind, mark.start, mark.end) for mark in block.marks if mark.piece == index),
+                *((f"regularization {spelling.text}", spelling.start, spelling.end)
                   for spelling in block.regularized_spellings if spelling.piece == index),
-                *((f"printed as {misprint.text}", misprint.start, misprint.end)
+                *((f"misprint {misprint.text}", misprint.start, misprint.end)
                   for misprint in block.misprints if misprint.piece == index)]
-            for note, start, end in notes_over_characters_of_the_piece:
+            for edit, start, end in edits_over_characters_of_the_piece:
                 covered = _positions_of_segments_overlapping(piece_segments, start, end, first_position=len(segments))
                 if covered:
-                    marked.append((note, covered[0], covered[-1]))
+                    edits_with_their_first_and_last_segments.append((edit, covered[0], covered[-1]))
             for numeral in (numeral for numeral in block.numerals if numeral.piece == index):
                 word_that_the_numeral_starts = next(
                     (position for position, segment in enumerate(piece_segments)
@@ -1008,13 +1005,13 @@ class _Numbering:
         first, last = self.next_index, self.next_index + len(segments) - 1
         places_of_segments = [None if segment is None else place for segment, place in zip(segments, places_of_tokens)]
         if block.marked_for_deletion:
-            self.add_supplementary("NOTE", first, last, _NOTES_BY_EDITORIAL_MARK['deletion'])
+            self.add_supplementary("EDIT", first, last, 'deletion')
         lost_passages = iter(piece for piece in block.pieces if isinstance(piece, LostPassage))
         for position, segment in enumerate(segments):
             if segment is None:
                 self.add_supplementary("GAP", first + position, first + position, next(lost_passages).reason)
-        for note, from_position, to_position in marked:
-            self.add_supplementary("NOTE", first + from_position, first + to_position, note)
+        for edit, from_position, to_position in edits_with_their_first_and_last_segments:
+            self.add_supplementary("EDIT", first + from_position, first + to_position, edit)
         for code_switch in block.code_switches:
             covered = _positions_from_to(places_of_segments, (code_switch.first_piece, code_switch.start),
                                          (code_switch.last_piece, code_switch.end))
