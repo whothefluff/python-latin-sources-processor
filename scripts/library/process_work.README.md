@@ -183,6 +183,8 @@ The script performs the following key functions:
     A `<bibl>` with text outside a `<cit>` raises, since nothing ties its source to its words.
     A correction that only takes a square bracket out of its misprint raises, unless a deletion holds it:
     the bracket is the print's sign of a deletion, and the edition has no `<del>` for it.
+    A `<choice>` whose `<sic>` and `<corr>` hold the same text raises, inside a deletion or not:
+    a correction that changes nothing can only be the edition's mistake.
     A division's headings in a row, before its first part, are its one title, with a space between each two,
     and a Greek heading is a code-switch in the title.
     An element in Greek (`xml:lang="grc"` or `greek`) or in Punic in Latin letters (`latpunic`) is a code-switch,

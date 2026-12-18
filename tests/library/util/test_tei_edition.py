@@ -1917,7 +1917,7 @@ def test_a_correction_that_only_takes_a_square_bracket_out_of_its_misprint_raise
 
 
 @pytest.mark.parametrize("reading, text, marks, misprint", [
-    ('<choice><sic>tum</sic> <corr>tum</corr></choice>', 'tum', (), Misprint('tum', 0, 11, 14)),
+    ('<choice><sic>turn</sic> <corr>tum</corr></choice>', 'tum', (), Misprint('turn', 0, 11, 14)),
     ('<choice><sic>[prae]</sic> <corr>publice</corr></choice>', 'publice', (), Misprint('[prae]', 0, 11, 18)),
     ('<choice><sic>[cilius</sic> <corr>Icilius</corr></choice>', 'Icilius', (), Misprint('[cilius', 0, 11, 18)),
     ('<choice><sic>[numquam</sic> <corr>nunquam</corr></choice>', 'nunquam', (), Misprint('[numquam', 0, 11, 18)),
@@ -1972,6 +1972,22 @@ def test_a_correction_that_only_takes_a_square_bracket_out_raises_in_a_block_tha
             "the edition > book 4 > p has a correction that only takes a square bracket out of its misprint, in "
             "'forte rem dicitis', which can only be a deletion without its <del>.") + "$"):
         read_edition(edition, _BOOKS, {}, {})
+
+
+@pytest.mark.parametrize("paragraph, words", [
+    ('<p>nisi forte <choice><sic>tum</sic> <corr>tum</corr></choice> dicitis</p>', 'forte tum dicitis'),
+    ('<p>nisi forte <choice><sic>tum</sic> <corr>tum </corr></choice>dicitis</p>', 'forte tum dicitis'),
+    ('<p>nisi forte <del><choice><sic>et</sic> <corr>et</corr></choice> molientem <choice><sic>Hannibalem</sic> '
+     '<corr>Hannibalem</corr></choice></del> dicitis</p>', 'forte et molientem'),
+    ('<p>nisi forte <del><choice><sic>duas</sic> <corr>duas</corr></choice></del> dicitis</p>', 'forte duas dicitis'),
+    ('<p><del>nisi forte <choice><sic>tum</sic> <corr>tum</corr></choice> dicitis</del></p>', 'forte tum dicitis'),
+], ids=["outside a deletion", "with a space at the end of the <corr>", "at each end of a deletion",
+        "alone in a deletion", "in a block that is all one deletion"])
+def test_a_correction_that_changes_nothing_raises_inside_a_deletion_or_not(paragraph, words):
+    with pytest.raises(ValueError, match="^" + re.escape(
+            f"the edition > book 4 > p has a <choice> whose <sic> and <corr> hold the same text, in {words!r}, "
+            f"which can only be the edition's mistake.") + "$"):
+        read_edition(_edition(_book('4', paragraph)), _BOOKS, {}, {})
 
 
 @pytest.mark.parametrize("body, cited, error", [

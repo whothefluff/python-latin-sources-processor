@@ -1179,6 +1179,11 @@ def _text_block(typ: str, block: _PiecesOfABlock, lost_passages_before: Tuple[Lo
     if correction_against_a_letter is not None:
         raise ValueError(f"{where} has a correction that touches a letter outside its <choice>, in "
                          f"{_words_around(correction_against_a_letter)!r}, which can only be the edition's mistake.")
+    correction_that_changes_nothing = _first_correction_that_changes_nothing(joined.pieces, misprints)
+    if correction_that_changes_nothing is not None:
+        raise ValueError(f"{where} has a <choice> whose <sic> and <corr> hold the same text, in "
+                         f"{_words_around(correction_that_changes_nothing)!r}, "
+                         f"which can only be the edition's mistake.")
     marks = tuple(EditorialMark(_EDITORIAL_MARKS_BY_TAG[_tag(marking)], piece, start, end)
                   for marking, piece, start, end in joined.marked_ranges if _tag(marking) in _EDITORIAL_MARKS_BY_TAG)
     bracket_taken_out = _first_correction_that_only_takes_out_a_bracket(joined.pieces, misprints, marks)
@@ -1521,6 +1526,14 @@ def _first_correction_against_a_letter(pieces: Tuple[Union[str, LostPassage], ..
     return next((_CharacterOfAText(text, place_inside) for text, place_inside, place_outside in ends
                  if text[place_inside:place_inside + 1].isalpha() and text[place_outside:place_outside + 1].isalpha()),
                 None)
+
+
+def _first_correction_that_changes_nothing(pieces: Tuple[Union[str, LostPassage], ...],
+                                           misprints: Tuple[Misprint, ...]) -> _CharacterOfAText | None:
+    """Returns the first character of the first correction with the same words as the misprint beside it"""
+    corrections = ((misprint, pieces[misprint.piece]) for misprint in misprints)
+    return next((_CharacterOfAText(text, misprint.start) for misprint, text in corrections
+                 if text[misprint.start:misprint.end].split() == misprint.text.split()), None)
 
 
 def _first_correction_that_only_takes_out_a_bracket(pieces: Tuple[Union[str, LostPassage], ...],
