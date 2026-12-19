@@ -1419,8 +1419,9 @@ def _macronization_of_word_printed_short(idx: int, word: str, expansion: str,
 
 
 def _macronization_of_a_token_that_is_no_word(printed: str, token_type: int, answered_by_the_macronizer: str) -> str:
-    # The macronizer takes a numeral's letters for an unknown word's, and guesses their macrons (IĪĪ for III)
-    return printed if token_type == TokenType.NUMERAL else answered_by_the_macronizer
+    # The macronizer reads an abbreviation's letters, and those of a numeral that could be a word, as a word's, and
+    # guesses their macrons (Ā for A)
+    return printed if token_type in (TokenType.NUMERAL, TokenType.ABBREVIATION) else answered_by_the_macronizer
 
 
 def _notes_to_check_against_the_page(parts: Sequence[Division | TextBlock]) -> Iterator[NoteToCheckAgainstThePage]:

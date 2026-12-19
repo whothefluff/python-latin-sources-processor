@@ -423,8 +423,8 @@ The script performs the following key functions:
         So does a certain occurrence that the reader would look up under another token's macronization,
         such as a capitalized I under a numeral I's.
     -   Non-word tokens (punctuation, abbreviations, numerals, etc.) are stored in the unambiguous table as-is.
-        A numeral is stored with its printed letters, certain, whatever the macronizer answers for them
-        (`III`, where it guesses `IĪĪ`).
+        A numeral is stored with its printed letters, certain, whatever the macronizer answers for them.
+        So is an abbreviation (`A.`, where the macronizer guesses `Ā.`), whose macrons are its expansion's alone.
         So is a sign in a code-switch, but a token of type 6 isn't stored at all, since it's no Latin word.
     -   **Words Printed Short**: A word with an expansion gets its macronization in the work-specific CSV,
         certain (mask 0), and not from the macronizer, which reads only the letters that it prints:

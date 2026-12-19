@@ -1045,6 +1045,19 @@ def test_a_numeral_keeps_its_printed_letters_whatever_macrons_the_macronizer_giv
     assert _rows(tmp_path / "work_macronizations.csv", "workId") == [(0, "Liber", 0)]
 
 
+def test_an_abbreviation_keeps_its_printed_letters_whatever_macrons_the_macronizer_gives_them(monkeypatch, tmp_path):
+    _morpheus(monkeypatch, _CARMEN_ANALYSES)
+    _macronizer_answers(monkeypatch, [("Liber", "Liber", 0), ("Est", "Est", 0), ("A", "Ā", 0), (".", ".", 0),
+                                      ("et", "et", 0), ("M", "M", 0), (".", ".", 0), ("est", "est", 0), (".", ".", 0)])
+    nomina = re.sub(r'<p>.*</p>', '<p>Est A. et M. est.</p>', _NUMERI)
+
+    process_work.process_verse(nomina, tmp_path, _COMMENTARIUS_WORK._replace(expansions={2: 'Aulus', 4: 'Mārcus'}))
+
+    assert _rows(tmp_path / "unambiguous_macronizations.csv") == [
+        (".", "."), ("A.", "A."), ("M.", "M."), ("est", "est"), ("et", "et")]
+    assert _rows(tmp_path / "work_macronizations.csv", "workId") == [(0, "Liber", 0)]
+
+
 @pytest.mark.parametrize("paragraph, token", [
     ("Dat HS<num>x</num> servo.", "HSx"),
     ("Tum de<num>c</num>viri veniunt.", "decviri"),
