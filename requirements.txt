@@ -1,3 +1,4 @@
+latin-numerals @ git+https://github.com/whothefluff/latin-numerals@c427ff1d9291f84d09caac86180d0a82a378a41a
 lxml==6.1.3
 pandas==3.0.6
 requests==2.34.2

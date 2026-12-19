@@ -131,11 +131,12 @@ Marks for them wait for a use of notes that needs them.
 
 **Numeral Collisions:**
 Valid Roman numerals often collide with valid Latin words (e.g., 'I', 'VI', 'DI').
-The global pipeline defaults to classifying these as Words (`tokenType = 1`)
-if the morphological analyzer finds a lemma,
-unless the edition tags the token as a numeral (`<num>`), which makes it one (`tokenType = 3`) without a guess.
-**If this default is contextually wrong for a specific text,
-the work-specific processor MUST explicitly overwrite the `tokenType` and `properNounState`.**
+No token is a numeral or a word by a guess.
+[`whothefluff/latin-numerals`](https://github.com/whothefluff/latin-numerals) recognizes a numeral
+by its spelling and by the edition's marks: a `<num>`, an overline, a box, and a place alone in a heading.
+Each occurrence of a spelling that could be a numeral or a word has its class,
+`tokenType = 3` or `tokenType = 1`, written by hand in its work's configuration.
+No work is exported with such a token without its class, or with an unrecognized numeral.
 
 ## 5. Letters i/j and u/v
 

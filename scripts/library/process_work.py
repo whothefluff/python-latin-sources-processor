@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Dict, FrozenSet, Iterator, List, NamedTuple, Sequence, Set, Tuple, TypedDict, Union, cast
 
 import pandas as pd
+from latin_numerals import Recognition, Token, recognize
 
 import requests
 from scripts.common.macrons import strip_macrons
@@ -42,7 +43,7 @@ from scripts.library.util.tei_edition import (
     TextBlock, read_edition,
 )
 from scripts.library.util.text_normalization import ictus_bit_mask, normalize_digraphs, without_ictus_marks
-from scripts.library.util.token_classification import TokenType, get_token_type
+from scripts.library.util.token_classification import TokenType, type_of_a_token_that_is_no_numeral
 from scripts.library.util.unambiguous_macronizations import (
     CertainToken, WorkMacronization, agreed_macronizations, lookup_key, work_macronizations_where_lookup_differs,
 )
@@ -90,7 +91,7 @@ class WorkConfiguration(NamedTuple):
     division_types_by_subtype_used_for_another_kind: Dict[str, str]
     letter_convention: LetterConvention
     spellings_beyond_the_letter_convention_by_printed_word: Dict[str, str]
-    token_overrides: Dict[TokenIdx, TokenType]
+    is_a_numeral_by_idx_of_the_token_that_could_be_a_word: Dict[TokenIdx, bool]
     expansions: Dict[TokenIdx, str]
     macronizations_of_words_printed_short: Dict[TokenIdx, str]
     cited_edition_urns_by_idx_of_the_title_s_first_token: Dict[TokenIdx, EditionUrnOrNoneOutsideTheCorpus]
@@ -424,7 +425,7 @@ def _process_text_segments(
         work_contents_data: List,
         inherent_states_map: Dict[str, ProperNounState | None],
         work: WorkConfiguration,
-        tagged_numerals: Set[int],
+        idxs_of_the_numerals: Set[int],
         idxs_in_another_language: Set[int],
         idxs_that_start_a_nested_block: Set[int],
         idxs_that_follow_an_opener: Set[int],
@@ -465,8 +466,8 @@ def _process_text_segments(
             inherent_state, context_dependent_state = determine_proper_noun_state(
                 segment, is_capitalization_forgivable, prev_word_was_capitalized, work.letter_convention
             )
-            t_type = TokenType.NUMERAL if fragment_index in tagged_numerals else get_token_type(segment, inherent_state)
-        t_type = work.token_overrides.get(fragment_index, t_type)
+            t_type = TokenType.NUMERAL if fragment_index in idxs_of_the_numerals \
+                else type_of_a_token_that_is_no_numeral(segment)
         if (masks.overline or masks.box) and t_type != TokenType.NUMERAL:
             rendition = 'overline' if masks.overline else 'box'
             raise ValueError(f"{work.edition_urn}: the {rendition} rendition at {source_ref} covers '{segment}' (idx "
@@ -523,7 +524,8 @@ def _proper_noun_state_by_the_expansion_s_first_letter(expansion: str) -> Proper
 
 def _token_type_in_a_code_switch(segment: str) -> TokenType:
     """Returns OTHER for a word, since it's no Latin word, and the usual type for a sign"""
-    return TokenType.OTHER if any(character.isalpha() for character in segment) else get_token_type(segment)
+    return TokenType.OTHER if any(character.isalpha() for character in segment) \
+        else type_of_a_token_that_is_no_numeral(segment)
 
 
 def _consume_clitic_tokens(word: str, api_tokens: List[TokenResult], cursor: int) -> Tuple[str, int, int]:
@@ -682,8 +684,8 @@ def _segments_of(text: str) -> List[_Segment]:
     matches = list(re.finditer(_SEGMENT_PATTERN, text, re.UNICODE))
     raw_segments = [match.group() for match in matches]
 
-    # Put a known abbreviation back together with its period, ["M", "'", "."] -> ["M'."], so that get_token_type
-    # finds it by the period
+    # Put a known abbreviation back together with its period, ["M", "'", "."] -> ["M'."], so that
+    # type_of_a_token_that_is_no_numeral finds it by the period
     segments = []
     i = 0
     while i < len(raw_segments):
@@ -746,10 +748,6 @@ def _places_of_the_characters_of_the_token(segment: _Segment, piece: str) -> Lis
 def _mask_of_a_rendition(kind: str, places: List[int], renditions: Sequence[Rendition]) -> int:
     return sum(1 << position for position, place in enumerate(places)
                if any(rendition.kind == kind and rendition.start <= place < rendition.end for rendition in renditions))
-
-
-def _has_every_letter_overlined_or_in_a_box(word: str, masks: _CharacterMasks) -> bool:
-    return (masks.overline | masks.box) == (1 << len(word)) - 1
 
 
 def _positions_from_to(places_of_segments: List[Tuple[int, int] | None], start: Tuple[int, int],
@@ -827,6 +825,7 @@ class _Numbering:
         default_factory=lambda: {"NOTE": 0, "GAP": 0, "ABBR": 0, "LANG": 0, "WORK": 0, "DATE": 0, "BIBL": 0,
                                  "REND": 0, "EDIT": 0, "MLST": 0})
     idxs_in_another_language: Set[int] = field(default_factory=set)
+    idxs_of_the_tokens_that_could_be_numerals_or_words: Set[int] = field(default_factory=set)
     vals_of_the_milestones_waiting_for_a_token: List[str] = field(default_factory=list)
 
     def __post_init__(self):
@@ -854,7 +853,8 @@ class _Numbering:
             if isinstance(part, Division):
                 self.add_division(part, cnt, path, parent_path, in_a_code_switch or position in parts_in_a_code_switch)
             else:
-                self.add_block(part, cnt, path, parent_path, in_a_code_switch or position in parts_in_a_code_switch)
+                self.add_block(part, cnt, path, parent_path, in_a_code_switch or position in parts_in_a_code_switch,
+                               is_a_heading=_is_a_heading(part, parent))
             token_ranges.append(_TokenRange(first, self.next_index - 1))
             if part.typ == 'TITL':
                 self.next_block_starts_sentence = True  # no sentence runs on from a title, with a period or without
@@ -904,7 +904,8 @@ class _Numbering:
             words = [idx for idx in range(first, last + 1) if self.contents[idx][2] is not None]
             self.add_supplementary("BIBL", words[0], words[-1], source)
 
-    def add_block(self, block: TextBlock, cnt: int, path: str, parent_path: str | None, in_a_code_switch: bool):
+    def add_block(self, block: TextBlock, cnt: int, path: str, parent_path: str | None, in_a_code_switch: bool,
+                  is_a_heading: bool):
         segments: list = []
         places_of_tokens: List[Tuple[int, int]] = []
         positions_in_another_language: Set[int] = set()
@@ -949,6 +950,9 @@ class _Numbering:
                             if segment.start < numeral.start < segment.end
                             or segment.start < numeral.end < segment.end), None)
                 if word_that_the_numeral_starts is not None:
+                    self.raise_for_a_tagged_start_of_a_word_that_spells_no_numeral(
+                        piece[numeral.start:numeral.end], piece_segments[word_that_the_numeral_starts].text,
+                        block.reference)
                     lengths_of_numerals_by_position_of_the_word_that_each_starts[
                         len(segments) + word_that_the_numeral_starts] = numeral.end - numeral.start
                 elif cut is not None:
@@ -998,9 +1002,6 @@ class _Numbering:
             texts_and_masks = [_text_and_masks(segment, piece, renditions_of_the_piece,
                                                self.work.spellings_beyond_the_letter_convention_by_printed_word)
                                for segment in piece_segments]
-            tagged_numeral_positions.update(len(segments) + position for position, (text, masks)
-                                            in enumerate(texts_and_masks)
-                                            if _has_every_letter_overlined_or_in_a_box(text, masks))
             segments.extend(text for text, _ in texts_and_masks)
             masks_of_the_tokens.extend(masks for _, masks in texts_and_masks)
         first, last = self.next_index, self.next_index + len(segments) - 1
@@ -1056,6 +1057,18 @@ class _Numbering:
                 (nested_row, nested.place_in_name_of_the_mark_at(block.pieces, piece, place_in_piece))
                 for nested, nested_row in nested_rows_with_a_name if nested.holds(piece, place_in_piece)] + (
                 [(self.rows_named_by_title[id(block)], place)] if id(block) in self.rows_named_by_title else [])
+        spellings_with_none_for_a_lost_passage_or_another_language = [
+            segment if segment is not None and position not in positions_in_another_language else ''
+            for position, segment in enumerate(segments)]
+        lost_passages_and_tokens_with_a_letter_or_a_digit = [
+            segment for segment in segments if segment is None or any(map(str.isalnum, segment))]
+        is_alone_in_a_heading = is_a_heading and len(lost_passages_and_tokens_with_a_letter_or_a_digit) == 1
+        positions_of_the_numerals = self.positions_of_the_numerals(block.reference, first, [
+            Token(spelling, overline_bit_mask=masks.overline, box_bit_mask=masks.box,
+                  is_tagged_as_a_numeral=position in tagged_numeral_positions,
+                  is_alone_in_a_heading=is_alone_in_a_heading)
+            for position, (spelling, masks) in enumerate(zip(
+                spellings_with_none_for_a_lost_passage_or_another_language, masks_of_the_tokens))])
         starts_new_sentence = self.starts_new_sentence or self.next_block_starts_sentence or block.typ == 'TITL'
         self.next_block_starts_sentence = False
         self.next_index, self.sentence_idx, self.word_idx, _, self.starts_new_sentence = _process_text_segments(
@@ -1071,7 +1084,7 @@ class _Numbering:
             self.contents,
             self.inherent_states,
             self.work,
-            {first + position for position in tagged_numeral_positions},
+            {first + position for position in positions_of_the_numerals},
             self.idxs_in_another_language,
             {nested_row[6] for _, nested_row in nested_rows},
             {first + _position_of_the_token_after(places_of_segments, (end.piece, end.place))
@@ -1132,6 +1145,32 @@ class _Numbering:
             rows.append((nested, row))
             rows.extend(self.add_nested_blocks(block, nested.nested_blocks, path, places_of_tokens, first))
         return rows
+
+    def positions_of_the_numerals(self, reference: str, first: int, tokens: List[Token]) -> Set[int]:
+        """Returns the positions of a block's numerals: those by their spelling and the edition's marks, and those by
+        the configuration among the tokens that could be words. Raises on an unrecognized numeral"""
+        by_hand = self.work.is_a_numeral_by_idx_of_the_token_that_could_be_a_word
+        positions: Set[int] = set()
+        for position, (token, recognition) in enumerate(zip(tokens, recognize(tokens))):
+            idx = first + position
+            if recognition is Recognition.UNRECOGNIZED_NUMERAL:
+                raise _unrecognized_numeral(token, idx, reference, self.work.edition_urn)
+            if recognition is Recognition.NUMERAL_OR_WORD:
+                self.idxs_of_the_tokens_that_could_be_numerals_or_words.add(idx)
+                # A dict's annotation checks no value at run time, and a None or a 0 would pass for a word
+                if not isinstance(by_hand.get(idx), bool):
+                    self.configuration_problems.append(
+                        f"{self.work.edition_urn} {reference}: '{token.spelling}' (idx {idx}) could be a numeral or a "
+                        f"word, so is_a_numeral_by_idx_of_the_token_that_could_be_a_word needs True for a numeral or "
+                        f"False for a word" + (f", not {by_hand[idx]!r}" if idx in by_hand else ""))
+            if recognition is Recognition.NUMERAL or by_hand.get(idx) is True:
+                positions.add(position)
+        return positions
+
+    def raise_for_a_tagged_start_of_a_word_that_spells_no_numeral(self, tagged_start: str, word: str, reference: str):
+        if recognize([Token(tagged_start, is_tagged_as_a_numeral=True)]) != [Recognition.NUMERAL]:
+            raise ValueError(f"{self.work.edition_urn}: a <num> at {reference} holds {tagged_start!r}, the start of "
+                             f"'{word}', which spells no numeral by the conventions of latin-numerals.")
 
     def check_expansions(self, first: int, edition_expansions_and_positions: List[Tuple[str, List[int]]],
                          contraction_positions: List[int],
@@ -1229,6 +1268,21 @@ class _Numbering:
     def add_supplementary(self, typ: str, from_index: int, to_index: int, val: str):
         self.supplementary.append([self.work_id, typ, self.supplementary_counts[typ], from_index, to_index, val])
         self.supplementary_counts[typ] += 1
+
+
+def _is_a_heading(part: TextBlock, parent: Division | None) -> bool:
+    # A speech's title names its speaker, where a letter alone is an initial
+    return part.typ == 'TITL' and parent is not None and parent.typ != 'SPCH'
+
+
+def _unrecognized_numeral(token: Token, idx: int, reference: str, edition_urn: str) -> ValueError:
+    is_marked_as_a_numeral = token.is_tagged_as_a_numeral or token.overline_bit_mask != 0 or token.box_bit_mask != 0
+    token_and_place = f"'{token.spelling}' (idx {idx}) at {reference}"
+    return ValueError(
+        f"{edition_urn}: the edition marks {token_and_place} as a numeral, with a <num>, an overline or a box, but it "
+        f"spells none by the conventions of latin-numerals." if is_marked_as_a_numeral
+        else f"{edition_urn}: {token_and_place} has a numeral's characters, but it spells neither a numeral nor a "
+             f"Latin word by the conventions and the word list of latin-numerals.")
 
 
 def _with_the_configuration_s_expansions(words: List[list]) -> str:
@@ -1345,6 +1399,11 @@ def process_verse(xml_string, output_dir, work: WorkConfiguration):
     numbering.add_parts(parts, None, None, False)
     numbering.give_marks_their_characters()
     problems = numbering.configuration_problems
+    problems.extend(
+        f"{work.edition_urn}: the configuration's is_a_numeral_by_idx_of_the_token_that_could_be_a_word has idx {idx}, "
+        f"which isn't a token that could be a numeral or a word"
+        for idx in sorted(set(work.is_a_numeral_by_idx_of_the_token_that_could_be_a_word)
+                          - numbering.idxs_of_the_tokens_that_could_be_numerals_or_words))
     problems.extend(_problems_of_notes_checked_against_the_page(parts, work))
     _raise_for_problems(problems)
     macronizations_of_words_printed_short = {

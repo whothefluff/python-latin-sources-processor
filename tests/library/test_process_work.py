@@ -19,8 +19,9 @@ _CARMEN_LETTERS = LetterConvention(uv_lowercase="uv", uv_capitals="UV", ij_lower
 _CARMEN_WORK = process_work.WorkConfiguration(
     edition_urn='urn:cts:latinLit:fict001.fict001.fict-lat1',
     cited_division_subtypes=('book', 'poem'), types_by_n={}, division_types_by_subtype_used_for_another_kind={},
-    letter_convention=_CARMEN_LETTERS, spellings_beyond_the_letter_convention_by_printed_word={}, token_overrides={},
-    expansions={}, macronizations_of_words_printed_short={}, cited_edition_urns_by_idx_of_the_title_s_first_token={},
+    letter_convention=_CARMEN_LETTERS, spellings_beyond_the_letter_convention_by_printed_word={},
+    is_a_numeral_by_idx_of_the_token_that_could_be_a_word={}, expansions={},
+    macronizations_of_words_printed_short={}, cited_edition_urns_by_idx_of_the_title_s_first_token={},
     unsettled_printed_marks={}, quotations_inside_printed_marks_by_idx_of_the_opening_mark={},
     notes_checked_against_the_page=[], proper_noun_overrides={},
     author_abbreviations=('Fict.',),
@@ -794,19 +795,110 @@ _NUMERI = """<TEI xmlns="http://www.tei-c.org/ns/1.0">
 </TEI>"""
 
 
-def test_a_word_that_the_edition_tags_as_a_numeral_is_one_wherever_its_block_is_unless_the_work_says_otherwise(
+def _words_types_states_and_expansions(output_dir) -> list:
+    contents = pd.read_csv(output_dir / "work_contents.csv", dtype={"word": str}, keep_default_na=False)
+    return list(zip(contents["word"], contents["tokenType"], contents["properNounState"], contents["expansion"]))
+
+
+def test_a_numeral_by_its_spelling_or_by_the_edition_s_tag_is_one_wherever_its_block_is_whatever_morpheus_answers(
         monkeypatch, tmp_path):
+    _morpheus(monkeypatch, {**_CARMEN_ANALYSES, "vi": _entry("vis", "vi"), "xii": _entry("duodecim", "xii")})
+    _macronizer_echoes(monkeypatch)
+    numeri = re.sub(r'<p>.*</p>', '<p>Est <gap reason="lost"/> <num>vi</num> et xii, IIX.</p>', _NUMERI)
+
+    process_work.process_verse(numeri, tmp_path, _COMMENTARIUS_WORK._replace(
+        expansions={3: 'sex', 5: 'duodecim', 7: 'octō'}))
+
+    assert _words_types_states_and_expansions(tmp_path) == [
+        ("Liber", 1, "2", ""), ("Est", 1, "0", ""), ("", 6, "", ""), ("vi", 3, "0", "sex"), ("et", 1, "0", ""),
+        ("xii", 3, "0", "duodecim"), (",", 4, "", ""), ("IIX", 3, "0", "octō"), (".", 4, "", "")]
+
+
+_NUMERI_AUT_VERBA = re.sub(r'<p>.*</p>', '<p>Milia vi et vi, C quoque et III S, dedit.</p>', _NUMERI)
+_NUMERI_AUT_VERBA_WORK = _COMMENTARIUS_WORK._replace(
+    is_a_numeral_by_idx_of_the_token_that_could_be_a_word={2: True, 4: False, 6: False, 10: True},
+    expansions={2: 'sex', 9: 'tria', 10: 'sēmis'})
+
+
+def test_a_token_that_could_be_a_numeral_or_a_word_takes_its_class_from_the_configuration(monkeypatch, tmp_path):
     _morpheus(monkeypatch, {**_CARMEN_ANALYSES, "vi": _entry("vis", "vi")})
     _macronizer_echoes(monkeypatch)
 
-    # The first tagged vi comes after a title and a lost passage; the work makes the second a word again
-    process_work.process_verse(_NUMERI, tmp_path, _COMMENTARIUS_WORK._replace(
-        expansions={3: 'sex'}, token_overrides={7: TokenType.WORD}))
+    process_work.process_verse(_NUMERI_AUT_VERBA, tmp_path, _NUMERI_AUT_VERBA_WORK)
+    process_work.validate_csv_files(_NUMERI_AUT_VERBA, tmp_path, _NUMERI_AUT_VERBA_WORK)
 
-    contents = pd.read_csv(tmp_path / "work_contents.csv", dtype={"word": str}, keep_default_na=False)
-    assert list(zip(contents["word"], contents["tokenType"], contents["properNounState"], contents["expansion"])) == [
-        ("Liber", 1, "2", ""), ("Est", 1, "0", ""), ("", 6, "", ""), ("vi", 3, "0", "sex"), ("et", 1, "0", ""),
-        ("vi", 1, "0", ""), (",", 4, "", ""), ("vi", 1, "0", ""), (".", 4, "", "")]
+    assert _words_types_states_and_expansions(tmp_path)[1:] == [
+        ("Milia", 1, "2", ""), ("vi", 3, "0", "sex"), ("et", 1, "0", ""), ("vi", 1, "0", ""), (",", 4, "", ""),
+        ("C", 1, "1", ""), ("quoque", 1, "0", ""), ("et", 1, "0", ""), ("III", 3, "0", "tria"),
+        ("S", 3, "0", "sēmis"), (",", 4, "", ""), ("dedit", 1, "0", ""), (".", 4, "", "")]
+
+
+@pytest.mark.parametrize("classes, problems", [
+    ({4: False},
+     [" 1.1.1: 'vi' (idx 2) could be a numeral or a word, so is_a_numeral_by_idx_of_the_token_that_could_be_a_word "
+      "needs True for a numeral or False for a word",
+      " 1.1.1: 'C' (idx 6) could be a numeral or a word, so is_a_numeral_by_idx_of_the_token_that_could_be_a_word "
+      "needs True for a numeral or False for a word",
+      " 1.1.1: 'S' (idx 10) could be a numeral or a word, so is_a_numeral_by_idx_of_the_token_that_could_be_a_word "
+      "needs True for a numeral or False for a word"]),
+    ({1: False, 2: True, 4: False, 6: False, 9: True, 10: True},
+     [": the configuration's is_a_numeral_by_idx_of_the_token_that_could_be_a_word has idx 1, which isn't a token "
+      "that could be a numeral or a word",
+      ": the configuration's is_a_numeral_by_idx_of_the_token_that_could_be_a_word has idx 9, which isn't a token "
+      "that could be a numeral or a word"]),
+    ({2: True, 4: None, 6: False, 10: True},
+     [" 1.1.1: 'vi' (idx 4) could be a numeral or a word, so is_a_numeral_by_idx_of_the_token_that_could_be_a_word "
+      "needs True for a numeral or False for a word, not None"]),
+    ({2: True, 4: "False", 6: False, 10: True},
+     [" 1.1.1: 'vi' (idx 4) could be a numeral or a word, so is_a_numeral_by_idx_of_the_token_that_could_be_a_word "
+      "needs True for a numeral or False for a word, not 'False'"]),
+    ({2: True, 4: 0, 6: False, 10: True},
+     [" 1.1.1: 'vi' (idx 4) could be a numeral or a word, so is_a_numeral_by_idx_of_the_token_that_could_be_a_word "
+      "needs True for a numeral or False for a word, not 0"]),
+    ({2: 1, 4: False, 6: False},
+     [" 1.1.1: 'vi' (idx 2) could be a numeral or a word, so is_a_numeral_by_idx_of_the_token_that_could_be_a_word "
+      "needs True for a numeral or False for a word, not 1",
+      " 1.1.1: 'S' (idx 10) could be a numeral or a word, so is_a_numeral_by_idx_of_the_token_that_could_be_a_word "
+      "needs True for a numeral or False for a word"]),
+], ids=["without the class of each token that could be either", "with a class for a word and one for a numeral",
+        "with None for a class", "with a string for a class", "with 0 for a class",
+        "with 1 for a class and without another class"])
+def test_the_configuration_needs_true_or_false_for_each_token_that_could_be_a_numeral_or_a_word_and_for_no_other(
+        monkeypatch, tmp_path, classes, problems):
+    _morpheus(monkeypatch, {**_CARMEN_ANALYSES, "vi": _entry("vis", "vi")})
+    asked = _macronizer_echoes(monkeypatch)
+
+    with pytest.raises(ValueError) as raised:
+        process_work.process_verse(_NUMERI_AUT_VERBA, tmp_path, _COMMENTARIUS_WORK._replace(
+            is_a_numeral_by_idx_of_the_token_that_could_be_a_word=classes))
+
+    assert str(raised.value).splitlines()[1:] == [
+        f"    urn:cts:latinLit:fict001.fict001.fict-lat1{problem}" for problem in problems]
+    assert asked == []
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("paragraph, error", [
+    ("Verres vll medimna dedit.",
+     ": 'vll' (idx 2) at 1.1.1 has a numeral's characters, but it spells neither a numeral nor a Latin word by the "
+     "conventions and the word list of latin-numerals."),
+    ("somnum <num>vix</num> tenebamus.",
+     ": the edition marks 'vix' (idx 2) at 1.1.1 as a numeral, with a <num>, an overline or a box, but it spells none "
+     "by the conventions of latin-numerals."),
+    ('longam CC<hi rend="overline">XLVIII</hi> passuum.',
+     ": the edition marks 'CCXLVIII' (idx 2) at 1.1.1 as a numeral, with a <num>, an overline or a box, but it spells "
+     "none by the conventions of latin-numerals."),
+    ('per <emph rend="box">IIII</emph>stadium.',
+     ": the edition marks 'IIIIstadium' (idx 2) at 1.1.1 as a numeral, with a <num>, an overline or a box, but it "
+     "spells none by the conventions of latin-numerals."),
+], ids=["a numeral's letters that spell no numeral and no word", "a word that the edition tags as a numeral",
+        "an overline on the last letters of plain hundreds", "a box on part of a word"])
+def test_an_unrecognized_numeral_raises(monkeypatch, tmp_path, paragraph, error):
+    _morpheus(monkeypatch, _CARMEN_ANALYSES)
+    _macronizer_echoes(monkeypatch)
+
+    with pytest.raises(ValueError, match="^" + re.escape(f"{_COMMENTARIUS_WORK.edition_urn}{error}") + "$"):
+        process_work.process_verse(re.sub(r'<p>.*</p>', f'<p>{paragraph}</p>', _NUMERI), tmp_path, _COMMENTARIUS_WORK)
 
 
 def test_a_numeral_keeps_its_printed_letters_whatever_macrons_the_macronizer_gives_them(monkeypatch, tmp_path):
@@ -836,6 +928,17 @@ def test_a_numeral_tag_that_holds_only_part_of_a_token_and_not_the_start_of_a_wo
     with pytest.raises(ValueError, match=re.escape(
             f"{_COMMENTARIUS_WORK.edition_urn}: a <num> at 1.1.1 holds only part of '{token}', which isn't read "
             f"yet.")):
+        process_work.process_verse(numeri, tmp_path, _COMMENTARIUS_WORK)
+
+
+def test_a_word_whose_tagged_start_spells_no_numeral_raises(monkeypatch, tmp_path):
+    _morpheus(monkeypatch, _CARMEN_ANALYSES)
+    _macronizer_echoes(monkeypatch)
+    numeri = re.sub(r'<p>.*</p>', '<p>Tum <num>ivx</num>viri veniunt.</p>', _NUMERI)
+
+    with pytest.raises(ValueError, match="^" + re.escape(
+            f"{_COMMENTARIUS_WORK.edition_urn}: a <num> at 1.1.1 holds 'ivx', the start of 'ivxviri', which spells no "
+            f"numeral by the conventions of latin-numerals.") + "$"):
         process_work.process_verse(numeri, tmp_path, _COMMENTARIUS_WORK)
 
 
@@ -1156,6 +1259,35 @@ _FABULA = """<TEI xmlns="http://www.tei-c.org/ns/1.0">
 _FABULA_WORK = _CARMEN_WORK._replace(cited_division_subtypes=(), types_by_n={'prologue': 'PROL'})
 
 
+@pytest.mark.parametrize("heading", ["VI", "VI."], ids=["alone", "with a period"])
+def test_a_numeral_alone_in_a_heading_is_one_even_where_it_could_be_a_word(monkeypatch, tmp_path, heading):
+    _morpheus(monkeypatch, {**_CARMEN_ANALYSES, "vi": _entry("vis", "vi")})
+    _macronizer_echoes(monkeypatch)
+    numeri = re.sub(r'<p>.*</p>', '<p>Est.</p>', _NUMERI).replace('<head>Liber</head>', f'<head>{heading}</head>')
+
+    process_work.process_verse(numeri, tmp_path, _COMMENTARIUS_WORK)
+
+    assert _words_types_states_and_expansions(tmp_path)[0] == ("VI", 3, "0", "")
+
+
+@pytest.mark.parametrize("xml, work, token", [
+    (re.sub(r'<p>.*</p>', '<p>Est.</p>', _NUMERI).replace('<head>Liber</head>', '<head>Liber VI</head>'),
+     _COMMENTARIUS_WORK, " 1: 'VI' (idx 1)"),
+    (_FABULA.replace('<sp><speaker>Fictor</speaker>', '<sp><speaker>C</speaker>'), _FABULA_WORK, " 3: 'C' (idx 11)"),
+], ids=["beside another word of its heading", "alone in a speaker's label"])
+def test_a_numeral_that_could_be_a_word_needs_its_class_in_a_heading_with_another_word_and_in_a_speaker_s_label(
+        monkeypatch, tmp_path, xml, work, token):
+    _morpheus(monkeypatch, _CARMEN_ANALYSES)
+    _macronizer_echoes(monkeypatch)
+
+    with pytest.raises(ValueError) as raised:
+        process_work.process_verse(xml, tmp_path, work)
+
+    assert str(raised.value).splitlines()[1:] == [
+        f"    urn:cts:latinLit:fict001.fict001.fict-lat1{token} could be a numeral or a word, so "
+        f"is_a_numeral_by_idx_of_the_token_that_could_be_a_word needs True for a numeral or False for a word"]
+
+
 def test_acts_of_scenes_of_speeches_cited_by_line_with_an_omitted_passage_and_a_deleted_word_pass_validation(
         monkeypatch, tmp_path):
     _morpheus(monkeypatch, _CARMEN_ANALYSES)
@@ -1346,7 +1478,8 @@ def test_a_token_with_every_letter_overlined_or_in_a_box_is_a_numeral_even_one_t
     ('<emph rend="italic">im</emph>petu', [("impetu", 0b11, 0, 0, 0)]),
     ('HS <num rend="smallcaps"><hi rend="overline">xxxviii</hi>dccc</num>',
      [("HS", 0, 0, 0, 0), ("xxxviiidccc", 0, 0, 0b1111111, 0)]),
-    ('longam CC<hi rend="overline">XLVIII</hi>', [("longam", 0, 0, 0, 0), ("CCXLVIII", 0, 0, 0b11111100, 0)]),
+    ('HS <num>ccciↄↄↄ<hi rend="overline">xxx</hi></num>',
+     [("HS", 0, 0, 0, 0), ("ccciↄↄↄxxx", 0, 0, 0b1110000000, 0)]),
     ('HS <num n="20,400" rend="smallcaps">ⅹ̅ⅹ̅cd</num>', [("HS", 0, 0, 0, 0), ("xxcd", 0, 0, 0b11, 0)]),
 ], ids=["italics that start inside a token and end inside the next", "italics that end inside a token",
         "an overline on a numeral's first letters", "an overline on a numeral's last letters",
@@ -1361,21 +1494,19 @@ def test_a_rendition_that_starts_or_ends_inside_a_token_gives_its_bit_to_the_cha
     assert _masks(tmp_path)[1:] == masks
 
 
-@pytest.mark.parametrize("paragraph, token_overrides, token, rendition", [
-    ('equites <hi rend="overline">vi</hi>.', {2: TokenType.WORD}, 'vi', 'overline'),
-    ('equites <emph rend="box">vi</emph>.', {2: TokenType.WORD}, 'vi', 'box'),
-    ('per <hi rend="overline">IIII</hi>stadium', {}, 'IIIIstadium', 'overline'),
-], ids=["an overline on a word by the overrides", "a box on a word by the overrides", "an overline on part of a word"])
-def test_an_overline_or_a_box_on_a_token_that_isn_t_a_numeral_by_its_type_raises(
-        monkeypatch, tmp_path, paragraph, token_overrides, token, rendition):
+@pytest.mark.parametrize("rendered, rendition", [
+    ('<hi rend="overline">vi</hi>', 'overline'),
+    ('<emph rend="box">vi</emph>', 'box'),
+])
+def test_an_overline_or_a_box_on_a_word_in_another_language_raises(monkeypatch, tmp_path, rendered, rendition):
     _morpheus(monkeypatch, {"vi": _entry("vis", "vi")})
     _macronizer_echoes(monkeypatch)
+    punica = re.sub(r'<p>.*</p>', f'<p>equites <foreign xml:lang="latpunic">{rendered}</foreign>.</p>', _NUMERI)
 
     with pytest.raises(ValueError, match="^" + re.escape(
-            f"{_COMMENTARIUS_WORK.edition_urn}: the {rendition} rendition at 1.1.1 covers '{token}' (idx 2), a token "
-            f"of type 1, but only a numeral takes an overline or a box.") + "$"):
-        process_work.process_verse(re.sub(r'<p>.*</p>', f'<p>{paragraph}</p>', _NUMERI), tmp_path,
-                                   _COMMENTARIUS_WORK._replace(token_overrides=token_overrides))
+            f"{_COMMENTARIUS_WORK.edition_urn}: the {rendition} rendition at 1.1.1 covers 'vi' (idx 2), a token "
+            f"of type 6, but only a numeral takes an overline or a box.") + "$"):
+        process_work.process_verse(punica, tmp_path, _COMMENTARIUS_WORK)
 
 
 def test_a_numeral_in_greek_keeps_an_overline_typed_after_its_letter_in_its_word_and_in_the_checks(monkeypatch,
@@ -1748,11 +1879,12 @@ def test_an_m_and_a_curly_apostrophe_without_a_period_arent_manius_s_abbreviatio
     xml = _carmina('<div type="textpart" subtype="poem" n="1"><l n="1">M’ Curium probavit.</l></div>')
 
     process_work.process_verse(xml, tmp_path, _CARMEN_WORK._replace(
-        unsettled_printed_marks={1: process_work.UnsettledMark.APOSTROPHE}))
+        unsettled_printed_marks={1: process_work.UnsettledMark.APOSTROPHE},
+        is_a_numeral_by_idx_of_the_token_that_could_be_a_word={0: False}))
 
     contents = pd.read_csv(tmp_path / "work_contents.csv")
     assert list(zip(contents["word"], contents["tokenType"])) == [
-        ("M", TokenType.NUMERAL), ("'", TokenType.PUNCTUATION), ("Curium", TokenType.WORD),
+        ("M", TokenType.WORD), ("'", TokenType.PUNCTUATION), ("Curium", TokenType.WORD),
         ("probavit", TokenType.WORD), (".", TokenType.PUNCTUATION)]
 
 
@@ -2006,7 +2138,9 @@ _CARMEN_WITH_I_MACRONIZED = _CARMEN_MACRONIZED + [("et", "et", 0), ("I", "Ī", 0
 
 def test_a_word_whose_own_macronization_comes_before_a_numeral_unambiguous_one_is_covered(monkeypatch, tmp_path):
     _process_carmen(monkeypatch, tmp_path, xml=_CARMEN_WITH_I, macronized=_CARMEN_WITH_I_MACRONIZED,
-                    work=_CARMEN_WORK._replace(token_overrides={18: TokenType.NUMERAL}, expansions={18: "ūnus"}))
+                    work=_CARMEN_WORK._replace(
+                        is_a_numeral_by_idx_of_the_token_that_could_be_a_word={16: False, 18: True},
+                        expansions={18: "ūnus"}))
     errors = []
 
     process_work.check_macronization_coverage(errors, pd.read_csv(tmp_path / "work_contents.csv"),
@@ -3658,7 +3792,8 @@ def test_a_work_that_fails_validation_raises_and_leaves_the_published_files_as_t
     _publish_carmen(monkeypatch, tmp_path)
     before = {path.name: path.read_bytes() for path in tmp_path.iterdir()}
     # The numeral has no expansion
-    numeral_without_expansion = _CARMEN_WORK._replace(token_overrides={18: TokenType.NUMERAL})
+    numeral_without_expansion = _CARMEN_WORK._replace(
+        is_a_numeral_by_idx_of_the_token_that_could_be_a_word={16: False, 18: True})
 
     with pytest.raises(ValueError, match="1 abbreviation/numeral tokens missing an 'expansion'"):
         _publish_carmen(monkeypatch, tmp_path, xml=_CARMEN_WITH_I, macronized=_CARMEN_WITH_I_MACRONIZED,

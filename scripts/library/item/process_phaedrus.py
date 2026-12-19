@@ -13,6 +13,13 @@ WORK_SPECIFIC_TOKEN_OVERRIDES: Dict[int, TokenType] = {
     # 107: TokenType.NUMERAL,
 }
 
+IS_A_NUMERAL_BY_IDX_OF_THE_TOKEN_THAT_COULD_BE_A_WORD: Dict[int, bool] = {
+    242: False, # 'vi', the ablative of vis: 'mores vi compesceret'
+    6344: False, # 'mi' for mihi: 'Quo mi, inquit, mutam speciem'
+    10676: False, # 'Di', the gods: 'Di sunt locuti'
+    12025: False, # 'mi' for mihi: 'Licet horreum mi pateat'
+}
+
 WORK_SPECIFIC_EXPANSIONS: Dict[int, str] = {
     # 42: "Gāiō", # "C." used in a dative context at fragment 42
     # 107: "ūnum", # "I" used as an accusative numeral at fragment 107
@@ -48,7 +55,7 @@ PHAEDRUS = WorkConfiguration(
     division_types_by_subtype_used_for_another_kind={},
     letter_convention=LETTER_CONVENTION,
     spellings_beyond_the_letter_convention_by_printed_word={},
-    token_overrides=WORK_SPECIFIC_TOKEN_OVERRIDES,
+    is_a_numeral_by_idx_of_the_token_that_could_be_a_word=IS_A_NUMERAL_BY_IDX_OF_THE_TOKEN_THAT_COULD_BE_A_WORD,
     expansions=WORK_SPECIFIC_EXPANSIONS,
     macronizations_of_words_printed_short={},
     cited_edition_urns_by_idx_of_the_title_s_first_token={},

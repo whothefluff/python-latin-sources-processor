@@ -294,16 +294,31 @@ The script performs the following key functions:
     are re-attached to their trailing period during segmentation so they are treated as single tokens.
     Each is known in its own case alone: `TR.` is an abbreviation, and `Tr.` a word and a period.
     Manius's is the token `M'.` whichever apostrophe the edition prints (`M’.`), and so it is in its row's name.
-    A token inside a `<num>` is a numeral, as the edition says, whatever its shape;
-    a `<num>` at the start of a word (`<num>x</num>viri`) leaves it a word, printed short (step 6),
-    and one that holds any other part of a token (`HS<num>x</num>`) raises.
-    A token with every letter overlined or in a box is a numeral too, even one that Morpheus reads as a word
-    (`<hi rend="overline">vi</hi>`).
-    Work-specific overrides can reclassify individual tokens via the work's `token_overrides`
-    (`WORK_SPECIFIC_TOKEN_OVERRIDES` in Phaedrus's script).
-    An overline or a box on a token of any other type than a numeral raises, the overrides applied,
-    since only a numeral takes one:
-    a numeral printed against a word (`IIIIstadium`) needs a space in its edition.
+    The numerals come from [`whothefluff/latin-numerals`](https://github.com/whothefluff/latin-numerals),
+    pinned by commit in `requirements.txt`,
+    which recognizes each token by its spelling and by the edition's marks of a numeral:
+    a `<num>`, an overline, a box, and a place alone in a heading, signs aside (`<head>VI.</head>`).
+    A speaker's label is no such heading, since a letter alone is an initial there.
+    A numeral that no Latin word spells is a numeral (`XII`, `IIX`), whatever Morpheus answers for it,
+    and so is any numeral that the edition marks (`<num>vi</num>`, `<hi rend="overline">vi</hi>`).
+    A token that could be a numeral or a word
+    (`vi`, `mi`, a letter alone such as `C`, and an `S` right after a numeral, its half)
+    takes its class by hand, from the work's `is_a_numeral_by_idx_of_the_token_that_could_be_a_word`
+    (`IS_A_NUMERAL_BY_IDX_OF_THE_TOKEN_THAT_COULD_BE_A_WORD` in Phaedrus's script):
+    `True` for a numeral, and `False` for a word, which is then read like any other word.
+    No other value is a class there (`None`, `0`, `'False'`).
+    The work fails, before the macronizer is asked, when one of them has no class there,
+    and when a class is there for any other token.
+    The work stops at an unrecognized numeral:
+    a token of a numeral's characters that spells neither a numeral nor a Latin word (`vll`),
+    and one that the edition marks as a numeral and that spells none (`<num>vix</num>`),
+    a numeral printed against a word among them (`IIIIstadium` under an overline), which needs a space in its edition.
+    A known abbreviation with its period is an abbreviation, whatever its letters:
+    `C.` is never a hundred, nor the `S.` after `II` a half.
+    A `<num>` at the start of a word (`<num>x</num>viri`) leaves it a word, printed short (step 6),
+    and raises when its letters spell no numeral (`<num>ivx</num>viri`);
+    one that holds any other part of a token (`HS<num>x</num>`, `<num>C</num>.`) raises too.
+    An overline or a box on a word in a code-switch raises, since only a numeral takes one.
 4.  **Determines Proper Noun State**: For each word, it queries a local Morpheus API
     to determine if the word is a common noun (0), a proper noun (1), or could be either (2),
     based on both its dictionary form and its context in the text.
@@ -514,6 +529,7 @@ and the shape's row leaves the table with that commit.
 | A lost passage with a description inside it: `<gap reason="lost"><desc>Desunt non pauca.</desc></gap>`                                                                                                                                                                | A `GAP` row with no word of the description, and no error from the checks                                                                                          | None outside notes (canonical-latinLit `ec4cd4e`)               |
 | A lost passage in a title: `<head>Carmen <gap reason="lost"/> primum</head>`                                                                                                                                                                                          | A `GAP` row in the title's range, and two failed checks: no verse or paragraph around the lost passage, and a `[...]` in the title's name for a token with no word | None (2026-11-14)                                               |
 | A lost passage in a heading in another language: `<head xml:lang="eng">The <gap reason="lost"/> first</head>`                                                                                                                                                         | A `NOTE` of the heading with nothing for the lost passage, and a failed check: one more `<gap>` in the edition than lost passages among the tokens                 | None (2026-11-14)                                               |
+| A word whose tagged start spells no numeral: `<num>ivx</num>viri` | An error that names the `<num>`'s letters and the word | None (canonical-latinLit `ec4cd4e`) |
 
 ## Prerequisites
 
