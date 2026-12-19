@@ -137,6 +137,9 @@ by its spelling and by the edition's marks: a `<num>`, an overline, a box, and a
 Each occurrence of a spelling that could be a numeral or a word has its class,
 `tokenType = 3` or `tokenType = 1`, written by hand in its work's configuration.
 No work is exported with such a token without its class, or with an unrecognized numeral.
+A numeral that the edition tags is one token, whatever its `<num>` holds:
+its `word` has one space between two printed groups (`ciↄ ciↄ ciↄ`, `∞ iↄ ccc`), the only `word` with a space,
+and the space has its bit in the rendition masks like any other character.
 
 ## 5. Letters i/j and u/v
 

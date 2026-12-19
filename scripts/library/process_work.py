@@ -39,8 +39,8 @@ from scripts.library.util.spelling import (
     respell_macronized, spellings_of, token_spellings_of,
 )
 from scripts.library.util.tei_edition import (
-    TEI_NAMESPACE, CodeSwitch, Division, LostPassage, NestedBlock, NoteToCheckAgainstThePage, QuotedParts, Rendition,
-    TextBlock, read_edition,
+    TEI_NAMESPACE, CodeSwitch, Division, LostPassage, NestedBlock, NoteToCheckAgainstThePage, Numeral, QuotedParts,
+    Rendition, TextBlock, read_edition,
 )
 from scripts.library.util.text_normalization import ictus_bit_mask, normalize_digraphs, without_ictus_marks
 from scripts.library.util.token_classification import TokenType, type_of_a_token_that_is_no_numeral
@@ -553,6 +553,10 @@ def _consume_clitic_tokens(word: str, api_tokens: List[TokenResult], cursor: int
     return macronized, mask, cursor
 
 
+def _without_the_spaces_between_printed_groups(numeral_or_another_token: str) -> str:
+    return numeral_or_another_token.replace(' ', '')
+
+
 def _raise_for_results_left_over(api_tokens: List[TokenResult], cursor: int):
     """Raises when api_tokens has results after cursor, where matching them with the text's tokens ended."""
     if cursor < len(api_tokens):
@@ -677,6 +681,7 @@ class _Segment(NamedTuple):
     start: int
     end: int
     is_in_another_language: bool = False
+    is_tagged_as_a_numeral: bool = False
 
 
 def _segments_of(text: str) -> List[_Segment]:
@@ -716,6 +721,27 @@ def _segments_of_a_piece(piece: str, code_switch_ranges: List[Tuple[int, int]]) 
             for segment in split(piece[start:end])]
 
 
+def _starts_a_word(numeral: Numeral, segments: List[_Segment], piece: str) -> bool:
+    return any(segment.start == numeral.start and piece[numeral.end:segment.end].isalpha() for segment in segments)
+
+
+def _numeral_around(segment: _Segment, numerals: Sequence[Numeral]) -> Numeral | None:
+    return next((numeral for numeral in numerals if numeral.start <= segment.start < numeral.end), None)
+
+
+def _with_each_tagged_numeral_as_one_segment(segments: List[_Segment], numerals: Sequence[Numeral],
+                                             piece: str) -> List[_Segment]:
+    """Joins the segments inside each numeral into one, with a space for the white space between its printed groups"""
+    return [segment
+            for numeral, inside in itertools.groupby(segments, key=lambda each: _numeral_around(each, numerals))
+            for segment in ([_joined_into_a_tagged_numeral(list(inside), piece)] if numeral is not None else inside)]
+
+
+def _joined_into_a_tagged_numeral(segments: List[_Segment], piece: str) -> _Segment:
+    start, end = segments[0].start, segments[-1].end
+    return _Segment(' '.join(piece[start:end].split()), start, end, is_tagged_as_a_numeral=True)
+
+
 def _code_switch_ranges_in_a_piece(index: int, piece: str,
                                    code_switches: Tuple[CodeSwitch, ...]) -> List[Tuple[int, int]]:
     return [(code_switch.start if index == code_switch.first_piece else 0,
@@ -739,8 +765,9 @@ def _text_and_masks(segment: _Segment, piece: str, renditions: Sequence[Renditio
 
 def _places_of_the_characters_of_the_token(segment: _Segment, piece: str) -> List[int]:
     """Returns the place in the piece of each character of the segment's token, where a ligature's two letters share
-    one in Latin"""
-    places = [place for place in range(segment.start, segment.end) if not piece[place].isspace()]
+    one in Latin, and so does each run of white space between the printed groups of a tagged numeral"""
+    places = [place for place in range(segment.start, segment.end)
+              if not piece[place].isspace() or segment.is_tagged_as_a_numeral and not piece[place - 1].isspace()]
     return places if segment.is_in_another_language \
         else [place for place in places for _ in cast(str, normalize_digraphs(piece[place]))]
 
@@ -926,8 +953,31 @@ class _Numbering:
                 places_of_tokens.append((index, 0))
                 masks_of_the_tokens.append(_CharacterMasks(0, 0, 0, 0, 0))
                 continue
-            piece_segments = _segments_of_a_piece(piece, [(0, len(piece))] if in_a_code_switch else
-                                                  _code_switch_ranges_in_a_piece(index, piece, block.code_switches))
+            segments_as_split = _segments_of_a_piece(piece, [(0, len(piece))] if in_a_code_switch else
+                                                     _code_switch_ranges_in_a_piece(index, piece, block.code_switches))
+            numerals_of_the_piece = [numeral for numeral in block.numerals if numeral.piece == index]
+            numerals_that_start_a_word = [numeral for numeral in numerals_of_the_piece
+                                          if _starts_a_word(numeral, segments_as_split, piece)]
+            numerals_of_whole_tokens = [numeral for numeral in numerals_of_the_piece
+                                        if numeral not in numerals_that_start_a_word]
+            for numeral in numerals_of_whole_tokens:
+                cut = next((segment.text for segment in segments_as_split
+                            if segment.start < numeral.start < segment.end
+                            or segment.start < numeral.end < segment.end), None)
+                if cut is not None:
+                    raise ValueError(f"{self.work.edition_urn}: a <num> at {block.reference} holds only part of "
+                                     f"'{cut}', which isn't read yet.")
+            piece_segments = _with_each_tagged_numeral_as_one_segment(segments_as_split, numerals_of_whole_tokens,
+                                                                      piece)
+            for numeral in numerals_that_start_a_word:
+                position_of_the_word = next(position for position, segment in enumerate(piece_segments)
+                                            if segment.start == numeral.start)
+                self.raise_for_a_tagged_start_of_a_word_that_spells_no_numeral(
+                    piece[numeral.start:numeral.end], piece_segments[position_of_the_word].text, block.reference)
+                lengths_of_numerals_by_position_of_the_word_that_each_starts[
+                    len(segments) + position_of_the_word] = numeral.end - numeral.start
+            tagged_numeral_positions.update(len(segments) + position for position, segment
+                                            in enumerate(piece_segments) if segment.is_tagged_as_a_numeral)
             places_of_tokens.extend((index, segment.start) for segment in piece_segments)
             renditions_of_the_piece = [rendition for rendition in block.renditions if rendition.piece == index]
             positions_in_another_language.update(len(segments) + position for position, segment
@@ -942,25 +992,6 @@ class _Numbering:
                 covered = _positions_of_segments_overlapping(piece_segments, start, end, first_position=len(segments))
                 if covered:
                     edits_with_their_first_and_last_segments.append((edit, covered[0], covered[-1]))
-            for numeral in (numeral for numeral in block.numerals if numeral.piece == index):
-                word_that_the_numeral_starts = next(
-                    (position for position, segment in enumerate(piece_segments)
-                     if segment.start == numeral.start and piece[numeral.end:segment.end].isalpha()), None)
-                cut = next((segment.text for segment in piece_segments
-                            if segment.start < numeral.start < segment.end
-                            or segment.start < numeral.end < segment.end), None)
-                if word_that_the_numeral_starts is not None:
-                    self.raise_for_a_tagged_start_of_a_word_that_spells_no_numeral(
-                        piece[numeral.start:numeral.end], piece_segments[word_that_the_numeral_starts].text,
-                        block.reference)
-                    lengths_of_numerals_by_position_of_the_word_that_each_starts[
-                        len(segments) + word_that_the_numeral_starts] = numeral.end - numeral.start
-                elif cut is not None:
-                    raise ValueError(f"{self.work.edition_urn}: a <num> at {block.reference} holds only part of "
-                                     f"'{cut}', which isn't read yet.")
-                else:
-                    tagged_numeral_positions.update(_positions_of_segments_overlapping(
-                        piece_segments, numeral.start, numeral.end, first_position=len(segments)))
             for note_index, match in enumerate(note.lemma_match for note in block.notes):
                 if match is not None and match.piece == index:
                     covered_by_note_index[note_index] = _positions_of_segments_overlapping(
@@ -1489,7 +1520,8 @@ def process_verse(xml_string, output_dir, work: WorkConfiguration):
             # so a token there keeps its printed text
             combined_macronized, combined_mask, api_cursor = (original_word, 0, api_cursor) \
                 if int(content_idx) in numbering.idxs_in_another_language \
-                else _consume_clitic_tokens(original_word, api_tokens, api_cursor)
+                else _consume_clitic_tokens(_without_the_spaces_between_printed_groups(original_word), api_tokens,
+                                            api_cursor)
 
             # 4a. Non-word tokens should be stored exactly as they appear (this includes punctuation, abbreviations, etc.)
             # A token of type 6 is no Latin word, so it gets no row in either table
@@ -1804,12 +1836,18 @@ def _idxs_in_another_language(work_content_supplementary_df) -> Set[int]:
 class _TokenOfARow(NamedTuple):
     is_a_lost_passage: bool
     is_in_another_language: bool
+    number_of_segments: int
 
 
 def _tokens_of_a_row(first: int, last: int, words_by_idx: Dict[int, str],
                      idxs_in_another_language: Set[int]) -> List[_TokenOfARow]:
-    return [_TokenOfARow(not isinstance(words_by_idx[idx], str), idx in idxs_in_another_language)
-            for idx in range(first, last + 1)]
+    return [_token_of_a_row(words_by_idx[idx], idx in idxs_in_another_language) for idx in range(first, last + 1)]
+
+
+def _token_of_a_row(word: str | float, is_in_another_language: bool) -> _TokenOfARow:
+    # Only a tagged numeral has more than one segment: its printed groups, and a sign among its letters
+    return _TokenOfARow(False, is_in_another_language, len(_segments_in(word, is_in_another_language))) \
+        if isinstance(word, str) else _TokenOfARow(True, is_in_another_language, 1)
 
 
 def _name_split_like_its_tokens(name: str, tokens: Sequence[_TokenOfARow]) -> List[str]:
@@ -1825,18 +1863,28 @@ def _name_split_like_its_tokens(name: str, tokens: Sequence[_TokenOfARow]) -> Li
 
 
 def _text_split_by_language_runs(text: str, tokens: Sequence[_TokenOfARow]) -> List[str]:
-    """Splits a text by the runs of its tokens in one language, each by that language's rules: a run takes one segment
-    for each of its tokens, and the last run takes all the rest"""
-    runs = [(is_in_another_language, len(list(run)))
-            for is_in_another_language, run in itertools.groupby(token.is_in_another_language for token in tokens)]
-    *runs_before_the_last, (is_the_last_in_another_language, _) = runs or [(False, 0)]
+    """Splits a text by the runs of its tokens in one language, each by that language's rules: a run takes the segments
+    of each of its tokens, and the last run takes all the rest"""
+    runs = [(is_in_another_language, [token.number_of_segments for token in run])
+            for is_in_another_language, run in itertools.groupby(tokens, key=lambda each: each.is_in_another_language)]
+    *runs_before_the_last, (is_the_last_in_another_language, numbers_of_segments_in_the_last) = runs or [(False, [])]
     pieces: List[str] = []
     rest = text
-    for is_in_another_language, length in runs_before_the_last:
-        taken = _segments_in(rest, is_in_another_language)[:length]
-        pieces.extend(segment.text for segment in taken)
+    for is_in_another_language, numbers_of_segments in runs_before_the_last:
+        taken = _segments_in(rest, is_in_another_language)[:sum(numbers_of_segments)]
+        pieces.extend(_segments_joined_by_token(rest, taken, numbers_of_segments))
         rest = rest[taken[-1].end:] if taken else rest
-    return [*pieces, *(segment.text for segment in _segments_in(rest, is_the_last_in_another_language))]
+    return pieces + _segments_joined_by_token(rest, _segments_in(rest, is_the_last_in_another_language),
+                                              numbers_of_segments_in_the_last)
+
+
+def _segments_joined_by_token(text: str, segments: List[_Segment], numbers_of_segments: List[int]) -> List[str]:
+    """Returns the text of each token, which joins its segments with a space for the white space between them, and
+    then each segment past the last token"""
+    ends = list(itertools.accumulate(numbers_of_segments))
+    of_each_token = [segments[start:end] for start, end in zip([0] + ends, ends) if segments[start:end]]
+    return [held[0].text if len(held) == 1 else ' '.join(text[held[0].start:held[-1].end].split())
+            for held in of_each_token] + [segment.text for segment in segments[sum(numbers_of_segments):]]
 
 
 def _segments_in(text: str, is_in_another_language: bool) -> List[_Segment]:

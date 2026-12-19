@@ -931,6 +931,32 @@ def test_a_numeral_tag_that_holds_only_part_of_a_token_and_not_the_start_of_a_wo
         process_work.process_verse(numeri, tmp_path, _COMMENTARIUS_WORK)
 
 
+_NUMERI_PER_PARTES = re.sub(
+    r'<p>.*</p>', '<p>HS <num rend="smallcaps">cciↄↄ cciↄↄ\n   cciↄↄ</num>, equites <num>∞ ⅰↄ ⅽⅽⅽ</num> et HS '
+                  '<num n="100,000">ccciↄↄↄ</num> <num n="50,000">iↄↄↄ</num>.</p>',
+    _NUMERI).replace('<head>Liber</head>', '<head>Liber <num>x  v</num></head>')
+_NUMERI_PER_PARTES_WORK = _COMMENTARIUS_WORK._replace(
+    expansions={1: 'quīntus decimus', 3: 'trīgintā mīlia', 6: 'mīlle octingentōs', 9: 'centum',
+                10: 'quīnquāgintā mīlia'})
+
+
+def test_a_tagged_numeral_is_one_token_across_its_printed_groups_and_signs_with_a_space_for_their_white_space(
+        monkeypatch, tmp_path):
+    _morpheus(monkeypatch, _CARMEN_ANALYSES)
+    asked = _macronizer_echoes(monkeypatch)
+
+    process_work.process_verse(_NUMERI_PER_PARTES, tmp_path, _NUMERI_PER_PARTES_WORK)
+    process_work.validate_csv_files(_NUMERI_PER_PARTES, tmp_path, _NUMERI_PER_PARTES_WORK)
+
+    contents = pd.read_csv(tmp_path / "work_contents.csv")
+    assert list(zip(contents["word"], contents["tokenType"])) == [
+        ("Liber", 1), ("x v", 3), ("HS", 1), ("cciↄↄ cciↄↄ cciↄↄ", 3), (",", 4), ("equites", 1), ("∞ iↄ ccc", 3),
+        ("et", 1), ("HS", 1), ("ccciↄↄↄ", 3), ("iↄↄↄ", 3), (".", 4)]
+    assert asked == ["Liber x v\nHS cciↄↄ cciↄↄ cciↄↄ , equites ∞ iↄ ccc et HS ccciↄↄↄ iↄↄↄ ."]
+    assert [row for row in _rows(tmp_path / "unambiguous_macronizations.csv") if " " in row[0]] == [
+        ("cciↄↄ cciↄↄ cciↄↄ", "cciↄↄ cciↄↄ cciↄↄ"), ("x v", "x v"), ("∞ iↄ ccc", "∞ iↄ ccc")]
+
+
 def test_a_word_whose_tagged_start_spells_no_numeral_raises(monkeypatch, tmp_path):
     _morpheus(monkeypatch, _CARMEN_ANALYSES)
     _macronizer_echoes(monkeypatch)
@@ -1481,9 +1507,13 @@ def test_a_token_with_every_letter_overlined_or_in_a_box_is_a_numeral_even_one_t
     ('HS <num>ccciↄↄↄ<hi rend="overline">xxx</hi></num>',
      [("HS", 0, 0, 0, 0), ("ccciↄↄↄxxx", 0, 0, 0b1110000000, 0)]),
     ('HS <num n="20,400" rend="smallcaps">ⅹ̅ⅹ̅cd</num>', [("HS", 0, 0, 0, 0), ("xxcd", 0, 0, 0b11, 0)]),
+    ('HS <num>ccciↄↄↄ  <hi rend="overline">xxx</hi></num>',
+     [("HS", 0, 0, 0, 0), ("ccciↄↄↄ xxx", 0, 0, 0b11100000000, 0)]),
+    ('HS <num rend="overline">xx  v</num>', [("HS", 0, 0, 0, 0), ("xx v", 0, 0, 0b1111, 0)]),
 ], ids=["italics that start inside a token and end inside the next", "italics that end inside a token",
         "an overline on a numeral's first letters", "an overline on a numeral's last letters",
-        "overlines typed after a numeral's first letters"])
+        "overlines typed after a numeral's first letters", "an overline on a numeral's last printed group",
+        "an overline on a numeral's printed groups and on the space between them"])
 def test_a_rendition_that_starts_or_ends_inside_a_token_gives_its_bit_to_the_characters_that_it_covers_alone(
         monkeypatch, tmp_path, paragraph, masks):
     _morpheus(monkeypatch, {})

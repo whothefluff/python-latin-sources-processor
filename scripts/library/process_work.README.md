@@ -301,6 +301,10 @@ The script performs the following key functions:
     A speaker's label is no such heading, since a letter alone is an initial there.
     A numeral that no Latin word spells is a numeral (`XII`, `IIX`), whatever Morpheus answers for it,
     and so is any numeral that the edition marks (`<num>vi</num>`, `<hi rend="overline">vi</hi>`).
+    A `<num>` is one numeral, and so one token across its printed groups and its signs,
+    with one space for the white space between two of them:
+    `<num>ciↄ ciↄ ciↄ</num>` is the token `ciↄ ciↄ ciↄ`, and `<num>∞cc</num>` the token `∞cc`.
+    Two `<num>`s side by side are two numerals.
     A token that could be a numeral or a word
     (`vi`, `mi`, a letter alone such as `C`, and an `S` right after a numeral, its half)
     takes its class by hand, from the work's `is_a_numeral_by_idx_of_the_token_that_could_be_a_word`
@@ -472,6 +476,7 @@ The script performs the following key functions:
         with the words under a `LANG` row split by a code-switch's rules.
         A verse's or a paragraph's name, split the same way with each `[...]` as one token,
         has as many tokens as its row, with each `[...]` at a lost passage's token.
+        A tagged numeral's printed groups and signs are one token in both checks, like the token of its row.
         Every `<gap>` there is a lost passage, with its verse or paragraph and its gap entry,
         the innermost of those around it, which have to hold one another,
         and the checks place one straight in a division by their own code.
