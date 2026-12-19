@@ -1261,6 +1261,11 @@ def _macronization_of_word_printed_short(idx: int, word: str, expansion: str,
     return None
 
 
+def _macronization_of_a_token_that_is_no_word(printed: str, token_type: int, answered_by_the_macronizer: str) -> str:
+    # The macronizer takes a numeral's letters for an unknown word's, and guesses their macrons (IĪĪ for III)
+    return printed if token_type == TokenType.NUMERAL else answered_by_the_macronizer
+
+
 def _notes_to_check_against_the_page(parts: Sequence[Division | TextBlock]) -> Iterator[NoteToCheckAgainstThePage]:
     for part in parts:
         yield from part.notes_to_check_against_the_page
@@ -1430,9 +1435,11 @@ def process_verse(xml_string, output_dir, work: WorkConfiguration):
             # 4a. Non-word tokens should be stored exactly as they appear (this includes punctuation, abbreviations, etc.)
             # A token of type 6 is no Latin word, so it gets no row in either table
             if TokenType.WORD < token_type < TokenType.OTHER:
-                certain_macronizations_by_key[original_word].add(combined_macronized)
+                macronization = _macronization_of_a_token_that_is_no_word(original_word, token_type,
+                                                                          combined_macronized)
+                certain_macronizations_by_key[original_word].add(macronization)
                 certain_tokens.append(CertainToken(work_id, content_idx, original_word, token_type,
-                                                   proper_noun_state, combined_macronized))
+                                                   proper_noun_state, macronization))
             elif int(content_idx) in macronizations_of_words_printed_short:
                 work_macronizations_data.append(WorkMacronization(
                     work_id, content_idx, cast(str, macronizations_of_words_printed_short[int(content_idx)]), 0))

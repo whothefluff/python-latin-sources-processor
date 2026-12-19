@@ -809,6 +809,19 @@ def test_a_word_that_the_edition_tags_as_a_numeral_is_one_wherever_its_block_is_
         ("vi", 1, "0", ""), (",", 4, "", ""), ("vi", 1, "0", ""), (".", 4, "", "")]
 
 
+def test_a_numeral_keeps_its_printed_letters_whatever_macrons_the_macronizer_gives_them(monkeypatch, tmp_path):
+    _morpheus(monkeypatch, _CARMEN_ANALYSES)
+    _macronizer_answers(monkeypatch, [("Liber", "Liber", 0), ("Est", "Est", 0), ("III", "IĪĪ", 0b110), ("et", "et", 0),
+                                      ("vii", "vīī", 0), (".", ".", 0)])
+    numeri = re.sub(r'<p>.*</p>', '<p>Est <num>III</num> et <num>vii</num>.</p>', _NUMERI)
+
+    process_work.process_verse(numeri, tmp_path, _COMMENTARIUS_WORK._replace(expansions={2: 'trēs', 4: 'septem'}))
+
+    assert _rows(tmp_path / "unambiguous_macronizations.csv") == [
+        (".", "."), ("III", "III"), ("est", "est"), ("et", "et"), ("vii", "vii")]
+    assert _rows(tmp_path / "work_macronizations.csv", "workId") == [(0, "Liber", 0)]
+
+
 @pytest.mark.parametrize("paragraph, token", [
     ("Dat HS<num>x</num> servo.", "HSx"),
     ("Tum de<num>c</num>viri veniunt.", "decviri"),
