@@ -305,6 +305,10 @@ The script performs the following key functions:
     with one space for the white space between two of them:
     `<num>ciↄ ciↄ ciↄ</num>` is the token `ciↄ ciↄ ciↄ`, and `<num>∞cc</num>` the token `∞cc`.
     Two `<num>`s side by side are two numerals.
+    A `<num>` that states a value, in its `n` or in its `value`, has to state the value of its letters,
+    which latin-numerals gives from them with their overline and their box,
+    with commas between its digits or without them (`n="16,000"` for `x̅v̅i̅`, `value="0120"` for `CXX`).
+    The work stops at any other: `n="260,000"` for `ccvi` under an overline, which is 206,000, and `n="unclear"`.
     A token that could be a numeral or a word
     (`vi`, `mi`, a letter alone such as `C`, and an `S` right after a numeral, its half)
     takes its class by hand, from the work's `is_a_numeral_by_idx_of_the_token_that_could_be_a_word`
@@ -552,6 +556,8 @@ and the shape's row leaves the table with that commit.
 | A lost passage in a heading in another language: `<head xml:lang="eng">The <gap reason="lost"/> first</head>`                                                                                                                                                         | A `NOTE` of the heading with nothing for the lost passage, and a failed check: one more `<gap>` in the edition than lost passages among the tokens                 | None (2026-11-14)                                               |
 | A word whose tagged start spells no numeral: `<num>ivx</num>viri`                                                                                                                                                                                                     | An error that names the `<num>`'s letters and the word                                                                                                             | None (canonical-latinLit `ec4cd4e`)                             |
 | A numeral with an expansion and a value without words in latin-numerals: `<num rend="overline">mccxxxiv</num>`, 1,234,000                                                                                                                                             | An error that names the numeral, its value and its expansion                                                                                                       | None (canonical-latinLit `ec4cd4e`)                             |
+| A value stated on a word's tagged start: `<num n="12">x</num>viri`                                                                                                                                                                                                    | An error when the letters are worth another value, which names the `<num>`'s letters and the word                                                                  | None (canonical-latinLit `ec4cd4e`)                             |
+| A `<num>` with an `n` and a `value`: `<num n="120" value="12">CXX</num>`                                                                                                                                                                                              | An error when either states another value than the letters'                                                                                                        | None (canonical-latinLit `ec4cd4e`)                             |
 
 ## Prerequisites
 

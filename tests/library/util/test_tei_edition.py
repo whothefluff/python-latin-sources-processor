@@ -1406,7 +1406,18 @@ def test_a_numeral_that_the_edition_tags_is_marked_also_inside_what_the_editor_m
         Division('BOOK', '3', (Division('CHAP', '2', (Division('SECT', '3', (_paragraph(
             '3.2.3', 'anguste xv milia militum, circiter d equites',
             marks=(EditorialMark('sic', 0, 8, 16), EditorialMark('deletion', 0, 26, 36)),
-            numerals=(Numeral(0, 8, 10), Numeral(0, 35, 36))),), ()),), ()),), ()),)
+            numerals=(Numeral(0, 8, 10, ()), Numeral(0, 35, 36, ()))),), ()),), ()),), ()),)
+
+
+def test_a_tagged_numeral_has_each_value_that_its_n_and_its_value_state_as_the_edition_types_them():
+    edition = _edition(_chapter('1', '<p>anno <num value="0120">CXX</num>, HS <num n="unclear">cccↄ</num> et '
+                                     '<num n="15" value="XV">xv</num> et <num>x</num></p>'))
+
+    assert read_edition(edition, _CHAPTERS, {}, {}) == (
+        Division('CHAP', '1', (_paragraph(
+            '1', 'anno CXX, HS cccↄ et xv et x',
+            numerals=(Numeral(0, 5, 8, ('0120',)), Numeral(0, 13, 17, ('unclear',)), Numeral(0, 21, 23, ('15', 'XV')),
+                      Numeral(0, 27, 28, ()))),), ()),)
 
 
 def test_an_editorial_mark_around_a_page_break_and_a_quotation_is_one_mark():
@@ -1476,7 +1487,7 @@ def test_an_overline_or_a_box_around_a_numeral_s_letters_and_an_overline_in_a_nu
     assert read_edition(edition, _CHAPTERS, {}, {}) == (
         Division('CHAP', '1', (_paragraph(
             '1', 'ut Mucianus tradit, CCCCL de HS dc, eique cccc in singulos annos',
-            numerals=(Numeral(0, 32, 34), Numeral(0, 42, 46)),
+            numerals=(Numeral(0, 32, 34, ()), Numeral(0, 42, 46, ())),
             renditions=(Rendition('overline', 0, 20, 25), Rendition('overline', 0, 32, 34),
                         Rendition('box', 0, 42, 46))),), ()),)
 
@@ -1490,7 +1501,8 @@ def test_a_numeral_s_typed_overlines_and_frame_are_renditions_of_its_letters_and
     assert read_edition(edition, _CHAPTERS, {}, {}) == (
         Division('CHAP', '1', (_paragraph(
             '1', 'domum xxxv emit HS cxxxiiii, solutione HS xxdc equites ∞ iↄ ccc',
-            numerals=(Numeral(0, 6, 10), Numeral(0, 19, 27), Numeral(0, 42, 46), Numeral(0, 55, 63)),
+            numerals=(Numeral(0, 6, 10, ('35,000',)), Numeral(0, 19, 27, ('13,400,000',)),
+                      Numeral(0, 42, 46, ('20,600',)), Numeral(0, 55, 63, ())),
             renditions=(Rendition('overline', 0, 6, 10), Rendition('box', 0, 19, 27),
                         Rendition('overline', 0, 42, 44))),), ()),)
 

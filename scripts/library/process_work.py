@@ -682,6 +682,7 @@ class _Segment(NamedTuple):
     end: int
     is_in_another_language: bool = False
     is_tagged_as_a_numeral: bool = False
+    values_stated_by_the_edition_for_a_tagged_numeral: Tuple[str, ...] = ()
 
 
 def _segments_of(text: str) -> List[_Segment]:
@@ -734,12 +735,19 @@ def _with_each_tagged_numeral_as_one_segment(segments: List[_Segment], numerals:
     """Joins the segments inside each numeral into one, with a space for the white space between its printed groups"""
     return [segment
             for numeral, inside in itertools.groupby(segments, key=lambda each: _numeral_around(each, numerals))
-            for segment in ([_joined_into_a_tagged_numeral(list(inside), piece)] if numeral is not None else inside)]
+            for segment in ([_joined_into_a_tagged_numeral(list(inside), piece, numeral)] if numeral is not None
+                            else inside)]
 
 
-def _joined_into_a_tagged_numeral(segments: List[_Segment], piece: str) -> _Segment:
+def _joined_into_a_tagged_numeral(segments: List[_Segment], piece: str, numeral: Numeral) -> _Segment:
     start, end = segments[0].start, segments[-1].end
-    return _Segment(' '.join(piece[start:end].split()), start, end, is_tagged_as_a_numeral=True)
+    return _Segment(' '.join(piece[start:end].split()), start, end, is_tagged_as_a_numeral=True,
+                    values_stated_by_the_edition_for_a_tagged_numeral=numeral.values_stated_by_the_edition)
+
+
+def _states(stated_value: str, value: int) -> bool:
+    # Editions group a value's digits with commas (660,000), and one starts a value with a zero (0120)
+    return stated_value.replace(',', '').lstrip('0') == str(value)
 
 
 def _code_switch_ranges_in_a_piece(index: int, piece: str,
@@ -938,7 +946,7 @@ class _Numbering:
         positions_in_another_language: Set[int] = set()
         masks_of_the_tokens: List[_CharacterMasks] = []
         edits_with_their_first_and_last_segments: List[Tuple[str, int, int]] = []
-        tagged_numeral_positions: Set[int] = set()
+        values_stated_by_position_of_the_tagged_numeral: Dict[int, Tuple[str, ...]] = {}
         lengths_of_numerals_by_position_of_the_word_that_each_starts: Dict[int, int] = {}
         covered_by_note_index: Dict[int, List[int]] = {}
         work_titles: List[Tuple[str, List[int]]] = []
@@ -972,12 +980,16 @@ class _Numbering:
             for numeral in numerals_that_start_a_word:
                 position_of_the_word = next(position for position, segment in enumerate(piece_segments)
                                             if segment.start == numeral.start)
-                self.raise_for_a_tagged_start_of_a_word_that_spells_no_numeral(
-                    piece[numeral.start:numeral.end], piece_segments[position_of_the_word].text, block.reference)
+                tagged_start, word = piece[numeral.start:numeral.end], piece_segments[position_of_the_word].text
+                self.raise_for_a_tagged_start_of_a_word_that_spells_no_numeral(tagged_start, word, block.reference)
+                self.raise_for_a_tagged_numeral_whose_edition_states_another_value(
+                    Token(tagged_start, is_tagged_as_a_numeral=True), numeral.values_stated_by_the_edition,
+                    f"{tagged_start!r}, the start of '{word}' at {block.reference}")
                 lengths_of_numerals_by_position_of_the_word_that_each_starts[
                     len(segments) + position_of_the_word] = numeral.end - numeral.start
-            tagged_numeral_positions.update(len(segments) + position for position, segment
-                                            in enumerate(piece_segments) if segment.is_tagged_as_a_numeral)
+            values_stated_by_position_of_the_tagged_numeral.update(
+                (len(segments) + position, segment.values_stated_by_the_edition_for_a_tagged_numeral)
+                for position, segment in enumerate(piece_segments) if segment.is_tagged_as_a_numeral)
             places_of_tokens.extend((index, segment.start) for segment in piece_segments)
             renditions_of_the_piece = [rendition for rendition in block.renditions if rendition.piece == index]
             positions_in_another_language.update(len(segments) + position for position, segment
@@ -1096,12 +1108,16 @@ class _Numbering:
         is_alone_in_a_heading = is_a_heading and len(lost_passages_and_tokens_with_a_letter_or_a_digit) == 1
         tokens_with_the_edition_s_marks_of_a_numeral = [
             Token(spelling, overline_bit_mask=masks.overline, box_bit_mask=masks.box,
-                  is_tagged_as_a_numeral=position in tagged_numeral_positions,
+                  is_tagged_as_a_numeral=position in values_stated_by_position_of_the_tagged_numeral,
                   is_alone_in_a_heading=is_alone_in_a_heading)
             for position, (spelling, masks) in enumerate(zip(
                 spellings_with_none_for_a_lost_passage_or_another_language, masks_of_the_tokens))]
         positions_of_the_numerals = self.positions_of_the_numerals(block.reference, first,
                                                                    tokens_with_the_edition_s_marks_of_a_numeral)
+        for position, values_stated in values_stated_by_position_of_the_tagged_numeral.items():
+            numeral = tokens_with_the_edition_s_marks_of_a_numeral[position]
+            self.raise_for_a_tagged_numeral_whose_edition_states_another_value(
+                numeral, values_stated, f"'{numeral.spelling}' (idx {first + position}) at {block.reference}")
         starts_new_sentence = self.starts_new_sentence or self.next_block_starts_sentence or block.typ == 'TITL'
         self.next_block_starts_sentence = False
         self.next_index, self.sentence_idx, self.word_idx, _, self.starts_new_sentence = _process_text_segments(
@@ -1207,6 +1223,16 @@ class _Numbering:
         if recognize([Token(tagged_start, is_tagged_as_a_numeral=True)]) != [Recognition.NUMERAL]:
             raise ValueError(f"{self.work.edition_urn}: a <num> at {reference} holds {tagged_start!r}, the start of "
                              f"'{word}', which spells no numeral by the conventions of latin-numerals.")
+
+    def raise_for_a_tagged_numeral_whose_edition_states_another_value(self, numeral: Token,
+                                                                      values_stated: Tuple[str, ...],
+                                                                      numeral_and_place: str):
+        value = value_of(numeral)
+        stated_otherwise = next((stated for stated in values_stated if not _states(stated, value)), None)
+        if stated_otherwise is not None:
+            raise ValueError(f"{self.work.edition_urn}: the edition states the value {stated_otherwise!r} for the "
+                             f"<num> {numeral_and_place}, whose letters are worth {value:,} by the conventions of "
+                             f"latin-numerals.")
 
     def check_expansions(self, first: int, edition_expansions_and_positions: List[Tuple[str, List[int]]],
                          contraction_positions: List[int],

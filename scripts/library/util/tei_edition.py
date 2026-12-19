@@ -90,6 +90,7 @@ _TYPOGRAPHY_RENDS_READ = (*_TYPOGRAPHY_RENDS_READ_AS_TEXT, *_RENDITIONS_BY_REND)
 _RENDITIONS_OF_A_NUMERAL = ('overline', 'box')
 _NUMERAL_S_LETTERS = re.compile('[IVXLCDMivxlcdm]+')
 _NUMERAL_REND_WORDS_READ = ('overline', 'smallcaps')
+_ATTRIBUTES_OF_A_NUMERAL_THAT_STATE_ITS_VALUE = ('n', 'value')
 _COMBINING_OVERLINE = '\u0305'
 _FRAMED_NUMERAL = re.compile(r'\|([^|]+)\|')
 _FRAME_BAR = '|'
@@ -173,6 +174,7 @@ class Numeral(NamedTuple):
     piece: int
     start: int
     end: int
+    values_stated_by_the_edition: Tuple[str, ...]
 
 
 class Expansion(NamedTuple):
@@ -1194,7 +1196,9 @@ def _text_block(typ: str, block: _PiecesOfABlock, lost_passages_before: Tuple[Lo
     if sign_before_a_letter is not None:
         raise ValueError(f"{where} has a closing sign straight before a letter, in "
                          f"{_words_around(sign_before_a_letter)!r}, which isn't read yet.")
-    numerals = tuple(Numeral(piece, start, end)
+    numerals = tuple(Numeral(piece, start, end, tuple(marking.attrib[attribute]
+                                                      for attribute in _ATTRIBUTES_OF_A_NUMERAL_THAT_STATE_ITS_VALUE
+                                                      if attribute in marking.attrib))
                      for marking, piece, start, end in joined.marked_ranges if _tag(marking) == 'num')
     # A <num>'s Roman numeral characters are letters by now, so any left stands outside one
     numeral_character = _first_roman_numeral_character(joined.pieces)

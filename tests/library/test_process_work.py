@@ -973,6 +973,42 @@ def test_a_numeral_with_an_expansion_and_a_value_without_words_in_latin_numerals
     assert list(tmp_path.iterdir()) == []
 
 
+def test_a_tagged_numeral_with_the_value_of_its_letters_stated_with_commas_or_a_first_zero_is_a_numeral(
+        monkeypatch, tmp_path):
+    _morpheus(monkeypatch, _CARMEN_ANALYSES)
+    _macronizer_echoes(monkeypatch)
+    numeri = re.sub(r'<p>.*</p>', '<p>anno <num value="0120">CXX</num>, HS <num n="16,000">x̅v̅i̅</num> et '
+                                  '<num n="206000" rend="overline">ccvi</num>.</p>', _NUMERI)
+
+    process_work.process_verse(numeri, tmp_path, _COMMENTARIUS_WORK)
+
+    contents = pd.read_csv(tmp_path / "work_contents.csv")
+    assert list(zip(contents["word"], contents["tokenType"]))[1:] == [
+        ("anno", 1), ("CXX", 3), (",", 4), ("HS", 1), ("xvi", 3), ("et", 1), ("ccvi", 3), (".", 4)]
+
+
+@pytest.mark.parametrize("paragraph, stated, numeral, value", [
+    ('HS <num n="260,000" rend="overline">ccvi</num> dedit.', "260,000", "'ccvi' (idx 2) at 1.1.1", "206,000"),
+    ('HS <num n="unclear">ccc</num> dedit.', "unclear", "'ccc' (idx 2) at 1.1.1", "300"),
+    ('anno <num value="121">CXX</num>.', "121", "'CXX' (idx 2) at 1.1.1", "120"),
+    ('anno <num n="120" value="12">CXX</num>.', "12", "'CXX' (idx 2) at 1.1.1", "120"),
+    ('Tum <num n="12">x</num>viri veniunt.', "12", "'x', the start of 'xviri' at 1.1.1", "10"),
+], ids=["another value in its n", "a word in its n", "another value in its value",
+        "its letters' value in its n and another in its value", "another value on the start of a word"])
+def test_a_tagged_numeral_whose_edition_states_another_value_than_its_letters_with_their_marks_raises(
+        monkeypatch, tmp_path, paragraph, stated, numeral, value):
+    _morpheus(monkeypatch, _CARMEN_ANALYSES)
+    asked = _macronizer_echoes(monkeypatch)
+
+    with pytest.raises(ValueError, match="^" + re.escape(
+            f"{_COMMENTARIUS_WORK.edition_urn}: the edition states the value '{stated}' for the <num> {numeral}, "
+            f"whose letters are worth {value} by the conventions of latin-numerals.") + "$"):
+        process_work.process_verse(re.sub(r'<p>.*</p>', f'<p>{paragraph}</p>', _NUMERI), tmp_path, _COMMENTARIUS_WORK)
+
+    assert asked == []
+    assert list(tmp_path.iterdir()) == []
+
+
 @pytest.mark.parametrize("paragraph, error", [
     ("Verres vll medimna dedit.",
      ": 'vll' (idx 2) at 1.1.1 has a numeral's characters, but it spells neither a numeral nor a Latin word by the "
