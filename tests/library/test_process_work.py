@@ -816,8 +816,8 @@ def test_a_numeral_by_its_spelling_or_by_the_edition_s_tag_is_one_wherever_its_b
 
 _NUMERI_AUT_VERBA = re.sub(r'<p>.*</p>', '<p>Milia vi et vi, C quoque et III S, dedit.</p>', _NUMERI)
 _NUMERI_AUT_VERBA_WORK = _COMMENTARIUS_WORK._replace(
-    is_a_numeral_by_idx_of_the_token_that_could_be_a_word={2: True, 4: False, 6: False, 10: True},
-    expansions={2: 'sex', 9: 'tria', 10: 'sēmis'})
+    is_a_numeral_by_idx_of_the_token_that_could_be_a_word={2: True, 4: False, 6: False, 10: False},
+    expansions={2: 'sex', 9: 'tria'})
 
 
 def test_a_token_that_could_be_a_numeral_or_a_word_takes_its_class_from_the_configuration(monkeypatch, tmp_path):
@@ -830,7 +830,7 @@ def test_a_token_that_could_be_a_numeral_or_a_word_takes_its_class_from_the_conf
     assert _words_types_states_and_expansions(tmp_path)[1:] == [
         ("Milia", 1, "2", ""), ("vi", 3, "0", "sex"), ("et", 1, "0", ""), ("vi", 1, "0", ""), (",", 4, "", ""),
         ("C", 1, "1", ""), ("quoque", 1, "0", ""), ("et", 1, "0", ""), ("III", 3, "0", "tria"),
-        ("S", 3, "0", "sēmis"), (",", 4, "", ""), ("dedit", 1, "0", ""), (".", 4, "", "")]
+        ("S", 1, "2", ""), (",", 4, "", ""), ("dedit", 1, "0", ""), (".", 4, "", "")]
 
 
 @pytest.mark.parametrize("classes, problems", [
@@ -841,18 +841,21 @@ def test_a_token_that_could_be_a_numeral_or_a_word_takes_its_class_from_the_conf
       "needs True for a numeral or False for a word",
       " 1.1.1: 'S' (idx 10) could be a numeral or a word, so is_a_numeral_by_idx_of_the_token_that_could_be_a_word "
       "needs True for a numeral or False for a word"]),
-    ({1: False, 2: True, 4: False, 6: False, 9: True, 10: True},
+    ({1: False, 2: True, 4: False, 6: False, 9: True, 10: False},
      [": the configuration's is_a_numeral_by_idx_of_the_token_that_could_be_a_word has idx 1, which isn't a token "
       "that could be a numeral or a word",
       ": the configuration's is_a_numeral_by_idx_of_the_token_that_could_be_a_word has idx 9, which isn't a token "
       "that could be a numeral or a word"]),
-    ({2: True, 4: None, 6: False, 10: True},
+    ({1: True, 2: True, 4: False, 6: False, 10: False},
+     [": the configuration's is_a_numeral_by_idx_of_the_token_that_could_be_a_word has idx 1, which isn't a token "
+      "that could be a numeral or a word"]),
+    ({2: True, 4: None, 6: False, 10: False},
      [" 1.1.1: 'vi' (idx 4) could be a numeral or a word, so is_a_numeral_by_idx_of_the_token_that_could_be_a_word "
       "needs True for a numeral or False for a word, not None"]),
-    ({2: True, 4: "False", 6: False, 10: True},
+    ({2: True, 4: "False", 6: False, 10: False},
      [" 1.1.1: 'vi' (idx 4) could be a numeral or a word, so is_a_numeral_by_idx_of_the_token_that_could_be_a_word "
       "needs True for a numeral or False for a word, not 'False'"]),
-    ({2: True, 4: 0, 6: False, 10: True},
+    ({2: True, 4: 0, 6: False, 10: False},
      [" 1.1.1: 'vi' (idx 4) could be a numeral or a word, so is_a_numeral_by_idx_of_the_token_that_could_be_a_word "
       "needs True for a numeral or False for a word, not 0"]),
     ({2: 1, 4: False, 6: False},
@@ -861,8 +864,8 @@ def test_a_token_that_could_be_a_numeral_or_a_word_takes_its_class_from_the_conf
       " 1.1.1: 'S' (idx 10) could be a numeral or a word, so is_a_numeral_by_idx_of_the_token_that_could_be_a_word "
       "needs True for a numeral or False for a word"]),
 ], ids=["without the class of each token that could be either", "with a class for a word and one for a numeral",
-        "with None for a class", "with a string for a class", "with 0 for a class",
-        "with 1 for a class and without another class"])
+        "with True for a definite word", "with None for a class", "with a string for a class",
+        "with 0 for a class", "with 1 for a class and without another class"])
 def test_the_configuration_needs_true_or_false_for_each_token_that_could_be_a_numeral_or_a_word_and_for_no_other(
         monkeypatch, tmp_path, classes, problems):
     _morpheus(monkeypatch, {**_CARMEN_ANALYSES, "vi": _entry("vis", "vi")})
@@ -874,6 +877,98 @@ def test_the_configuration_needs_true_or_false_for_each_token_that_could_be_a_nu
 
     assert str(raised.value).splitlines()[1:] == [
         f"    urn:cts:latinLit:fict001.fict001.fict-lat1{problem}" for problem in problems]
+    assert asked == []
+    assert list(tmp_path.iterdir()) == []
+
+
+_NUMERI_ET_VERBA_EORUM = re.sub(
+    r'<p>.*</p>', '<p>Milia vi et xii. XIII legio, de HS <num rend="overline">xx</num> et <num>x  v</num>.</p>',
+    _NUMERI)
+_NUMERI_ET_VERBA_EORUM_WORK = _COMMENTARIUS_WORK._replace(
+    is_a_numeral_by_idx_of_the_token_that_could_be_a_word={2: True},
+    expansions={2: 'sex', 4: 'duodecim', 6: 'Tertia decima', 11: 'vīgintī mīlibus', 13: 'quīndecim'})
+
+
+def test_a_numeral_takes_any_form_of_the_words_of_its_value_with_its_marks_for_an_expansion_capital_aside(
+        monkeypatch, tmp_path):
+    _morpheus(monkeypatch, _CARMEN_ANALYSES)
+    _macronizer_echoes(monkeypatch)
+
+    process_work.process_verse(_NUMERI_ET_VERBA_EORUM, tmp_path, _NUMERI_ET_VERBA_EORUM_WORK)
+    process_work.validate_csv_files(_NUMERI_ET_VERBA_EORUM, tmp_path, _NUMERI_ET_VERBA_EORUM_WORK)
+
+    assert [(word, expansion) for word, token_type, _, expansion in _words_types_states_and_expansions(tmp_path)
+            if token_type == 3] == [("vi", "sex"), ("xii", "duodecim"), ("XIII", "Tertia decima"),
+                                    ("xx", "vīgintī mīlibus"), ("x v", "quīndecim")]
+
+
+@pytest.mark.parametrize("expansions, problems", [
+    ({2: 'septem', 4: 'ūndecim', 6: 'Tertia decuma', 11: 'vīgintī', 13: 'sēdecim'},
+     [" 1.1.1: 'vi' (idx 2) has the expansion 'septem', which is no form of the words of 6, its value, by the rules "
+      "of latin-numerals",
+      " 1.1.1: 'xii' (idx 4) has the expansion 'ūndecim', which is no form of the words of 12, its value, by the "
+      "rules of latin-numerals",
+      " 1.1.1: 'XIII' (idx 6) has the expansion 'Tertia decuma', which is no form of the words of 13, its value, by "
+      "the rules of latin-numerals",
+      " 1.1.1: 'xx' (idx 11) has the expansion 'vīgintī', which is no form of the words of 20,000, its value, by the "
+      "rules of latin-numerals",
+      " 1.1.1: 'x v' (idx 13) has the expansion 'sēdecim', which is no form of the words of 15, its value, by the "
+      "rules of latin-numerals"]),
+    ({2: 'sex', 4: 'duodecim', 6: 'tertia decima', 11: 'viginti milibus', 13: 'quīndecim'},
+     [" 1.1.1: 'xx' (idx 11) has the expansion 'viginti milibus', which is no form of the words of 20,000, its "
+      "value, by the rules of latin-numerals"]),
+    ({2: 'sex', 4: 'duodecim', 6: 'tertia decima', 11: 'vīgintī  mīlibus', 13: 'quīndecim'},
+     [" 1.1.1: 'xx' (idx 11) has the expansion 'vīgintī  mīlibus', which is no form of the words of 20,000, its "
+      "value, by the rules of latin-numerals"]),
+], ids=["the words of another number", "words without their macrons", "two spaces between two words"])
+def test_the_configuration_needs_a_form_of_the_words_of_its_value_for_the_expansion_of_each_numeral(
+        monkeypatch, tmp_path, expansions, problems):
+    _morpheus(monkeypatch, _CARMEN_ANALYSES)
+    asked = _macronizer_echoes(monkeypatch)
+
+    with pytest.raises(ValueError) as raised:
+        process_work.process_verse(_NUMERI_ET_VERBA_EORUM, tmp_path,
+                                   _NUMERI_ET_VERBA_EORUM_WORK._replace(expansions=expansions))
+
+    assert str(raised.value).splitlines()[1:] == [
+        f"    urn:cts:latinLit:fict001.fict001.fict-lat1{problem}" for problem in problems]
+    assert asked == []
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("paragraph, classes, numeral", [
+    ("Dat III S, dedit.", {3: True}, "'S' (idx 3)"),
+    ("Dat IIS, dedit.", {2: True}, "'IIS' (idx 2)"),
+], ids=["an S after its numeral", "an S in its numeral's token"])
+def test_a_numeral_with_a_semis_raises_with_an_expansion_or_without_one(monkeypatch, tmp_path, paragraph, classes,
+                                                                        numeral):
+    _morpheus(monkeypatch, _CARMEN_ANALYSES)
+    asked = _macronizer_echoes(monkeypatch)
+    numeri = re.sub(r'<p>.*</p>', f'<p>{paragraph}</p>', _NUMERI)
+    error = "^" + re.escape(
+        f"{_COMMENTARIUS_WORK.edition_urn}: {numeral} at 1.1.1 is a numeral with the S of a semis, a half, which "
+        f"latin-numerals gives no value, and the producer has no check of a semis's expansion yet.") + "$"
+
+    for expansions in ({}, {idx: 'sēmis' for idx in classes}):
+        with pytest.raises(ValueError, match=error):
+            process_work.process_verse(numeri, tmp_path, _COMMENTARIUS_WORK._replace(
+                is_a_numeral_by_idx_of_the_token_that_could_be_a_word=classes, expansions=expansions))
+
+    assert asked == []
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_numeral_with_an_expansion_and_a_value_without_words_in_latin_numerals_raises(monkeypatch, tmp_path):
+    _morpheus(monkeypatch, _CARMEN_ANALYSES)
+    asked = _macronizer_echoes(monkeypatch)
+    numeri = re.sub(r'<p>.*</p>', '<p>Dat HS <num rend="overline">mccxxxiv</num>.</p>', _NUMERI)
+
+    with pytest.raises(ValueError, match="^" + re.escape(
+            f"{_COMMENTARIUS_WORK.edition_urn}: 'mccxxxiv' (idx 3) at 1.1.1 is 1,234,000, a number without words in "
+            f"the rules of latin-numerals, so nothing checks its expansion 'deciēs centēna mīlia'.") + "$"):
+        process_work.process_verse(numeri, tmp_path, _COMMENTARIUS_WORK._replace(
+            expansions={3: 'deciēs centēna mīlia'}))
+
     assert asked == []
     assert list(tmp_path.iterdir()) == []
 
@@ -936,7 +1031,7 @@ _NUMERI_PER_PARTES = re.sub(
                   '<num n="100,000">ccciↄↄↄ</num> <num n="50,000">iↄↄↄ</num>.</p>',
     _NUMERI).replace('<head>Liber</head>', '<head>Liber <num>x  v</num></head>')
 _NUMERI_PER_PARTES_WORK = _COMMENTARIUS_WORK._replace(
-    expansions={1: 'quīntus decimus', 3: 'trīgintā mīlia', 6: 'mīlle octingentōs', 9: 'centum',
+    expansions={1: 'quīntus decimus', 3: 'trīgintā mīlia', 6: 'mīlle octingentōs', 9: 'centum mīlia',
                 10: 'quīnquāgintā mīlia'})
 
 
@@ -971,6 +1066,7 @@ def test_a_word_whose_tagged_start_spells_no_numeral_raises(monkeypatch, tmp_pat
 _NUMERI_IN_WORDS = re.sub(
     r'<p>.*</p>', '<p>iudicio <num>c</num>virali a <num rend="smallcaps">ii</num>viris.</p>', _NUMERI)
 _NUMERI_IN_WORDS_WORK = _COMMENTARIUS_WORK._replace(expansions={2: 'centumvirālī', 4: 'duumvirīs'})
+_NUMERUS_IN_A_SENTENCE_S_FIRST_WORD = re.sub(r'<p>.*</p>', '<p><num>X</num>viri veniunt.</p>', _NUMERI)
 
 
 def test_a_word_that_starts_with_a_tagged_numeral_is_a_word_with_its_whole_word_and_the_macrons_of_its_end(
@@ -988,6 +1084,20 @@ def test_a_word_that_starts_with_a_tagged_numeral_is_a_word_with_its_whole_word_
         (0, "Liber", 0), (1, "iudicio", 0), (2, "cvirālī", 0), (3, "a", 0), (4, "iivirīs", 0)]
 
 
+def test_a_word_that_starts_with_a_tagged_numeral_takes_a_cardinal_of_its_numeral_with_a_capital(
+        monkeypatch, tmp_path):
+    _morpheus(monkeypatch, _CARMEN_ANALYSES)
+    _macronizer_echoes(monkeypatch)
+    work = _COMMENTARIUS_WORK._replace(expansions={1: 'Decemvirī'})
+
+    process_work.process_verse(_NUMERUS_IN_A_SENTENCE_S_FIRST_WORD, tmp_path, work)
+    process_work.validate_csv_files(_NUMERUS_IN_A_SENTENCE_S_FIRST_WORD, tmp_path, work)
+
+    contents = pd.read_csv(tmp_path / "work_contents.csv", dtype={"word": str}, keep_default_na=False)
+    assert contents[["word", "tokenType", "expansion"]].values.tolist()[1:] == [
+        ["Xviri", 1, "Decemvirī"], ["veniunt", 1, ""], [".", 4, ""]]
+
+
 @pytest.mark.parametrize("changes, problem", [
     ({"expansions": {4: 'duumvirīs'}},
      " 1.1.1: cvirali (idx 2) starts with a numeral that the edition tags, so it needs its whole word in the "
@@ -995,11 +1105,23 @@ def test_a_word_that_starts_with_a_tagged_numeral_is_a_word_with_its_whole_word_
     ({"expansions": {2: 'centumvirī', 4: 'duumvirīs'}},
      " 1.1.1: cvirali (idx 2) has the expansion 'centumvirī', but it must end with the letters after its numeral, "
      "'virali'"),
+    ({"expansions": {2: 'virālī', 4: 'duumvirīs'}},
+     " 1.1.1: cvirali (idx 2) has the expansion 'virālī', but it must start with a cardinal of 100, the value of "
+     "its numeral 'c', and '' is none by the rules of latin-numerals"),
+    ({"expansions": {2: 'decemvirālī', 4: 'duumvirīs'}},
+     " 1.1.1: cvirali (idx 2) has the expansion 'decemvirālī', but it must start with a cardinal of 100, the value "
+     "of its numeral 'c', and 'decem' is none by the rules of latin-numerals"),
+    ({"expansions": {2: 'centumvirālī', 4: 'secundumvirīs'}},
+     " 1.1.1: iiviris (idx 4) has the expansion 'secundumvirīs', but it must start with a cardinal of 2, the value of "
+     "its numeral 'ii', and 'secundum' is none by the rules of latin-numerals"),
     ({"macronizations_of_words_printed_short": {2: 'cvirālī'}},
      ": 'cvirali' (idx 2), printed short for 'centumvirālī', gets its macrons from its expansion, so "
      "macronizations_of_words_printed_short needs no 'cvirālī'"),
-], ids=["without its expansion", "with an expansion that ends with other letters", "with a printed macronization"])
-def test_a_word_that_starts_with_a_tagged_numeral_needs_an_expansion_that_ends_with_its_other_letters_and_nothing_else(
+], ids=["without its expansion", "with an expansion that ends with other letters",
+        "with only the letters after the numeral",
+        "with an expansion that starts with another number's cardinal",
+        "with an expansion that starts with its numeral's ordinal", "with a printed macronization"])
+def test_a_word_that_starts_with_a_tagged_numeral_needs_an_expansion_of_its_cardinal_and_then_its_other_letters_alone(
         monkeypatch, tmp_path, changes, problem):
     _morpheus(monkeypatch, _CARMEN_ANALYSES)
     asked = _macronizer_echoes(monkeypatch)

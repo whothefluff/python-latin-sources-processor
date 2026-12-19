@@ -366,7 +366,23 @@ The script performs the following key functions:
     A word that starts with a tagged numeral is printed short too:
     `<num>c</num>virali` is the word cvirali, and its expansion is its whole word (`centumvirālī`).
     The work fails when such a word lacks its expansion,
-    and when the expansion doesn't end with the letters after the numeral (virali).
+    when the expansion doesn't end with the letters after the numeral (virali),
+    and when a cardinal of the numeral doesn't stand before them, in small letters
+    (`centum`, and `duum` in `duumvirīs`).
+    A numeral's expansion is a form of the words of its value,
+    both by [`whothefluff/latin-numerals`](https://github.com/whothefluff/latin-numerals):
+    the value comes from the numeral's letters with its overline and its box,
+    and the words are that number's cardinal, ordinal, distributive and adverb,
+    in each case, gender and variant, with their macrons and one space between two words.
+    `XIII` takes `tredecim`, `tertiam decimam` and `ter deciēs`, and `xx` under an overline `vīgintī mīlia`.
+    Which of them an occurrence is stays the hand's: the script checks the expansion, and never picks or writes one.
+    The work fails, before the macronizer is asked, when a numeral's expansion is no such form in small letters,
+    a word without its macrons among them (`viginti milia`).
+    A word that the hand classes gets no such check, and a numeral that it classes always does.
+    The work stops at a numeral with the S of a semis, a half (the `S` of `III S`, and `IIS`),
+    which has no value there, with or without an expansion: no check of a semis's expansion is built yet.
+    It stops too at a numeral with an expansion whose value has no words there:
+    from a million on, any number but the counts of hundred thousands within its rules (1,234,000).
 7.  **Computes Sentence and Word Indices**: A `sentenceIdx` (per work)
     increments on sentence-terminal punctuation (`.`, `!`, `?`) and at forced boundaries:
     a title, the block after it, whether or not the title ends with a period,
@@ -534,7 +550,8 @@ and the shape's row leaves the table with that commit.
 | A lost passage with a description inside it: `<gap reason="lost"><desc>Desunt non pauca.</desc></gap>`                                                                                                                                                                | A `GAP` row with no word of the description, and no error from the checks                                                                                          | None outside notes (canonical-latinLit `ec4cd4e`)               |
 | A lost passage in a title: `<head>Carmen <gap reason="lost"/> primum</head>`                                                                                                                                                                                          | A `GAP` row in the title's range, and two failed checks: no verse or paragraph around the lost passage, and a `[...]` in the title's name for a token with no word | None (2026-11-14)                                               |
 | A lost passage in a heading in another language: `<head xml:lang="eng">The <gap reason="lost"/> first</head>`                                                                                                                                                         | A `NOTE` of the heading with nothing for the lost passage, and a failed check: one more `<gap>` in the edition than lost passages among the tokens                 | None (2026-11-14)                                               |
-| A word whose tagged start spells no numeral: `<num>ivx</num>viri` | An error that names the `<num>`'s letters and the word | None (canonical-latinLit `ec4cd4e`) |
+| A word whose tagged start spells no numeral: `<num>ivx</num>viri`                                                                                                                                                                                                     | An error that names the `<num>`'s letters and the word                                                                                                             | None (canonical-latinLit `ec4cd4e`)                             |
+| A numeral with an expansion and a value without words in latin-numerals: `<num rend="overline">mccxxxiv</num>`, 1,234,000                                                                                                                                             | An error that names the numeral, its value and its expansion                                                                                                       | None (canonical-latinLit `ec4cd4e`)                             |
 
 ## Prerequisites
 

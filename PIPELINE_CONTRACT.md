@@ -68,6 +68,11 @@ In `work_contents.csv`:
   A word whose first letters the edition tags as a numeral is printed short too:
   `<num>c</num>virali` is one token, the word cvirali (expansion `centumvirālī`).
   A word printed short has a certain macronization, mask 0, as every token with an expansion has.
+* **Numerals:** A numeral's expansion is a form of the words of its value,
+  by [`whothefluff/latin-numerals`](https://github.com/whothefluff/latin-numerals), with a capital or without one:
+  the number's cardinal, ordinal, distributive or adverb, in the case and the gender of its sentence
+  (`tertiam decimam` for the `XIII` of `legionem XIII`).
+  The form is written by hand for each occurrence, and no work is exported with a numeral whose expansion is none.
 * **Mutual Exclusivity:** A single token will *never* have both an `expansion` and an `enclitic`.
 * **Which Enclitics:** Only the endings listed in [`ENCLITICS.md`](ENCLITICS.md) are split off.
 

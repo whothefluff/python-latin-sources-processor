@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Dict, FrozenSet, Iterator, List, NamedTuple, Sequence, Set, Tuple, TypedDict, Union, cast
 
 import pandas as pd
-from latin_numerals import Recognition, Token, recognize
+from latin_numerals import Kind, Recognition, Token, forms_of, is_a_form_of, recognize, value_of
 
 import requests
 from scripts.common.macrons import strip_macrons
@@ -1094,12 +1094,14 @@ class _Numbering:
         lost_passages_and_tokens_with_a_letter_or_a_digit = [
             segment for segment in segments if segment is None or any(map(str.isalnum, segment))]
         is_alone_in_a_heading = is_a_heading and len(lost_passages_and_tokens_with_a_letter_or_a_digit) == 1
-        positions_of_the_numerals = self.positions_of_the_numerals(block.reference, first, [
+        tokens_with_the_edition_s_marks_of_a_numeral = [
             Token(spelling, overline_bit_mask=masks.overline, box_bit_mask=masks.box,
                   is_tagged_as_a_numeral=position in tagged_numeral_positions,
                   is_alone_in_a_heading=is_alone_in_a_heading)
             for position, (spelling, masks) in enumerate(zip(
-                spellings_with_none_for_a_lost_passage_or_another_language, masks_of_the_tokens))])
+                spellings_with_none_for_a_lost_passage_or_another_language, masks_of_the_tokens))]
+        positions_of_the_numerals = self.positions_of_the_numerals(block.reference, first,
+                                                                   tokens_with_the_edition_s_marks_of_a_numeral)
         starts_new_sentence = self.starts_new_sentence or self.next_block_starts_sentence or block.typ == 'TITL'
         self.next_block_starts_sentence = False
         self.next_index, self.sentence_idx, self.word_idx, _, self.starts_new_sentence = _process_text_segments(
@@ -1126,6 +1128,8 @@ class _Numbering:
             for position, length in lengths_of_numerals_by_position_of_the_word_that_each_starts.items())
         self.check_expansions(first, edition_expansions_and_positions, contraction_positions,
                               lengths_of_numerals_by_position_of_the_word_that_each_starts)
+        self.check_expansions_of_numerals(first, {position: tokens_with_the_edition_s_marks_of_a_numeral[position]
+                                                  for position in sorted(positions_of_the_numerals)})
         self.check_speakers_names(first, speakers_names_and_positions)
         # The rows come parent first, so a note's innermost block is the last one to hold it
         tokens_of_the_innermost_block_by_note = {note_index: (nested_row[6], nested_row[7])
@@ -1194,7 +1198,8 @@ class _Numbering:
                         f"{self.work.edition_urn} {reference}: '{token.spelling}' (idx {idx}) could be a numeral or a "
                         f"word, so is_a_numeral_by_idx_of_the_token_that_could_be_a_word needs True for a numeral or "
                         f"False for a word" + (f", not {by_hand[idx]!r}" if idx in by_hand else ""))
-            if recognition is Recognition.NUMERAL or by_hand.get(idx) is True:
+            if recognition is Recognition.NUMERAL or (
+                    recognition is Recognition.NUMERAL_OR_WORD and by_hand.get(idx) is True):
                 positions.add(position)
         return positions
 
@@ -1208,7 +1213,7 @@ class _Numbering:
                          lengths_of_numerals_by_position_of_the_word_that_each_starts: Dict[int, int]):
         """Adds a configuration problem for each contraction without both expansions, each expansion with other letters
         than the edition's (or the printed ones, where it has none), each word that starts with a tagged numeral
-        without an expansion that ends with its other letters, and each other word with an expansion"""
+        without an expansion of the numeral's cardinal and its other letters, and each other word with an expansion"""
         convention = self.work.letter_convention
         tokens = self.contents[first:]
         edition_expansion_at = {position: text for text, covered in edition_expansions_and_positions
@@ -1255,6 +1260,15 @@ class _Numbering:
                 self.configuration_problems.append(
                     f"{place} has the expansion {expansion!r}, but it must end with the letters after its numeral, "
                     f"{letters_after_the_numeral!r}")
+            else:
+                numeral = word[2][:length_of_numeral]
+                value = value_of(Token(numeral, is_tagged_as_a_numeral=True))
+                expanded_numeral = expansion[:len(expansion) - len(letters_after_the_numeral)]
+                if expanded_numeral.lower() not in forms_of(value, Kind.CARDINAL):
+                    self.configuration_problems.append(
+                        f"{place} has the expansion {expansion!r}, but it must start with a cardinal of {value:,}, the "
+                        f"value of its numeral {numeral!r}, and {expanded_numeral!r} is none by the rules of "
+                        f"latin-numerals")
         words_printed_short = {*contraction_positions, *(position + 2 for position in contraction_positions),
                                *lengths_of_numerals_by_position_of_the_word_that_each_starts}
         for position, token in enumerate(tokens):
@@ -1264,6 +1278,38 @@ class _Numbering:
                     f"but only a word printed short takes one: the two words of a contraction, as the locutu and the "
                     f"s of locutu's (locutus es), and a word that starts with a tagged numeral, as cvirali "
                     f"(centumvirali)")
+
+    def check_expansions_of_numerals(self, first: int, numerals_by_position: Dict[int, Token]):
+        """Adds a configuration problem for each numeral whose expansion is no form of the words of its value. Raises on
+        a numeral without a value, and on one with an expansion and a value without words"""
+        for position, numeral in numerals_by_position.items():
+            row = self.contents[first + position]
+            idx, reference, expansion = row[1], row[3], row[9]
+            numeral_and_place = f"'{numeral.spelling}' (idx {idx}) at {reference}"
+            value = self.value_of_a_numeral(numeral, numeral_and_place)
+            if expansion is not None and not self.is_a_form_of_the_words_of(value, expansion, numeral_and_place):
+                self.configuration_problems.append(
+                    f"{self.work.edition_urn} {reference}: '{numeral.spelling}' (idx {idx}) has the expansion "
+                    f"{expansion!r}, which is no form of the words of {value:,}, its value, by the rules of "
+                    f"latin-numerals")
+
+    def value_of_a_numeral(self, numeral: Token, numeral_and_place: str) -> int:
+        # Of the tokens that are numerals here, latin-numerals gives no value to those with a semis alone: S, and IIS
+        try:
+            return value_of(numeral)
+        except ValueError as no_value:
+            raise ValueError(
+                f"{self.work.edition_urn}: {numeral_and_place} is a numeral with the S of a semis, a half, which "
+                f"latin-numerals gives no value, and the producer has no check of a semis's expansion "
+                f"yet.") from no_value
+
+    def is_a_form_of_the_words_of(self, value: int, expansion: str, numeral_and_place: str) -> bool:
+        try:
+            return is_a_form_of(expansion.lower(), value)
+        except ValueError as no_words:
+            raise ValueError(
+                f"{self.work.edition_urn}: {numeral_and_place} is {value:,}, a number without words in the rules of "
+                f"latin-numerals, so nothing checks its expansion {expansion!r}.") from no_words
 
     def check_speakers_names(self, first: int, speakers_names_and_positions: List[Tuple[str, List[int]]]):
         """Adds a configuration problem for each speaker's label whose words with the configuration's expansions have
