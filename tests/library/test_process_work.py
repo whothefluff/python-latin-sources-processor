@@ -22,7 +22,8 @@ _CARMEN_WORK = process_work.WorkConfiguration(
     edition_urn='urn:cts:latinLit:fict001.fict001.fict-lat1',
     cited_division_subtypes=('book', 'poem'), types_by_n={}, division_types_by_subtype_used_for_another_kind={},
     letter_convention=_CARMEN_LETTERS, spellings_beyond_the_letter_convention_by_printed_word={},
-    is_a_numeral_by_idx_of_the_token_that_could_be_a_word={}, expansions={},
+    is_a_numeral_by_idx_of_the_token_that_could_be_a_word={},
+    is_an_abbreviation_by_idx_of_the_token_that_could_be_a_word={}, expansions={},
     macronizations_of_words_printed_short={}, cited_edition_urns_by_idx_of_the_title_s_first_token={},
     unsettled_printed_marks={}, quotations_inside_printed_marks_by_idx_of_the_opening_mark={},
     notes_checked_against_the_page=[], proper_noun_overrides={},
@@ -1134,6 +1135,90 @@ def test_no_stem_of_a_known_abbreviation_that_spells_a_numeral_starts_a_word_of_
     words_of_the_value = {word for kind in Kind for word in forms_of(value, kind)}
 
     assert sorted(word for word in words_of_the_value if starts_with_a_stem_of(spelling, word)) == []
+
+
+_IDUS_AUT_VERBA = re.sub(
+    r'<p>.*</p>', '<p>Abit ad Id. Venitne? Non. Id. Rogat an non. Redit ad id.</p>', _NUMERI)
+_IDUS_AUT_VERBA_CLASSES = {3: True, 7: False, 9: False, 13: False, 17: True}
+_IDUS_AUT_VERBA_EXPANSIONS = {3: 'Īdūs', 17: 'Īdūs'}
+
+
+def test_a_known_abbreviation_s_spelling_that_could_be_a_word_takes_its_class_from_the_configuration(
+        monkeypatch, tmp_path):
+    _morpheus(monkeypatch, _CARMEN_ANALYSES)
+    _macronizer_echoes(monkeypatch)
+    work = _COMMENTARIUS_WORK._replace(
+        is_an_abbreviation_by_idx_of_the_token_that_could_be_a_word=_IDUS_AUT_VERBA_CLASSES,
+        expansions=_IDUS_AUT_VERBA_EXPANSIONS)
+
+    process_work.process_verse(_IDUS_AUT_VERBA, tmp_path, work)
+    process_work.validate_csv_files(_IDUS_AUT_VERBA, tmp_path, work)
+
+    contents = pd.read_csv(tmp_path / "work_contents.csv", dtype={"word": str}, keep_default_na=False)
+    assert contents[["idx", "word", "tokenType", "sentenceIdx", "expansion"]].values.tolist()[1:] == [
+        [1, "Abit", 1, 1, ""], [2, "ad", 1, 1, ""], [3, "Id", 2, 1, "Īdūs"], [4, ".", 4, 1, ""],
+        [5, "Venitne", 1, 1, ""], [6, "?", 4, 1, ""], [7, "Non", 1, 2, ""], [8, ".", 4, 2, ""], [9, "Id", 1, 3, ""],
+        [10, ".", 4, 3, ""], [11, "Rogat", 1, 4, ""], [12, "an", 1, 4, ""], [13, "non", 1, 4, ""], [14, ".", 4, 4, ""],
+        [15, "Redit", 1, 5, ""], [16, "ad", 1, 5, ""], [17, "id", 2, 5, "Īdūs"], [18, ".", 4, 5, ""]]
+
+
+def _could_be_either(spelling: str, idx: int, not_a_class: str = "") -> str:
+    return (f" 1.1.1: '{spelling}' (idx {idx}) could be an abbreviation or a word, so "
+            f"is_an_abbreviation_by_idx_of_the_token_that_could_be_a_word needs True for an abbreviation or False for "
+            f"a word{not_a_class}")
+
+
+def _not_one_that_could_be_either(idx: int) -> str:
+    return (f": the configuration's is_an_abbreviation_by_idx_of_the_token_that_could_be_a_word has idx {idx}, which "
+            f"isn't a token that could be an abbreviation or a word")
+
+
+@pytest.mark.parametrize("classes, expansions, problems", [
+    ({}, {},
+     [_could_be_either("Id", 3), _could_be_either("Non", 7), _could_be_either("Id", 9), _could_be_either("non", 13),
+      _could_be_either("id", 17)]),
+    ({**_IDUS_AUT_VERBA_CLASSES, 1: False, 4: True}, _IDUS_AUT_VERBA_EXPANSIONS,
+     [_not_one_that_could_be_either(1), _not_one_that_could_be_either(4)]),
+    ({**_IDUS_AUT_VERBA_CLASSES, 7: None}, _IDUS_AUT_VERBA_EXPANSIONS, [_could_be_either("Non", 7, ", not None")]),
+    ({**_IDUS_AUT_VERBA_CLASSES, 7: "False"}, _IDUS_AUT_VERBA_EXPANSIONS,
+     [_could_be_either("Non", 7, ", not 'False'")]),
+    ({**_IDUS_AUT_VERBA_CLASSES, 7: 0}, _IDUS_AUT_VERBA_EXPANSIONS, [_could_be_either("Non", 7, ", not 0")]),
+    ({**_IDUS_AUT_VERBA_CLASSES, 7: 1}, _IDUS_AUT_VERBA_EXPANSIONS, [_could_be_either("Non", 7, ", not 1")]),
+    (_IDUS_AUT_VERBA_CLASSES, {**_IDUS_AUT_VERBA_EXPANSIONS, 7: 'nōn'},
+     [" 1.1.1: Non (idx 7) has the expansion 'nōn', but only a word printed short takes one: the two words of a "
+      "contraction, as the locutu and the s of locutu's (locutus es), and a word that starts with a tagged numeral, "
+      "as cvirali (centumvirali)"]),
+], ids=["without the class of each token that could be either", "with a class for a word and one for a period",
+        "with None for a class", "with a string for a class", "with 0 for a class", "with 1 for a class",
+        "with an expansion for a word"])
+def test_the_configuration_needs_true_or_false_for_each_known_abbreviation_s_spelling_that_could_be_a_word(
+        monkeypatch, tmp_path, classes, expansions, problems):
+    _morpheus(monkeypatch, _CARMEN_ANALYSES)
+    asked = _macronizer_echoes(monkeypatch)
+
+    with pytest.raises(ValueError) as raised:
+        process_work.process_verse(_IDUS_AUT_VERBA, tmp_path, _COMMENTARIUS_WORK._replace(
+            is_an_abbreviation_by_idx_of_the_token_that_could_be_a_word=classes, expansions=expansions))
+
+    assert str(raised.value).splitlines()[1:] == [
+        f"    urn:cts:latinLit:fict001.fict001.fict-lat1{problem}" for problem in problems]
+    assert asked == []
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_known_abbreviation_s_spelling_that_the_configuration_makes_an_abbreviation_needs_its_expansion(
+        monkeypatch, tmp_path):
+    _morpheus(monkeypatch, _CARMEN_ANALYSES)
+    _macronizer_echoes(monkeypatch)
+    work = _COMMENTARIUS_WORK._replace(
+        is_an_abbreviation_by_idx_of_the_token_that_could_be_a_word=_IDUS_AUT_VERBA_CLASSES, expansions={3: 'Īdūs'})
+
+    process_work.process_verse(_IDUS_AUT_VERBA, tmp_path, work)
+
+    with pytest.raises(ValueError, match="^" + re.escape(
+            "Validation errors found:\n    Found 1 abbreviation/numeral tokens missing an 'expansion'. Add them to the "
+            "work configuration's expansions: 'id' at idx 17") + "$"):
+        process_work.validate_csv_files(_IDUS_AUT_VERBA, tmp_path, work)
 
 
 def test_an_s_before_a_period_after_a_numeral_is_an_abbreviation_and_no_half(monkeypatch, tmp_path):

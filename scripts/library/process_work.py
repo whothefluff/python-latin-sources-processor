@@ -25,7 +25,8 @@ import requests
 from scripts.common.macrons import strip_macrons
 from scripts.common.publishing import publish
 from scripts.common.services import MACRONIZER_URL, MORPHEUS_URL
-from scripts.library.util.abbreviations import KNOWN_ABBREVIATIONS, STEMS_BY_ABBREVIATION, starts_with_a_stem_of
+from scripts.library.util.abbreviations import KNOWN_ABBREVIATIONS, KNOWN_ABBREVIATIONS_THAT_SPELL_A_WORD, \
+    STEMS_BY_ABBREVIATION, starts_with_a_stem_of
 from scripts.library.util.beta_code import in_greek_script
 from scripts.library.util.csv_reading import read_csv_with_only_empty_fields_as_missing
 from scripts.library.util.proper_noun import (
@@ -99,6 +100,7 @@ class WorkConfiguration(NamedTuple):
     letter_convention: LetterConvention
     spellings_beyond_the_letter_convention_by_printed_word: Dict[str, str]
     is_a_numeral_by_idx_of_the_token_that_could_be_a_word: Dict[TokenIdx, bool]
+    is_an_abbreviation_by_idx_of_the_token_that_could_be_a_word: Dict[TokenIdx, bool]
     expansions: Dict[TokenIdx, str]
     macronizations_of_words_printed_short: Dict[TokenIdx, str]
     cited_edition_urns_by_idx_of_the_title_s_first_token: Dict[TokenIdx, EditionUrnOrNoneOutsideTheCorpus]
@@ -881,6 +883,7 @@ class _Numbering:
                                  "REND": 0, "EDIT": 0, "MLST": 0})
     idxs_in_another_language: Set[int] = field(default_factory=set)
     idxs_of_the_tokens_that_could_be_numerals_or_words: Set[int] = field(default_factory=set)
+    idxs_of_the_tokens_that_could_be_abbreviations_or_words: Set[int] = field(default_factory=set)
     vals_of_the_milestones_waiting_for_a_token: List[str] = field(default_factory=list)
 
     def __post_init__(self):
@@ -1123,13 +1126,17 @@ class _Numbering:
         positions_of_the_known_spellings = _positions_of_the_known_abbreviations_spellings_before_a_period(
             segments, masks_of_the_tokens, values_stated_by_position_of_the_tagged_numeral.keys(),
             positions_in_another_language)
+        positions_of_the_known_spellings_that_are_no_words = positions_of_the_known_spellings - \
+            self.positions_of_the_words_by_the_configuration(block.reference, first, segments,
+                                                             positions_of_the_known_spellings)
         positions_of_the_numerals_by_their_expansion = {
-            position for position in positions_of_the_known_spellings
+            position for position in positions_of_the_known_spellings_that_are_no_words
             if self.is_a_numeral_by_its_expansion(cast(str, segments[position]), first + position, block.reference)}
-        positions_of_the_abbreviations = positions_of_the_known_spellings - positions_of_the_numerals_by_their_expansion
+        positions_of_the_abbreviations = \
+            positions_of_the_known_spellings_that_are_no_words - positions_of_the_numerals_by_their_expansion
         spellings_with_none_for_a_lost_passage_another_language_or_a_known_abbreviation_s_spelling = [
             segment if segment is not None and position not in positions_in_another_language
-            and position not in positions_of_the_known_spellings else ''
+            and position not in positions_of_the_known_spellings_that_are_no_words else ''
             for position, segment in enumerate(segments)]
         lost_passages_and_tokens_with_a_letter_or_a_digit = [
             segment for segment in segments if segment is None or any(map(str.isalnum, segment))]
@@ -1249,6 +1256,27 @@ class _Numbering:
             if recognition is Recognition.NUMERAL or (
                     recognition is Recognition.NUMERAL_OR_WORD and by_hand.get(idx) is True):
                 positions.add(position)
+        return positions
+
+    def positions_of_the_words_by_the_configuration(self, reference: str, first: int, segments: List[str | None],
+                                                    positions_of_the_known_spellings: Set[int]) -> Set[int]:
+        """Returns the positions of the known abbreviations' spellings that the configuration makes words, among those
+        that could be words too"""
+        by_hand = self.work.is_an_abbreviation_by_idx_of_the_token_that_could_be_a_word
+        positions: Set[int] = set()
+        for position in sorted(positions_of_the_known_spellings):
+            spelling = segments[position]
+            if spelling in KNOWN_ABBREVIATIONS_THAT_SPELL_A_WORD:
+                idx = first + position
+                self.idxs_of_the_tokens_that_could_be_abbreviations_or_words.add(idx)
+                # A dict's annotation checks no value at run time, and a None or a 0 would pass for a word
+                if not isinstance(by_hand.get(idx), bool):
+                    self.configuration_problems.append(
+                        f"{self.work.edition_urn} {reference}: '{spelling}' (idx {idx}) could be an abbreviation or "
+                        f"a word, so is_an_abbreviation_by_idx_of_the_token_that_could_be_a_word needs True for an "
+                        f"abbreviation or False for a word" + (f", not {by_hand[idx]!r}" if idx in by_hand else ""))
+                if not by_hand.get(idx):
+                    positions.add(position)
         return positions
 
     def raise_for_a_tagged_start_of_a_word_that_spells_no_numeral(self, tagged_start: str, word: str, reference: str):
@@ -1558,6 +1586,11 @@ def process_verse(xml_string, output_dir, work: WorkConfiguration):
         f"which isn't a token that could be a numeral or a word"
         for idx in sorted(set(work.is_a_numeral_by_idx_of_the_token_that_could_be_a_word)
                           - numbering.idxs_of_the_tokens_that_could_be_numerals_or_words))
+    problems.extend(
+        f"{work.edition_urn}: the configuration's is_an_abbreviation_by_idx_of_the_token_that_could_be_a_word has idx "
+        f"{idx}, which isn't a token that could be an abbreviation or a word"
+        for idx in sorted(set(work.is_an_abbreviation_by_idx_of_the_token_that_could_be_a_word)
+                          - numbering.idxs_of_the_tokens_that_could_be_abbreviations_or_words))
     problems.extend(_problems_of_notes_checked_against_the_page(parts, work))
     _raise_for_problems(problems)
     macronizations_of_words_printed_short = {

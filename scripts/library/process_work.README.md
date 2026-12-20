@@ -297,6 +297,14 @@ The script performs the following key functions:
     Each is known in its own case alone: `TR.` is an abbreviation, and `Tr.` a word and a period.
     Manius's is the token `M'` whichever apostrophe the edition prints (`M’.`),
     and its row's name has the straight one too.
+    A known abbreviation that is also a whole word before a period
+    (`Id.` and `id.`, the pronoun, and `Non.` and `non.`, the adverb)
+    takes its class by hand, from the work's `is_an_abbreviation_by_idx_of_the_token_that_could_be_a_word`:
+    `True` for an abbreviation, which needs its expansion,
+    and `False` for a word, which is then read like any other word, its period at the end of its sentence.
+    No other value is a class there.
+    The work fails, before the macronizer is asked, when one of them has no class there,
+    and when a class is there for any other token.
     The numerals come from [`whothefluff/latin-numerals`](https://github.com/whothefluff/latin-numerals),
     pinned by commit in `requirements.txt`,
     which recognizes each token by its spelling and by the edition's marks of a numeral:

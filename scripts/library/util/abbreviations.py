@@ -105,10 +105,21 @@ DIALOGUE_SPEAKERS: Dict[str, StemByWord] = {
     "VA": {"Varrō": "Varr"},
 }
 
-KNOWN_ABBREVIATIONS = {*NOMINA, *OFFICES_AND_GREETING_WORDS, *DIALOGUE_SPEAKERS}
+# noinspection SpellCheckingInspection
+DATE_WORDS: Dict[str, StemByWord] = {
+    "Id": {"Īdūs": "Īd"},
+    "id": {"Īdūs": "Īd"},
+    "Non": {"Nōnae": "Nōn"},
+    "non": {"Nōnae": "Nōn"},
+}
+
+# Each is also a whole word before a period somewhere in the corpus: the pronoun id, the adverb nōn
+KNOWN_ABBREVIATIONS_THAT_SPELL_A_WORD: FrozenSet[str] = frozenset({"Id", "id", "Non", "non"})
+
+KNOWN_ABBREVIATIONS = {*NOMINA, *OFFICES_AND_GREETING_WORDS, *DIALOGUE_SPEAKERS, *DATE_WORDS}
 
 STEMS_BY_ABBREVIATION: Dict[str, FrozenSet[str]] = {
-    abbreviation: frozenset(stem for words in (NOMINA, OFFICES_AND_GREETING_WORDS, DIALOGUE_SPEAKERS)
+    abbreviation: frozenset(stem for words in (NOMINA, OFFICES_AND_GREETING_WORDS, DIALOGUE_SPEAKERS, DATE_WORDS)
                             if abbreviation in words for stem in words[abbreviation].values())
     for abbreviation in KNOWN_ABBREVIATIONS}
 

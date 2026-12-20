@@ -146,6 +146,13 @@ A numeral that the edition tags is one token, whatever its `<num>` holds:
 its `word` has one space between two printed groups (`ciↄ ciↄ ciↄ`, `∞ iↄ ccc`), the only `word` with a space,
 and the space has its bit in the rendition masks like any other character.
 
+**Abbreviation Collisions:**
+A known abbreviation before a period can be a whole word too
+(`Id.` for Idus or the pronoun id, `Non.` for Nonae or the adverb non).
+Each occurrence of such a spelling has its class,
+`tokenType = 2` or `tokenType = 1`, written by hand in its work's configuration.
+No work is exported with such a token without its class.
+
 ## 5. Letters i/j and u/v
 
 Word tokens in `work_contents.csv`, their macronizations and the `TITL` names in `work_content_subdivisions.csv`
