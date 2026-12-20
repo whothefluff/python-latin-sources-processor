@@ -25,7 +25,7 @@ import requests
 from scripts.common.macrons import strip_macrons
 from scripts.common.publishing import publish
 from scripts.common.services import MACRONIZER_URL, MORPHEUS_URL
-from scripts.library.util.abbreviations import KNOWN_ABBREVIATIONS
+from scripts.library.util.abbreviations import KNOWN_ABBREVIATIONS, STEMS_BY_ABBREVIATION, starts_with_a_stem_of
 from scripts.library.util.beta_code import in_greek_script
 from scripts.library.util.csv_reading import read_csv_with_only_empty_fields_as_missing
 from scripts.library.util.proper_noun import (
@@ -1146,6 +1146,7 @@ class _Numbering:
                               lengths_of_numerals_by_position_of_the_word_that_each_starts)
         self.check_expansions_of_numerals(first, {position: tokens_with_the_edition_s_marks_of_a_numeral[position]
                                                   for position in sorted(positions_of_the_numerals)})
+        self.check_expansions_of_abbreviations(first)
         self.check_speakers_names(first, speakers_names_and_positions)
         # The rows come parent first, so a note's innermost block is the last one to hold it
         tokens_of_the_innermost_block_by_note = {note_index: (nested_row[6], nested_row[7])
@@ -1318,6 +1319,19 @@ class _Numbering:
                     f"{self.work.edition_urn} {reference}: '{numeral.spelling}' (idx {idx}) has the expansion "
                     f"{expansion!r}, which is no form of the words of {value:,}, its value, by the rules of "
                     f"latin-numerals")
+
+    def check_expansions_of_abbreviations(self, first: int):
+        """Adds a configuration problem for each abbreviation whose expansion starts with no stem of its words"""
+        abbreviations_with_an_expansion = [row for row in self.contents[first:]
+                                           if row[5] == TokenType.ABBREVIATION and row[9] is not None]
+        for row in abbreviations_with_an_expansion:
+            word, expansion = row[2], row[9]
+            abbreviation = word.removesuffix(".")
+            if not starts_with_a_stem_of(abbreviation, expansion):
+                self.configuration_problems.append(
+                    f"{self.work.edition_urn} {row[3]}: {word!r} (idx {row[1]}) has the expansion {expansion!r}, "
+                    f"which starts with none of the stems of its words: "
+                    f"{', '.join(sorted(STEMS_BY_ABBREVIATION[abbreviation]))}")
 
     def value_of_a_numeral(self, numeral: Token, numeral_and_place: str) -> int:
         # Of the tokens that are numerals here, latin-numerals gives no value to those with a semis alone: S, and IIS

@@ -349,7 +349,7 @@ The script performs the following key functions:
     For `-dum`, an additional check restricts detection to stems that are imperatives, interjections, or adverbs.
     Which endings are split, and why: [`ENCLITICS.md`](../../../ENCLITICS.md).
 6.  **Assigns Expansions**: Abbreviations and numerals can be given a macronized expansion
-    (e.g., `C.` → `Mārcus`, `I` → `ūnum`)
+    (e.g., `C.` → `Gāius`, `I` → `ūnum`)
     via the work's `expansions` (`WORK_SPECIFIC_EXPANSIONS` in Phaedrus's script), keyed by fragment index.
     These expansions are always macronized because they feed directly into the app's macron-aware normalization columns.
     A word printed short gets its whole word there too, keeps a word's proper noun state, and gets no enclitic.
@@ -367,6 +367,11 @@ The script performs the following key functions:
     each with its expansion or a word without one as printed, have other letters than the edition's,
     and so does a speaker's label whose words have other letters than the name in its `n`:
     Partitiones oratoriae's `C.` takes `Cicerō`, and its `Pater.` takes none, since it prints the whole name.
+    An abbreviation's expansion starts with a stem of one of its words, macrons and case aside,
+    or the work fails, before the macronizer is asked:
+    each word of the lists in `util/abbreviations.py` has its stem beside it, written by hand.
+    `L.` takes `Lūciō`, and the work fails at `Mārcō`.
+    The stem guards the word and not its form, so `Lūcium` passes for `Lūciō` too.
     A word that starts with a tagged numeral is printed short too:
     `<num>c</num>virali` is the word cvirali, and its expansion is its whole word (`centumvirālī`).
     The work fails when such a word lacks its expansion,

@@ -1423,6 +1423,33 @@ def test_an_abbreviation_that_the_edition_expands_needs_an_expansion_with_the_ed
     assert contents[["word", "tokenType", "expansion"]].values.tolist() == [["L.", 2, "Lūciō"], ["Sulla", 1, ""]]
 
 
+_NOMEN_SINE_EXPANSIONE = _NOMEN.replace('<choice><abbr>L.</abbr><expan>L<ex>ucio</ex></expan></choice>', 'L.')
+
+
+def test_an_abbreviation_s_expansion_needs_a_stem_of_one_of_its_words_where_the_edition_gives_none(
+        monkeypatch, tmp_path):
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+    with pytest.raises(ValueError, match=re.escape(
+            "1.1.1: 'L.' (idx 0) has the expansion 'Mārcō', which starts with none of the stems of its words: "
+            "Laeli, Luci, Lūci")):
+        process_work.process_verse(_NOMEN_SINE_EXPANSIONE, tmp_path, _CARMEN_WORK._replace(expansions={0: 'Mārcō'}))
+
+
+@pytest.mark.parametrize("abbreviation, expansion", [
+    ("L.", "Lūciō"), ("L.", "LUCIO"), ("L.", "lūcium"), ("DIC.", "dīcit"), ("M.", "Mummius"), ("M.", "Mānīlius")])
+def test_an_abbreviation_s_expansion_takes_any_form_that_starts_with_a_stem_of_any_of_its_words_macrons_and_case_aside(
+        monkeypatch, tmp_path, abbreviation, expansion):
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+    xml = _NOMEN_SINE_EXPANSIONE.replace('L. Sulla', f'{abbreviation} Sulla')
+
+    process_work.process_verse(xml, tmp_path, _CARMEN_WORK._replace(expansions={0: expansion}))
+
+    contents = pd.read_csv(tmp_path / "work_contents.csv", dtype={"word": str}, keep_default_na=False)
+    assert contents[["word", "tokenType", "expansion"]].values.tolist()[0] == [abbreviation, 2, expansion]
+
+
 def test_a_whole_word_among_the_words_that_the_edition_expands_counts_by_its_printed_letters(monkeypatch, tmp_path):
     _morpheus(monkeypatch, {})
     _macronizer_echoes(monkeypatch)
@@ -3168,7 +3195,7 @@ def _division(subtype: str, n: str, parts: str) -> str:
     (_edition_of(_division("section", "48", '<p> <quote> <label type="speaker">M.</label> Quam relinquis? '
                                            '<label type="speaker">S.</label> Tum ille: Quid? <gap reason="lost"/> '
                                            '</quote> <pb n="p.352"/> <gap reason="lost"/> </p>')),
-     _CARMEN_WORK._replace(cited_division_subtypes=('section',), expansions={0: 'Mānīlius', 4: 'Scīpiō'}),
+     _CARMEN_WORK._replace(cited_division_subtypes=('section',), expansions={0: 'Mummius', 4: 'Scīpiō'}),
      [("SECT", 0, None, 0, 11, "48"), ("SPCH", 0, "SECT", 0, 3, None), ("TITL", 0, "SPCH", 0, 0, None),
       ("PARA", 0, "SPCH", 1, 3, None), ("SPCH", 1, "SECT", 4, 11, None), ("TITL", 0, "SPCH", 4, 4, None),
       ("PARA", 0, "SPCH", 5, 11, None)],
