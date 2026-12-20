@@ -288,11 +288,12 @@ The script performs the following key functions:
 3.  **Classifies Tokens**: Each token is assigned a `tokenType`
     (1 = word, 2 = abbreviation, 3 = roman numeral, 4 = punctuation, 5 = editorial marker, 6 = other).
     A word in a code-switch is of type 6, whatever its letters.
-    A known abbreviation before a period is an abbreviation, five that spell a numeral aside (below),
-    and its period a token of its own
-    (praenomina like `C.`, `M.` and `CN.`,
+    A known spelling before a period is an abbreviation unless the rules below make it a word or a numeral.
+    The period is a separate token.
+    Known abbreviations include praenomina like `C.`, `M.` and `CN.`,
     offices and greeting words like `tr.`, `pl.`, `IMP.`, `COS.` and `DIC.`,
-    and the speakers of a dialogue like `ATT.`, `SC.` and `VA.`):
+    the speakers of a dialogue like `ATT.`, `SC.` and `VA.`,
+    and the words of a date like `a.`, `d.`, `Kal.`, `prid.` and `Apr.`.
     `L.` is the abbreviation `L` and a period.
     Each is known in its own case alone: `TR.` is an abbreviation, and `Tr.` a word and a period.
     Manius's is the token `M'` whichever apostrophe the edition prints (`M’.`),
@@ -332,14 +333,13 @@ The script performs the following key functions:
     a token of a numeral's characters that spells neither a numeral nor a Latin word (`vll`),
     and one that the edition marks as a numeral and that spells none (`<num>vix</num>`),
     a numeral printed against a word among them (`IIIIstadium` under an overline), which needs a space in its edition.
-    The edition's marks of a numeral come first, then the known abbreviations, then latin-numerals:
-    `<num>C</num>.` is a hundred and a period,
-    and without such a mark a known abbreviation before a period is an abbreviation,
-    so the `S.` after `XII` is no half.
-    Five of them spell a numeral too, `C.`, `D.`, `L.`, `M.` and `V.`,
+    The edition's marks of a numeral come first, then the known abbreviations, then latin-numerals.
+    `<num>C</num>.` is a hundred and a period, and the `S.` after `XII` is an abbreviation.
+    Six known abbreviations spell a numeral too, `C.`, `D.`, `L.`, `M.`, `V.` and `d.`,
     so each takes its kind from its expansion (step 6):
     a numeral where the expansion is a form of its value's words (`V.` for `quīntum`),
-    and otherwise an abbreviation, whose expansion has to start with a stem of its words (`Vībium`).
+    and otherwise an abbreviation, whose expansion has to start with a stem of its words
+    (`Vībium`, and `diem` for `d.`).
     No stem of theirs starts a word of their value, so no expansion is both.
     A `<num>` at the start of a word (`<num>x</num>viri`) leaves it a word, printed short (step 6),
     and raises when its letters spell no numeral (`<num>ivx</num>viri`);

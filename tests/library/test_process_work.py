@@ -1102,6 +1102,7 @@ def test_a_known_abbreviation_before_a_period_is_a_numeral_where_the_edition_mar
     ("L", "quīnquāgintā", TokenType.NUMERAL, 2), ("L", "Lūcium", TokenType.ABBREVIATION, 1),
     ("M", "mīlle", TokenType.NUMERAL, 2), ("M", "Mārcum", TokenType.ABBREVIATION, 1),
     ("V", "quīntum", TokenType.NUMERAL, 2), ("V", "Vībium", TokenType.ABBREVIATION, 1),
+    ("d", "quīngentōs", TokenType.NUMERAL, 2), ("d", "diem", TokenType.ABBREVIATION, 1),
 ])
 def test_a_known_abbreviation_that_spells_a_numeral_is_a_numeral_where_its_expansion_is_a_word_of_its_value(
         monkeypatch, tmp_path, spelling, expansion, token_type, sentence_after_the_period):
@@ -1135,6 +1136,40 @@ def test_no_stem_of_a_known_abbreviation_that_spells_a_numeral_starts_a_word_of_
     words_of_the_value = {word for kind in Kind for word in forms_of(value, kind)}
 
     assert sorted(word for word in words_of_the_value if starts_with_a_stem_of(spelling, word)) == []
+
+
+def test_the_words_of_a_date_are_abbreviations_whose_periods_end_no_sentence(monkeypatch, tmp_path):
+    _morpheus(monkeypatch, _CARMEN_ANALYSES)
+    _macronizer_echoes(monkeypatch)
+    numeri = re.sub(r'<p>.*</p>', '<p>Venit a. d. xii Kal. Apr. et ad Id. April. abit.</p>', _NUMERI)
+    work = _COMMENTARIUS_WORK._replace(
+        is_an_abbreviation_by_idx_of_the_token_that_could_be_a_word={13: True},
+        expansions={2: 'ante', 4: 'diem', 6: 'duodecimum', 7: 'Kalendās', 9: 'Aprīlēs', 13: 'Īdūs',
+                    15: 'Aprīlēs'})
+
+    process_work.process_verse(numeri, tmp_path, work)
+    process_work.validate_csv_files(numeri, tmp_path, work)
+
+    contents = pd.read_csv(tmp_path / "work_contents.csv", dtype={"word": str})
+    assert contents[["word", "tokenType", "sentenceIdx"]].values.tolist()[1:] == [
+        ["Venit", 1, 1], ["a", 2, 1], [".", 4, 1], ["d", 2, 1], [".", 4, 1], ["xii", 3, 1], ["Kal", 2, 1],
+        [".", 4, 1], ["Apr", 2, 1], [".", 4, 1], ["et", 1, 1], ["ad", 1, 1], ["Id", 2, 1], [".", 4, 1],
+        ["April", 2, 1], [".", 4, 1], ["abit", 1, 1], [".", 4, 1]]
+
+
+def test_the_period_after_the_whole_word_mais_ends_the_sentence(monkeypatch, tmp_path):
+    _morpheus(monkeypatch, _CARMEN_ANALYSES)
+    _macronizer_echoes(monkeypatch)
+    numeri = re.sub(r'<p>.*</p>', '<p>Venit K. Mais.</p><p>agnos adducit.</p>', _NUMERI)
+    work = _COMMENTARIUS_WORK._replace(expansions={2: 'Kalendīs'})
+
+    process_work.process_verse(numeri, tmp_path, work)
+    process_work.validate_csv_files(numeri, tmp_path, work)
+
+    contents = pd.read_csv(tmp_path / "work_contents.csv", dtype={"word": str})
+    assert contents[["word", "tokenType", "sentenceIdx"]].values.tolist()[1:] == [
+        ["Venit", 1, 1], ["K", 2, 1], [".", 4, 1], ["Mais", 1, 1], [".", 4, 1],
+        ["agnos", 1, 2], ["adducit", 1, 2], [".", 4, 2]]
 
 
 _IDUS_AUT_VERBA = re.sub(
@@ -1596,7 +1631,8 @@ def test_an_abbreviation_s_expansion_needs_a_stem_of_one_of_its_words_where_the_
 
 
 @pytest.mark.parametrize("abbreviation, expansion", [
-    ("L", "Lūciō"), ("L", "LUCIO"), ("L", "lūcium"), ("DIC", "dīcit"), ("M", "Mummius"), ("M", "Mānīlius")])
+    ("L", "Lūciō"), ("L", "LUCIO"), ("L", "lūcium"), ("DIC", "dīcit"), ("M", "Mummius"), ("M", "Mānīlius"),
+    ("Mai", "Majās"), ("Mai", "Majīs"), ("Mai", "Maio")])
 def test_an_abbreviation_s_expansion_takes_any_form_that_starts_with_a_stem_of_any_of_its_words_macrons_and_case_aside(
         monkeypatch, tmp_path, abbreviation, expansion):
     _morpheus(monkeypatch, {})
@@ -1955,7 +1991,8 @@ def test_a_title_in_a_sentence_without_its_configured_edition_urn_raises(monkeyp
 
 _DIES = re.sub(r'<p>.*</p>', '<p>Filiolo me auctum scito <date when="-0065">L. Iulio Caesare, C. Marcio Figulo '
                               'consulibus</date>, <date>pridie Kal. Febr.</date></p>', _NUMERI)
-_DIES_WORK = _COMMENTARIUS_WORK._replace(expansions={5: 'Lūciō', 10: 'Gāiō'})
+_DIES_WORK = _COMMENTARIUS_WORK._replace(
+    expansions={5: 'Lūciō', 10: 'Gāiō', 17: 'Kalendās', 19: 'Februāriās'})
 
 
 def test_a_date_with_a_when_gets_a_date_row_over_its_words_with_the_when_as_the_edition_writes_it(monkeypatch,
