@@ -81,7 +81,7 @@ In `work_contents.csv`:
 In `work_contents.csv`, every chunk of text is assigned a `tokenType`:
 
 * `1`: Word (Alphabetic text categorized as a "normal" word)
-* `2`: Abbreviation (e.g., 'M.', 'Ti.')
+* `2`: Abbreviation (e.g., 'M', 'Ti'), whose period is a punctuation token after it that ends no sentence
 * `3`: Roman Numeral (e.g., 'XII', 'MDCCLXXVI', 'IIII')
 * `4`: Punctuation
 * `5`: Editorial Mark (e.g., '†', '*')
@@ -96,7 +96,7 @@ In `work_contents.csv`, every chunk of text is assigned a `tokenType`:
   may or may not be accompanied by editorial tokens.
 
 **Quotation Marks and Apostrophes:** Each is a punctuation token of its own,
-but for the apostrophe of an abbreviation such as `M'.`, which is in its token.
+but for the apostrophe of an abbreviation such as `M'`, which is in its token.
 Quotation marks are typographic, “ ” ‘ ’, and every apostrophe is the straight `'`: `locutu's`, `talin'`.
 A quotation that the edition tags gets marks of the work's pair, and of the other pair inside another quotation.
 A speaker's words that the edition tags (a `<said>` that names its speaker) get none.
@@ -129,8 +129,8 @@ Marks for them wait for a use of notes that needs them.
 * `wordIdx` increments if and ONLY if `tokenType <= 3`.
   Punctuation and editorial marks export a null/empty `wordIdx`.
 * `tokenType == 2` (Abbreviations) have the `properNounState` of their expansion, which is written by hand:
-  1 where it starts with a capital (`L.`, `Lūcius`), 0 where it starts with a small letter (`S.`, `salūtem`).
-  So one spelling can have both (`S.`, `Spurius`).
+  1 where it starts with a capital (`L`, `Lūcius`), 0 where it starts with a small letter (`S`, `salūtem`).
+  So one spelling can have both (`S`, `Spurius`).
 * `tokenType == 3` (Numerals) are forced to `properNounState = 0`.
 * A word with an expansion keeps a word's `properNounState`.
 

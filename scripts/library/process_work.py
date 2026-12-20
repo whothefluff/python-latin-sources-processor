@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from enum import Enum, auto
 from functools import cache
 from pathlib import Path
-from typing import Dict, FrozenSet, Iterator, List, NamedTuple, Sequence, Set, Tuple, TypedDict, Union, cast
+from typing import Collection, Dict, FrozenSet, Iterator, List, NamedTuple, Sequence, Set, Tuple, TypedDict, Union, cast
 
 import pandas as pd
 from latin_numerals import Kind, Recognition, Token, forms_of, is_a_form_of, recognize, value_of
@@ -43,7 +43,9 @@ from scripts.library.util.tei_edition import (
     Rendition, TextBlock, read_edition,
 )
 from scripts.library.util.text_normalization import ictus_bit_mask, normalize_digraphs, without_ictus_marks
-from scripts.library.util.token_classification import TokenType, type_of_a_token_that_is_no_numeral
+from scripts.library.util.token_classification import (
+    TokenType, type_of_a_token_that_is_neither_a_numeral_nor_an_abbreviation,
+)
 from scripts.library.util.unambiguous_macronizations import (
     CertainToken, WorkMacronization, agreed_macronizations, lookup_key, work_macronizations_where_lookup_differs,
 )
@@ -58,9 +60,10 @@ _COMBINING_MARKS = '\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\
 # Latin's pattern would cut a word in another language at a combining mark, at Greek's elision sign or at a hyphen
 _SEGMENT_IN_ANOTHER_LANGUAGE_PATTERN = rf'(?:[^\W\d_]|[{_COMBINING_MARKS}]|᾽|(?<=[^\W\d_])-(?=[^\W\d_]))+|\S'
 
-_ABBREVIATIONS_BY_THEIR_PRINTED_SEGMENTS: Dict[Tuple[str, ...], str] = {
+_ABBREVIATIONS_WITH_AN_APOSTROPHE_BY_THEIR_PRINTED_SEGMENTS: Dict[Tuple[str, ...], str] = {
     tuple(re.findall(_SEGMENT_PATTERN, printed)): abbreviation
-    for abbreviation in KNOWN_ABBREVIATIONS for printed in (abbreviation, abbreviation.replace("'", "’"))}
+    for abbreviation in KNOWN_ABBREVIATIONS if "'" in abbreviation
+    for printed in (abbreviation, abbreviation.replace("'", "’"))}
 
 CAPITALIZATION_RESET_PUNCTUATION = ".!?:—"
 
@@ -426,6 +429,7 @@ def _process_text_segments(
         inherent_states_map: Dict[str, ProperNounState | None],
         work: WorkConfiguration,
         idxs_of_the_numerals: Set[int],
+        idxs_of_the_abbreviations: Set[int],
         idxs_in_another_language: Set[int],
         idxs_that_start_a_nested_block: Set[int],
         idxs_that_follow_an_opener: Set[int],
@@ -458,16 +462,15 @@ def _process_text_segments(
             word_idx = 0
             starts_new_sentence = False
 
-        # A word in another language is no Latin word, whatever its letters, so it gets no state from Morpheus
-        if fragment_index in idxs_in_another_language:
-            inherent_state, context_dependent_state = None, None
-            t_type = _token_type_in_a_code_switch(segment)
-        else:
-            inherent_state, context_dependent_state = determine_proper_noun_state(
-                segment, is_capitalization_forgivable, prev_word_was_capitalized, work.letter_convention
-            )
-            t_type = TokenType.NUMERAL if fragment_index in idxs_of_the_numerals \
-                else type_of_a_token_that_is_no_numeral(segment)
+        # A word in another language is no Latin word, whatever its letters
+        t_type = _token_type_in_a_code_switch(segment) if fragment_index in idxs_in_another_language \
+            else TokenType.NUMERAL if fragment_index in idxs_of_the_numerals \
+            else TokenType.ABBREVIATION if fragment_index in idxs_of_the_abbreviations \
+            else type_of_a_token_that_is_neither_a_numeral_nor_an_abbreviation(segment)
+        # An abbreviation's state is its expansion's, and a numeral's is 0, whatever Morpheus answers for the letters
+        inherent_state, context_dependent_state = determine_proper_noun_state(
+            segment, is_capitalization_forgivable, prev_word_was_capitalized, work.letter_convention
+        ) if t_type == TokenType.WORD else (None, None)
         if (masks.overline or masks.box) and t_type != TokenType.NUMERAL:
             rendition = 'overline' if masks.overline else 'box'
             raise ValueError(f"{work.edition_urn}: the {rendition} rendition at {source_ref} covers '{segment}' (idx "
@@ -500,13 +503,14 @@ def _process_text_segments(
 
         if t_type == TokenType.WORD:
             inherent_states_map[segment.lower()] = inherent_state
+        is_the_period_of_an_abbreviation = fragment_index - 1 in idxs_of_the_abbreviations
         if t_type <= 3:
             prev_word_was_capitalized = segment[0].isupper()
             is_capitalization_forgivable = False
-        else:
+        elif not is_the_period_of_an_abbreviation:
             prev_word_was_capitalized = False
 
-        if t_type == TokenType.PUNCTUATION:
+        if t_type == TokenType.PUNCTUATION and not is_the_period_of_an_abbreviation:
             if segment in CAPITALIZATION_RESET_PUNCTUATION:
                 is_capitalization_forgivable = True
             if segment in SENTENCE_TERMINATORS:
@@ -525,7 +529,7 @@ def _proper_noun_state_by_the_expansion_s_first_letter(expansion: str) -> Proper
 def _token_type_in_a_code_switch(segment: str) -> TokenType:
     """Returns OTHER for a word, since it's no Latin word, and the usual type for a sign"""
     return TokenType.OTHER if any(character.isalpha() for character in segment) \
-        else type_of_a_token_that_is_no_numeral(segment)
+        else type_of_a_token_that_is_neither_a_numeral_nor_an_abbreviation(segment)
 
 
 def _consume_clitic_tokens(word: str, api_tokens: List[TokenResult], cursor: int) -> Tuple[str, int, int]:
@@ -686,21 +690,21 @@ class _Segment(NamedTuple):
 
 
 def _segments_of(text: str) -> List[_Segment]:
-    """Splits the text into words and punctuation marks, with a known abbreviation and its period as one segment"""
+    """Splits the text into words and punctuation marks, with each known abbreviation before a period as one segment"""
     matches = list(re.finditer(_SEGMENT_PATTERN, text, re.UNICODE))
     raw_segments = [match.group() for match in matches]
 
-    # Put a known abbreviation back together with its period, ["M", "'", "."] -> ["M'."], so that
-    # type_of_a_token_that_is_no_numeral finds it by the period
     segments = []
     i = 0
+    # An abbreviation's apostrophe is one of its letters, so Manius's is one segment: ["M", "'", "."] -> ["M'", "."]
     while i < len(raw_segments):
-        printed = next((pieces for pieces in _ABBREVIATIONS_BY_THEIR_PRINTED_SEGMENTS
+        printed = next((pieces for pieces in _ABBREVIATIONS_WITH_AN_APOSTROPHE_BY_THEIR_PRINTED_SEGMENTS
                         if raw_segments[i:i + len(pieces) + 1] == [*pieces, "."]), None)
         if printed is not None:
-            end = matches[i + len(printed)].end()
-            segments.append(_Segment(_ABBREVIATIONS_BY_THEIR_PRINTED_SEGMENTS[printed] + ".", matches[i].start(), end))
-            i += len(printed) + 1
+            end = matches[i + len(printed) - 1].end()
+            segments.append(_Segment(_ABBREVIATIONS_WITH_AN_APOSTROPHE_BY_THEIR_PRINTED_SEGMENTS[printed],
+                                     matches[i].start(), end))
+            i += len(printed)
         else:
             segments.append(_Segment(raw_segments[i], matches[i].start(), matches[i].end()))
             i += 1
@@ -803,6 +807,18 @@ def _with_a_straight_apostrophe_in_each_abbreviation(name: str) -> str:
                         for place in range(segment.start, segment.end)}
     return "".join("'" if character == "’" and place in in_abbreviations else character
                    for place, character in enumerate(name))
+
+
+def _positions_of_the_abbreviations(segments: List[str | None], masks_of_the_tokens: List[_CharacterMasks],
+                                    positions_of_the_tagged_numerals: Collection[int],
+                                    positions_in_another_language: Set[int]) -> Set[int]:
+    """Returns the positions of the known abbreviations before their period, where no <num>, overline or box marks a
+    numeral"""
+    return {position for position, (segment, segment_after, masks)
+            in enumerate(zip(segments, segments[1:], masks_of_the_tokens))
+            if segment in KNOWN_ABBREVIATIONS and segment_after == "."
+            and position not in positions_of_the_tagged_numerals and not masks.overline and not masks.box
+            and positions_in_another_language.isdisjoint((position, position + 1))}
 
 
 def _positions_of_segments_overlapping(segments: List[_Segment], start: int, end: int,
@@ -1100,8 +1116,12 @@ class _Numbering:
                 (nested_row, nested.place_in_name_of_the_mark_at(block.pieces, piece, place_in_piece))
                 for nested, nested_row in nested_rows_with_a_name if nested.holds(piece, place_in_piece)] + (
                 [(self.rows_named_by_title[id(block)], place)] if id(block) in self.rows_named_by_title else [])
-        spellings_with_none_for_a_lost_passage_or_another_language = [
-            segment if segment is not None and position not in positions_in_another_language else ''
+        positions_of_the_abbreviations = _positions_of_the_abbreviations(
+            segments, masks_of_the_tokens, values_stated_by_position_of_the_tagged_numeral.keys(),
+            positions_in_another_language)
+        spellings_with_none_for_a_lost_passage_another_language_or_abbreviation = [
+            segment if segment is not None and position not in positions_in_another_language
+            and position not in positions_of_the_abbreviations else ''
             for position, segment in enumerate(segments)]
         lost_passages_and_tokens_with_a_letter_or_a_digit = [
             segment for segment in segments if segment is None or any(map(str.isalnum, segment))]
@@ -1111,7 +1131,7 @@ class _Numbering:
                   is_tagged_as_a_numeral=position in values_stated_by_position_of_the_tagged_numeral,
                   is_alone_in_a_heading=is_alone_in_a_heading)
             for position, (spelling, masks) in enumerate(zip(
-                spellings_with_none_for_a_lost_passage_or_another_language, masks_of_the_tokens))]
+                spellings_with_none_for_a_lost_passage_another_language_or_abbreviation, masks_of_the_tokens))]
         positions_of_the_numerals = self.positions_of_the_numerals(block.reference, first,
                                                                    tokens_with_the_edition_s_marks_of_a_numeral)
         for position, values_stated in values_stated_by_position_of_the_tagged_numeral.items():
@@ -1134,6 +1154,7 @@ class _Numbering:
             self.inherent_states,
             self.work,
             {first + position for position in positions_of_the_numerals},
+            {first + position for position in positions_of_the_abbreviations},
             self.idxs_in_another_language,
             {nested_row[6] for _, nested_row in nested_rows},
             {first + _position_of_the_token_after(places_of_segments, (end.piece, end.place))
@@ -1325,12 +1346,11 @@ class _Numbering:
         abbreviations_with_an_expansion = [row for row in self.contents[first:]
                                            if row[5] == TokenType.ABBREVIATION and row[9] is not None]
         for row in abbreviations_with_an_expansion:
-            word, expansion = row[2], row[9]
-            abbreviation = word.removesuffix(".")
+            abbreviation, expansion = row[2], row[9]
             if not starts_with_a_stem_of(abbreviation, expansion):
                 self.configuration_problems.append(
-                    f"{self.work.edition_urn} {row[3]}: {word!r} (idx {row[1]}) has the expansion {expansion!r}, "
-                    f"which starts with none of the stems of its words: "
+                    f"{self.work.edition_urn} {row[3]}: {abbreviation!r} (idx {row[1]}) has the expansion "
+                    f"{expansion!r}, which starts with none of the stems of its words: "
                     f"{', '.join(sorted(STEMS_BY_ABBREVIATION[abbreviation]))}")
 
     def value_of_a_numeral(self, numeral: Token, numeral_and_place: str) -> int:
@@ -1880,11 +1900,12 @@ def check_title_names_against_their_tokens(errors, work_content_subdivisions_df,
     words_by_idx = dict(zip(work_contents_df['idx'], work_contents_df['word']))
     references_by_idx = dict(zip(work_contents_df['idx'], work_contents_df['sourceReference']))
     idxs_in_another_language = _idxs_in_another_language(work_content_supplementary_df)
+    idxs_of_the_abbreviations = _idxs_of_the_abbreviations(work_contents_df)
     titles = work_content_subdivisions_df[work_content_subdivisions_df['typ'] == 'TITL']
     for name, first, last in zip(titles['name'], titles['fromIndex'], titles['toIndex']):
         tokens = [words_by_idx[idx] for idx in range(first, last + 1)]
-        if _name_split_like_its_tokens(name, _tokens_of_a_row(first, last, words_by_idx, idxs_in_another_language)) \
-                != tokens:
+        if _name_split_like_its_tokens(name, _tokens_of_a_row(first, last, words_by_idx, idxs_in_another_language,
+                                                              idxs_of_the_abbreviations)) != tokens:
             errors.append(f"The TITL at {references_by_idx[first]} (idx {first}) is named {name!r}, and its tokens "
                           f"are {', '.join(map(repr, tokens))}.")
 
@@ -1895,11 +1916,13 @@ def check_verse_and_paragraph_names_against_the_number_and_the_lost_passages_of_
     words_by_idx = dict(zip(work_contents_df['idx'], work_contents_df['word']))
     references_by_idx = dict(zip(work_contents_df['idx'], work_contents_df['sourceReference']))
     idxs_in_another_language = _idxs_in_another_language(work_content_supplementary_df)
+    idxs_of_the_abbreviations = _idxs_of_the_abbreviations(work_contents_df)
     named_blocks = work_content_subdivisions_df[work_content_subdivisions_df['typ'].isin(('VERS', 'PARA'))
                                                 & work_content_subdivisions_df['name'].notna()]
     for typ, name, first, last in zip(named_blocks['typ'], named_blocks['name'], named_blocks['fromIndex'],
                                       named_blocks['toIndex']):
-        tokens_of_the_row = _tokens_of_a_row(first, last, words_by_idx, idxs_in_another_language)
+        tokens_of_the_row = _tokens_of_a_row(first, last, words_by_idx, idxs_in_another_language,
+                                             idxs_of_the_abbreviations)
         pieces_of_the_name = _name_split_like_its_tokens(name, tokens_of_the_row)
         first_lost_passage_out_of_place = next(
             (position for position, (piece, token) in enumerate(zip(pieces_of_the_name, tokens_of_the_row))
@@ -1926,14 +1949,21 @@ class _TokenOfARow(NamedTuple):
     number_of_segments: int
 
 
-def _tokens_of_a_row(first: int, last: int, words_by_idx: Dict[int, str],
-                     idxs_in_another_language: Set[int]) -> List[_TokenOfARow]:
-    return [_token_of_a_row(words_by_idx[idx], idx in idxs_in_another_language) for idx in range(first, last + 1)]
+def _idxs_of_the_abbreviations(work_contents_df) -> Set[int]:
+    return set(work_contents_df.loc[work_contents_df['tokenType'] == int(TokenType.ABBREVIATION), 'idx'])
 
 
-def _token_of_a_row(word: str | float, is_in_another_language: bool) -> _TokenOfARow:
-    # Only a tagged numeral has more than one segment: its printed groups, and a sign among its letters
-    return _TokenOfARow(False, is_in_another_language, len(_segments_in(word, is_in_another_language))) \
+def _tokens_of_a_row(first: int, last: int, words_by_idx: Dict[int, str], idxs_in_another_language: Set[int],
+                     idxs_of_the_abbreviations: Set[int]) -> List[_TokenOfARow]:
+    return [_token_of_a_row(words_by_idx[idx], idx in idxs_in_another_language, idx in idxs_of_the_abbreviations)
+            for idx in range(first, last + 1)]
+
+
+def _token_of_a_row(word: str | float, is_in_another_language: bool, is_an_abbreviation: bool) -> _TokenOfARow:
+    # Only a tagged numeral has more than one segment: its printed groups, and a sign among its letters. Manius's
+    # abbreviation is one before its period, where its letters alone split at the apostrophe
+    return _TokenOfARow(False, is_in_another_language,
+                        1 if is_an_abbreviation else len(_segments_in(word, is_in_another_language))) \
         if isinstance(word, str) else _TokenOfARow(True, is_in_another_language, 1)
 
 

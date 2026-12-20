@@ -288,12 +288,14 @@ The script performs the following key functions:
 3.  **Classifies Tokens**: Each token is assigned a `tokenType`
     (1 = word, 2 = abbreviation, 3 = roman numeral, 4 = punctuation, 5 = editorial marker, 6 = other).
     A word in a code-switch is of type 6, whatever its letters.
-    Known abbreviations (praenomina like `C.`, `M.` and `CN.`,
+    A known abbreviation before a period is an abbreviation, and its period a token of its own
+    (praenomina like `C.`, `M.` and `CN.`,
     offices and greeting words like `tr.`, `pl.`, `IMP.`, `COS.` and `DIC.`,
-    and the speakers of a dialogue like `ATT.`, `SC.` and `VA.`)
-    are re-attached to their trailing period during segmentation so they are treated as single tokens.
+    and the speakers of a dialogue like `ATT.`, `SC.` and `VA.`):
+    `L.` is the abbreviation `L` and a period.
     Each is known in its own case alone: `TR.` is an abbreviation, and `Tr.` a word and a period.
-    Manius's is the token `M'.` whichever apostrophe the edition prints (`M’.`), and so it is in its row's name.
+    Manius's is the token `M'` whichever apostrophe the edition prints (`M’.`),
+    and its row's name has the straight one too.
     The numerals come from [`whothefluff/latin-numerals`](https://github.com/whothefluff/latin-numerals),
     pinned by commit in `requirements.txt`,
     which recognizes each token by its spelling and by the edition's marks of a numeral:
@@ -321,11 +323,13 @@ The script performs the following key functions:
     a token of a numeral's characters that spells neither a numeral nor a Latin word (`vll`),
     and one that the edition marks as a numeral and that spells none (`<num>vix</num>`),
     a numeral printed against a word among them (`IIIIstadium` under an overline), which needs a space in its edition.
-    A known abbreviation with its period is an abbreviation, whatever its letters:
-    `C.` is never a hundred, nor the `S.` after `II` a half.
+    The edition's marks of a numeral come first, then the known abbreviations, then latin-numerals:
+    `<num>C</num>.` is a hundred and a period,
+    and without such a mark a known abbreviation before a period is an abbreviation, whatever its letters,
+    so `C.` is never a hundred, nor the `S.` after `XII` a half.
     A `<num>` at the start of a word (`<num>x</num>viri`) leaves it a word, printed short (step 6),
     and raises when its letters spell no numeral (`<num>ivx</num>viri`);
-    one that holds any other part of a token (`HS<num>x</num>`, `<num>C</num>.`) raises too.
+    one that holds any other part of a token (`HS<num>x</num>`) raises too.
     An overline or a box on a word in a code-switch raises, since only a numeral takes one.
 4.  **Determines Proper Noun State**: For each word, it queries a local Morpheus API
     to determine if the word is a common noun (0), a proper noun (1), or could be either (2),
@@ -334,6 +338,8 @@ The script performs the following key functions:
     An abbreviation gets the state of its expansion, which is written by hand (step 6):
     1 where it starts with a capital (`S.` for Spurius) and 0 where it starts with a small letter (`S.` for salutem),
     and none before the expansion is written, when the work's one error is the missing expansion (step 13).
+    An abbreviation's period leaves the word after it in the context that the abbreviation leaves it:
+    `Pisone` after `tr.` is a capital inside a sentence, and after `L.` one after a capital.
     Numerals are forced to state 0.
 5.  **Detects Enclitics**: During morphological analysis, the script detects fused enclitics
     (`-que`, `-ne`, `-ve`, `-ue`, `-dum`) by comparing Morpheus's returned surface forms against the full token.
@@ -349,7 +355,7 @@ The script performs the following key functions:
     For `-dum`, an additional check restricts detection to stems that are imperatives, interjections, or adverbs.
     Which endings are split, and why: [`ENCLITICS.md`](../../../ENCLITICS.md).
 6.  **Assigns Expansions**: Abbreviations and numerals can be given a macronized expansion
-    (e.g., `C.` → `Gāius`, `I` → `ūnum`)
+    (e.g., `C` → `Gāius`, `I` → `ūnum`)
     via the work's `expansions` (`WORK_SPECIFIC_EXPANSIONS` in Phaedrus's script), keyed by fragment index.
     These expansions are always macronized because they feed directly into the app's macron-aware normalization columns.
     A word printed short gets its whole word there too, keeps a word's proper noun state, and gets no enclitic.
@@ -397,6 +403,9 @@ The script performs the following key functions:
     a title, the block after it, whether or not the title ends with a period,
     the first block of a poem, prologue, epilogue, letter or oration,
     and the word after an opener inside a paragraph, whether or not the opener ends with a period.
+    An abbreviation's period ends no sentence,
+    so a sentence that ends with an abbreviation runs into the next one:
+    Ad Brutum's `ANTONIVS PROCOS. Magna admiratio` (2.5.3) is one sentence.
     A `wordIdx` (per sentence) increments only for tokens with `tokenType` ≤ 3,
     and is `NULL` for punctuation, editorial markers, and other non-word tokens.
 8.  **Generates Source References**: Each token receives a CTS-style `sourceReference` string
@@ -429,7 +438,7 @@ The script performs the following key functions:
         such as a capitalized I under a numeral I's.
     -   Non-word tokens (punctuation, abbreviations, numerals, etc.) are stored in the unambiguous table as-is.
         A numeral is stored with its printed letters, certain, whatever the macronizer answers for them.
-        So is an abbreviation (`A.`, where the macronizer guesses `Ā.`), whose macrons are its expansion's alone.
+        So is an abbreviation (`A`, where the macronizer guesses `Ā`), whose macrons are its expansion's alone.
         So is a sign in a code-switch, but a token of type 6 isn't stored at all, since it's no Latin word.
     -   **Words Printed Short**: A word with an expansion gets its macronization in the work-specific CSV,
         certain (mask 0), and not from the macronizer, which reads only the letters that it prints:
@@ -538,7 +547,7 @@ and the shape's row leaves the table with that commit.
 | A block or an indented quote inside a paragraph, against the word after it: `<p>Ait: <quote><l>Roma est</l></quote>et levis.</p>`                                                                                                                                     | One token of both words, `estet`, inside the block's row, and no error from the checks                                                                             | None outside notes (canonical-latinLit `ec4cd4e`)               |
 | A block or an indented quote inside a paragraph, of more than one word against the word before it: `<p>Ait<quote><l>que Roma</l></quote> et levis.</p>`                                                                                                               | A failed check: more tokens in the block's name than in its row                                                                                                    | None outside notes (canonical-latinLit `ec4cd4e`)               |
 | A verse without an `n` that is only a lost passage, among the verses of a quote straight in a section: `<p>Ait:</p> <quote><l>Roma est</l> <l><gap reason="omitted"/></l> <l>levis iam</l></quote>`                                                                   | The lost passage of the verse before it, where inside a paragraph it's a verse of its own                                                                          | None (2026-12-05)                                               |
-| Manius's abbreviation with white space alone inside it: `<p>Ait M ' . Curium et.</p>`                                                                                                                                                                                 | One token, `M'.`, and a failed check: one more quotation mark or apostrophe in the edition's text than among the tokens                                            | None outside notes (canonical-latinLit `ec4cd4e`)               |
+| Manius's abbreviation with white space alone inside it: `<p>Ait M ' . Curium et.</p>`                                                                                                                                                                                 | Two tokens, `M'` and a period, and a failed check: one more quotation mark or apostrophe in the edition's text than among the tokens                               | None outside notes (canonical-latinLit `ec4cd4e`)               |
 | A `<q>` in a heading of the edition's title page, with a `<q rend="merge">` after it: `<head>Carmina <q>dicta</q></head>`, then `<l n="1"><q rend="merge">ave</q> et</l>`                                                                                             | A bare `IndexError` that names no place in the edition                                                                                                             | None of the corpus's 96 headings in a title page (2026-11-14)   |
 | A printed volume with no `n` and text of its own: `<div type="textpart" subtype="part">Titus Livius<div type="textpart" subtype="book" n="1"><p>facturusne</p></div></div>`                                                                                           | An error on its text that names the volume `part None`                                                                                                             | None of the corpus's 5 printed volumes, all Livy's (2026-11-27) |
 | A misprint with an empty correction beside it: `<choice><sic>fruit</sic><corr/></choice>`                                                                                                                                                                             | No token and no supplementary row, and no error from the checks                                                                                                    | None (canonical-latinLit `ec4cd4e`)                             |

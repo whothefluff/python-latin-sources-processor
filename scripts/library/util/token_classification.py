@@ -18,9 +18,9 @@ EDITORIAL_MARKS = {
 }
 
 
-def type_of_a_token_that_is_no_numeral(raw_token: str) -> TokenType:
-    """Returns 1 (word), 2 (abbreviation), 4 (punctuation mark), 5 (editorial mark) or 6 (other), the Pipeline
-    Contract's types but a numeral's"""
+def type_of_a_token_that_is_neither_a_numeral_nor_an_abbreviation(raw_token: str) -> TokenType:
+    """Returns 1 (word), 4 (punctuation mark), 5 (editorial mark) or 6 (other), the Pipeline Contract's types but a
+    numeral's and an abbreviation's"""
     if not raw_token:
         return TokenType.OTHER
     if not any(c.isalnum() for c in raw_token):
@@ -28,9 +28,6 @@ def type_of_a_token_that_is_no_numeral(raw_token: str) -> TokenType:
             return TokenType.EDITORIAL
         else:
             return TokenType.PUNCTUATION
-    # Whatever its length: only a known abbreviation keeps its period when the text is split
-    if raw_token.endswith("."):
-        return TokenType.ABBREVIATION
     if raw_token.isalpha():
         return TokenType.WORD
     return TokenType.OTHER  # (e.g., alphanumeric mix)

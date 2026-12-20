@@ -1051,18 +1051,17 @@ def test_an_abbreviation_keeps_its_printed_letters_whatever_macrons_the_macroniz
                                       ("et", "et", 0), ("M", "M", 0), (".", ".", 0), ("est", "est", 0), (".", ".", 0)])
     nomina = re.sub(r'<p>.*</p>', '<p>Est A. et M. est.</p>', _NUMERI)
 
-    process_work.process_verse(nomina, tmp_path, _COMMENTARIUS_WORK._replace(expansions={2: 'Aulus', 4: 'Mārcus'}))
+    process_work.process_verse(nomina, tmp_path, _COMMENTARIUS_WORK._replace(expansions={2: 'Aulus', 5: 'Mārcus'}))
 
     assert _rows(tmp_path / "unambiguous_macronizations.csv") == [
-        (".", "."), ("A.", "A."), ("M.", "M."), ("est", "est"), ("et", "et")]
+        (".", "."), ("A", "A"), ("M", "M"), ("est", "est"), ("et", "et")]
     assert _rows(tmp_path / "work_macronizations.csv", "workId") == [(0, "Liber", 0)]
 
 
 @pytest.mark.parametrize("paragraph, token", [
     ("Dat HS<num>x</num> servo.", "HSx"),
     ("Tum de<num>c</num>viri veniunt.", "decviri"),
-    ("Milia <num>C</num>. Deinde abit.", "C."),
-], ids=["the end of a word", "the middle of a word", "an abbreviation without the period that it takes"])
+], ids=["the end of a word", "the middle of a word"])
 def test_a_numeral_tag_that_holds_only_part_of_a_token_and_not_the_start_of_a_word_raises(
         monkeypatch, tmp_path, paragraph, token):
     _morpheus(monkeypatch, _CARMEN_ANALYSES)
@@ -1073,6 +1072,37 @@ def test_a_numeral_tag_that_holds_only_part_of_a_token_and_not_the_start_of_a_wo
             f"{_COMMENTARIUS_WORK.edition_urn}: a <num> at 1.1.1 holds only part of '{token}', which isn't read "
             f"yet.")):
         process_work.process_verse(numeri, tmp_path, _COMMENTARIUS_WORK)
+
+
+@pytest.mark.parametrize("c, token_type, sentence_after_the_period", [
+    ('C', TokenType.ABBREVIATION, 1),
+    ('<num>C</num>', TokenType.NUMERAL, 2),
+    ('<hi rend="overline">C</hi>', TokenType.NUMERAL, 2),
+    ('<emph rend="box">C</emph>', TokenType.NUMERAL, 2),
+], ids=["no mark of a numeral", "a <num>", "an overline", "a box"])
+def test_a_known_abbreviation_before_a_period_is_a_numeral_where_the_edition_marks_one_with_the_same_tokens(
+        monkeypatch, tmp_path, c, token_type, sentence_after_the_period):
+    _morpheus(monkeypatch, _CARMEN_ANALYSES)
+    _macronizer_echoes(monkeypatch)
+    numeri = re.sub(r'<p>.*</p>', f'<p>Milia {c}. Deinde abit.</p>', _NUMERI)
+
+    process_work.process_verse(numeri, tmp_path, _COMMENTARIUS_WORK)
+
+    contents = pd.read_csv(tmp_path / "work_contents.csv", dtype={"word": str})
+    assert contents[["idx", "word", "tokenType", "sentenceIdx"]].values.tolist()[1:5] == [
+        [1, "Milia", 1, 1], [2, "C", token_type, 1], [3, ".", 4, 1], [4, "Deinde", 1, sentence_after_the_period]]
+
+
+def test_an_s_before_a_period_after_a_numeral_is_an_abbreviation_and_no_half(monkeypatch, tmp_path):
+    _morpheus(monkeypatch, _CARMEN_ANALYSES)
+    _macronizer_echoes(monkeypatch)
+    numeri = re.sub(r'<p>.*</p>', '<p>Dat XII S. Tito.</p>', _NUMERI)
+
+    process_work.process_verse(numeri, tmp_path, _COMMENTARIUS_WORK)
+
+    contents = pd.read_csv(tmp_path / "work_contents.csv", dtype={"word": str})
+    assert contents[["word", "tokenType"]].values.tolist()[1:6] == [
+        ["Dat", 1], ["XII", 3], ["S", 2], [".", 4], ["Tito", 1]]
 
 
 _NUMERI_PER_PARTES = re.sub(
@@ -1413,14 +1443,15 @@ _NOMEN = """<TEI xmlns="http://www.tei-c.org/ns/1.0">
 def test_an_abbreviation_that_the_edition_expands_needs_an_expansion_with_the_edition_s_letters(monkeypatch, tmp_path):
     _morpheus(monkeypatch, {})
     _macronizer_echoes(monkeypatch)
-    with pytest.raises(ValueError, match=r"1\.1\.1: the edition expands 'L\.' \(idx 0\) as 'Lucio', but its words "
+    with pytest.raises(ValueError, match=r"1\.1\.1: the edition expands 'L' \(idx 0\) as 'Lucio', but its words "
                                          r"with the configuration's expansions are 'Lūcius', with other letters"):
         process_work.process_verse(_NOMEN, tmp_path, _CARMEN_WORK._replace(expansions={0: 'Lūcius'}))
 
     process_work.process_verse(_NOMEN, tmp_path, _CARMEN_WORK._replace(expansions={0: 'Lūciō'}))
 
     contents = pd.read_csv(tmp_path / "work_contents.csv", dtype={"word": str}, keep_default_na=False)
-    assert contents[["word", "tokenType", "expansion"]].values.tolist() == [["L.", 2, "Lūciō"], ["Sulla", 1, ""]]
+    assert contents[["word", "tokenType", "expansion"]].values.tolist() == [
+        ["L", 2, "Lūciō"], [".", 4, ""], ["Sulla", 1, ""]]
 
 
 _NOMEN_SINE_EXPANSIONE = _NOMEN.replace('<choice><abbr>L.</abbr><expan>L<ex>ucio</ex></expan></choice>', 'L.')
@@ -1431,18 +1462,18 @@ def test_an_abbreviation_s_expansion_needs_a_stem_of_one_of_its_words_where_the_
     _morpheus(monkeypatch, {})
     _macronizer_echoes(monkeypatch)
     with pytest.raises(ValueError, match=re.escape(
-            "1.1.1: 'L.' (idx 0) has the expansion 'Mārcō', which starts with none of the stems of its words: "
+            "1.1.1: 'L' (idx 0) has the expansion 'Mārcō', which starts with none of the stems of its words: "
             "Laeli, Luci, Lūci")):
         process_work.process_verse(_NOMEN_SINE_EXPANSIONE, tmp_path, _CARMEN_WORK._replace(expansions={0: 'Mārcō'}))
 
 
 @pytest.mark.parametrize("abbreviation, expansion", [
-    ("L.", "Lūciō"), ("L.", "LUCIO"), ("L.", "lūcium"), ("DIC.", "dīcit"), ("M.", "Mummius"), ("M.", "Mānīlius")])
+    ("L", "Lūciō"), ("L", "LUCIO"), ("L", "lūcium"), ("DIC", "dīcit"), ("M", "Mummius"), ("M", "Mānīlius")])
 def test_an_abbreviation_s_expansion_takes_any_form_that_starts_with_a_stem_of_any_of_its_words_macrons_and_case_aside(
         monkeypatch, tmp_path, abbreviation, expansion):
     _morpheus(monkeypatch, {})
     _macronizer_echoes(monkeypatch)
-    xml = _NOMEN_SINE_EXPANSIONE.replace('L. Sulla', f'{abbreviation} Sulla')
+    xml = _NOMEN_SINE_EXPANSIONE.replace('L. Sulla', f'{abbreviation}. Sulla')
 
     process_work.process_verse(xml, tmp_path, _CARMEN_WORK._replace(expansions={0: expansion}))
 
@@ -1459,7 +1490,8 @@ def test_a_whole_word_among_the_words_that_the_edition_expands_counts_by_its_pri
     process_work.process_verse(xml, tmp_path, _CARMEN_WORK._replace(expansions={0: 'Lūciō'}))
 
     contents = pd.read_csv(tmp_path / "work_contents.csv", dtype={"word": str}, keep_default_na=False)
-    assert contents[["word", "tokenType", "expansion"]].values.tolist() == [["L.", 2, "Lūciō"], ["Sulla", 1, ""]]
+    assert contents[["word", "tokenType", "expansion"]].values.tolist() == [
+        ["L", 2, "Lūciō"], [".", 4, ""], ["Sulla", 1, ""]]
 
 
 _FABULA = """<TEI xmlns="http://www.tei-c.org/ns/1.0">
@@ -1737,6 +1769,19 @@ def test_an_overline_or_a_box_on_a_word_in_another_language_raises(monkeypatch, 
         process_work.process_verse(punica, tmp_path, _COMMENTARIUS_WORK)
 
 
+def test_a_known_abbreviation_s_letters_before_a_period_in_another_language_are_no_abbreviation(monkeypatch,
+                                                                                                tmp_path):
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+    punica = re.sub(r'<p>.*</p>', '<p>Dixit <foreign xml:lang="latpunic">ys L. chon</foreign> et.</p>', _NUMERI)
+
+    process_work.process_verse(punica, tmp_path, _COMMENTARIUS_WORK)
+
+    contents = pd.read_csv(tmp_path / "work_contents.csv", dtype={"word": str})
+    assert contents[["word", "tokenType", "sentenceIdx"]].values.tolist()[1:7] == [
+        ["Dixit", 1, 1], ["ys", 6, 1], ["L", 6, 1], [".", 4, 1], ["chon", 6, 2], ["et", 1, 2]]
+
+
 def test_a_numeral_in_greek_keeps_an_overline_typed_after_its_letter_in_its_word_and_in_the_checks(monkeypatch,
                                                                                                    tmp_path):
     _morpheus(monkeypatch, {})
@@ -1782,7 +1827,7 @@ def test_a_title_in_a_sentence_without_its_configured_edition_urn_raises(monkeyp
 
 _DIES = re.sub(r'<p>.*</p>', '<p>Filiolo me auctum scito <date when="-0065">L. Iulio Caesare, C. Marcio Figulo '
                               'consulibus</date>, <date>pridie Kal. Febr.</date></p>', _NUMERI)
-_DIES_WORK = _COMMENTARIUS_WORK._replace(expansions={5: 'Lūciō', 9: 'Gāiō'})
+_DIES_WORK = _COMMENTARIUS_WORK._replace(expansions={5: 'Lūciō', 10: 'Gāiō'})
 
 
 def test_a_date_with_a_when_gets_a_date_row_over_its_words_with_the_when_as_the_edition_writes_it(monkeypatch,
@@ -1794,7 +1839,7 @@ def test_a_date_with_a_when_gets_a_date_row_over_its_words_with_the_when_as_the_
     process_work.validate_csv_files(_DIES, tmp_path, _DIES_WORK)
 
     assert pd.read_csv(tmp_path / "work_content_supplementary.csv", dtype=str).drop(
-        columns="workId").values.tolist() == [["DATE", "0", "5", "12", "-0065"]]
+        columns="workId").values.tolist() == [["DATE", "0", "5", "14", "-0065"]]
 
 
 _FONTES = re.sub(r'<p>.*</p>', '<p>Ait <cit> <bibl>Lactant. Div. Inst. 5.18.4</bibl> <quote>Vult plane virtus '
@@ -2065,7 +2110,7 @@ def test_a_closing_sign_right_after_a_block_inside_a_paragraph_is_the_block_s_th
     assert _subdivision_rows(tmp_path)[2:] == [("PARA", 0, "POEM", 0, 5, None), ("VERS", 0, "PARA", 1, 3, None)]
 
 
-def test_known_abbreviations_of_any_length_keep_their_period_and_end_no_sentence(monkeypatch, tmp_path):
+def test_known_abbreviations_of_any_length_have_periods_of_their_own_that_end_no_sentence(monkeypatch, tmp_path):
     _morpheus(monkeypatch, {})
     _macronizer_echoes(monkeypatch)
     xml = _carmina('<div type="textpart" subtype="poem" n="1"><l n="1">Sex. Roscius, M\'. Curius, C. Gracchus.</l>'
@@ -2075,9 +2120,10 @@ def test_known_abbreviations_of_any_length_keep_their_period_and_end_no_sentence
 
     contents = pd.read_csv(tmp_path / "work_contents.csv")
     assert list(zip(contents["word"], contents["tokenType"], contents["sentenceIdx"])) == [
-        ("Sex.", TokenType.ABBREVIATION, 0), ("Roscius", TokenType.WORD, 0), (",", TokenType.PUNCTUATION, 0),
-        ("M'.", TokenType.ABBREVIATION, 0), ("Curius", TokenType.WORD, 0), (",", TokenType.PUNCTUATION, 0),
-        ("C.", TokenType.ABBREVIATION, 0), ("Gracchus", TokenType.WORD, 0), (".", TokenType.PUNCTUATION, 0)]
+        ("Sex", TokenType.ABBREVIATION, 0), (".", TokenType.PUNCTUATION, 0), ("Roscius", TokenType.WORD, 0),
+        (",", TokenType.PUNCTUATION, 0), ("M'", TokenType.ABBREVIATION, 0), (".", TokenType.PUNCTUATION, 0),
+        ("Curius", TokenType.WORD, 0), (",", TokenType.PUNCTUATION, 0), ("C", TokenType.ABBREVIATION, 0),
+        (".", TokenType.PUNCTUATION, 0), ("Gracchus", TokenType.WORD, 0), (".", TokenType.PUNCTUATION, 0)]
 
 
 def test_manius_s_abbreviation_with_a_curly_apostrophe_has_a_straight_one_in_its_token_and_in_its_row_s_name(
@@ -2094,8 +2140,9 @@ def test_manius_s_abbreviation_with_a_curly_apostrophe_has_a_straight_one_in_its
     contents = pd.read_csv(tmp_path / "work_contents.csv")
     assert list(zip(contents["word"], contents["tokenType"])) == [
         ("probavit", TokenType.WORD), ("omnibus", TokenType.WORD), (",", TokenType.PUNCTUATION),
-        ("M'.", TokenType.ABBREVIATION), ("Curium", TokenType.WORD), (",", TokenType.PUNCTUATION),
-        ("qui", TokenType.WORD), ("heres", TokenType.WORD), ("institutus", TokenType.WORD)]
+        ("M'", TokenType.ABBREVIATION), (".", TokenType.PUNCTUATION), ("Curium", TokenType.WORD),
+        (",", TokenType.PUNCTUATION), ("qui", TokenType.WORD), ("heres", TokenType.WORD),
+        ("institutus", TokenType.WORD)]
     subdivisions = pd.read_csv(tmp_path / "work_content_subdivisions.csv")
     assert subdivisions[subdivisions["typ"] == "VERS"]["name"].tolist() == [
         "probavit omnibus, M'. Curium, qui heres institutus"]
@@ -2116,7 +2163,8 @@ def test_an_m_and_a_curly_apostrophe_without_a_period_arent_manius_s_abbreviatio
         ("probavit", TokenType.WORD), (".", TokenType.PUNCTUATION)]
 
 
-def test_tr_and_pl_are_abbreviations_of_common_nouns_that_keep_their_period_and_end_no_sentence(monkeypatch, tmp_path):
+def test_tr_and_pl_are_abbreviations_of_common_nouns_with_periods_of_their_own_that_end_no_sentence(monkeypatch,
+                                                                                                     tmp_path):
     _morpheus(monkeypatch, {})
     _macronizer_echoes(monkeypatch)
     xml = _carmina('<div type="textpart" subtype="poem" n="1">'
@@ -2125,37 +2173,66 @@ def test_tr_and_pl_are_abbreviations_of_common_nouns_that_keep_their_period_and_
                    '<l n="2">cum is tribunus pl. facit.</l></div>')
 
     process_work.process_verse(xml, tmp_path, _CARMEN_WORK._replace(
-        expansions={2: 'tribūnum', 3: 'plēbis', 9: 'plēbis'}))
+        expansions={2: 'tribūnum', 4: 'plēbis', 11: 'plēbis'}))
 
     contents = pd.read_csv(tmp_path / "work_contents.csv", keep_default_na=False)
     assert list(zip(contents["word"], contents["tokenType"], contents["properNounState"], contents["sentenceIdx"],
                     contents["expansion"])) == [
         ("per", TokenType.WORD, "0", 0, ""), ("illum", TokenType.WORD, "0", 0, ""),
-        ("tr.", TokenType.ABBREVIATION, "0", 0, "tribūnum"), ("pl.", TokenType.ABBREVIATION, "0", 0, "plēbis"),
+        ("tr", TokenType.ABBREVIATION, "0", 0, "tribūnum"), (".", TokenType.PUNCTUATION, "", 0, ""),
+        ("pl", TokenType.ABBREVIATION, "0", 0, "plēbis"), (".", TokenType.PUNCTUATION, "", 0, ""),
         ("senatui", TokenType.WORD, "0", 0, ""), (",", TokenType.PUNCTUATION, "", 0, ""),
         ("cum", TokenType.WORD, "0", 0, ""), ("is", TokenType.WORD, "0", 0, ""),
-        ("tribunus", TokenType.WORD, "0", 0, ""), ("pl.", TokenType.ABBREVIATION, "0", 0, "plēbis"),
-        ("facit", TokenType.WORD, "0", 0, ""), (".", TokenType.PUNCTUATION, "", 0, "")]
+        ("tribunus", TokenType.WORD, "0", 0, ""), ("pl", TokenType.ABBREVIATION, "0", 0, "plēbis"),
+        (".", TokenType.PUNCTUATION, "", 0, ""), ("facit", TokenType.WORD, "0", 0, ""),
+        (".", TokenType.PUNCTUATION, "", 0, "")]
 
 
 def test_an_abbreviation_has_the_proper_noun_state_of_its_expansion_and_none_without_one(monkeypatch, tmp_path):
     _morpheus(monkeypatch, {})
     _macronizer_echoes(monkeypatch)
     xml = _carmina('<div type="textpart" subtype="poem" n="1"><l n="1">Cicero S. D. S. Tito, M. Tito.</l></div>')
-    work = _CARMEN_WORK._replace(expansions={1: 'salūtem', 2: 'dīcit', 3: 'Spuriō'})
+    work = _CARMEN_WORK._replace(expansions={1: 'salūtem', 3: 'dīcit', 5: 'Spuriō'})
 
     process_work.process_verse(xml, tmp_path, work)
 
     contents = pd.read_csv(tmp_path / "work_contents.csv", keep_default_na=False)
     assert list(zip(contents["word"], contents["tokenType"], contents["properNounState"], contents["expansion"])) == [
-        ("Cicero", TokenType.WORD, "2", ""), ("S.", TokenType.ABBREVIATION, "0", "salūtem"),
-        ("D.", TokenType.ABBREVIATION, "0", "dīcit"), ("S.", TokenType.ABBREVIATION, "1", "Spuriō"),
-        ("Tito", TokenType.WORD, "2", ""), (",", TokenType.PUNCTUATION, "", ""), ("M.", TokenType.ABBREVIATION, "", ""),
-        ("Tito", TokenType.WORD, "2", ""), (".", TokenType.PUNCTUATION, "", "")]
+        ("Cicero", TokenType.WORD, "2", ""), ("S", TokenType.ABBREVIATION, "0", "salūtem"),
+        (".", TokenType.PUNCTUATION, "", ""), ("D", TokenType.ABBREVIATION, "0", "dīcit"),
+        (".", TokenType.PUNCTUATION, "", ""), ("S", TokenType.ABBREVIATION, "1", "Spuriō"),
+        (".", TokenType.PUNCTUATION, "", ""), ("Tito", TokenType.WORD, "2", ""), (",", TokenType.PUNCTUATION, "", ""),
+        ("M", TokenType.ABBREVIATION, "", ""), (".", TokenType.PUNCTUATION, "", ""), ("Tito", TokenType.WORD, "2", ""),
+        (".", TokenType.PUNCTUATION, "", "")]
     with pytest.raises(ValueError, match="^" + re.escape(
             "Validation errors found:\n    Found 1 abbreviation/numeral tokens missing an 'expansion'. Add them to the "
-            "work configuration's expansions: 'M.' at idx 6") + "$"):
+            "work configuration's expansions: 'M' at idx 9") + "$"):
         process_work.validate_csv_files(xml, tmp_path, work)
+
+
+def test_a_capital_after_an_abbreviation_s_period_is_a_name_after_a_small_letter_and_either_after_a_capital(
+        monkeypatch, tmp_path):
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+    xml = _carmina('<div type="textpart" subtype="poem" n="1"><l n="1">cum is tr. Pisone et L. Pisone.</l></div>')
+
+    process_work.process_verse(xml, tmp_path, _CARMEN_WORK)
+
+    contents = pd.read_csv(tmp_path / "work_contents.csv", keep_default_na=False)
+    assert list(zip(contents["word"], contents["properNounState"], contents["sentenceIdx"]))[2:10] == [
+        ("tr", "", 0), (".", "", 0), ("Pisone", "1", 0), ("et", "0", 0), ("L", "", 0), (".", "", 0),
+        ("Pisone", "2", 0), (".", "", 0)]
+
+
+def test_morpheus_is_asked_about_the_words_and_neither_an_abbreviation_s_nor_a_numeral_s_letters(monkeypatch,
+                                                                                                  tmp_path):
+    asked = _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+    xml = _carmina('<div type="textpart" subtype="poem" n="1"><l n="1">Dat L. Pisoni XII.</l></div>')
+
+    process_work.process_verse(xml, tmp_path, _CARMEN_WORK)
+
+    assert asked == ["dat", "Dat", "pisoni", "Pisoni"]
 
 
 def test_tr_and_pl_with_a_capital_first_letter_are_a_word_and_a_period(monkeypatch, tmp_path):
@@ -2172,7 +2249,12 @@ def test_tr_and_pl_with_a_capital_first_letter_are_a_word_and_a_period(monkeypat
         ("est", TokenType.WORD, 2), (".", TokenType.PUNCTUATION, 2)]
 
 
-def test_the_capitals_of_a_letter_s_greeting_are_abbreviations_that_keep_their_period_and_end_no_sentence(
+def _abbreviations_with_their_periods_in_sentence_0(*abbreviations: str) -> list:
+    return [token for abbreviation in abbreviations
+            for token in ((abbreviation, TokenType.ABBREVIATION, 0), (".", TokenType.PUNCTUATION, 0))]
+
+
+def test_the_capitals_of_a_letter_s_greeting_are_abbreviations_with_periods_of_their_own_that_end_no_sentence(
         monkeypatch, tmp_path):
     _morpheus(monkeypatch, {})
     _macronizer_echoes(monkeypatch)
@@ -2184,16 +2266,15 @@ def test_the_capitals_of_a_letter_s_greeting_are_abbreviations_that_keep_their_p
 
     contents = pd.read_csv(tmp_path / "work_contents.csv")
     assert list(zip(contents["word"], contents["tokenType"], contents["sentenceIdx"])) == [
-        ("M.", TokenType.ABBREVIATION, 0), ("CICERO", TokenType.WORD, 0), ("IMP.", TokenType.ABBREVIATION, 0),
-        ("S.", TokenType.ABBREVIATION, 0), ("D.", TokenType.ABBREVIATION, 0), ("C.", TokenType.ABBREVIATION, 0),
-        ("CVRIONI", TokenType.WORD, 0), ("TR.", TokenType.ABBREVIATION, 0), ("PL.", TokenType.ABBREVIATION, 0),
-        *((f"{capitals}.", TokenType.ABBREVIATION, 0) for capitals in (
-            "AP", "CN", "COS", "COSS", "CVR", "DES", "DESIG", "DIC", "IMP", "ITER", "LEG", "MAX", "PL", "PLVR", "PONT",
-            "PR", "PRAET", "PROCOS", "PROPR", "PROQ", "SER", "TR", "TRIB", "VRB")),
+        *_abbreviations_with_their_periods_in_sentence_0("M"), ("CICERO", TokenType.WORD, 0),
+        *_abbreviations_with_their_periods_in_sentence_0("IMP", "S", "D", "C"), ("CVRIONI", TokenType.WORD, 0),
+        *_abbreviations_with_their_periods_in_sentence_0(
+            "TR", "PL", "AP", "CN", "COS", "COSS", "CVR", "DES", "DESIG", "DIC", "IMP", "ITER", "LEG", "MAX", "PL",
+            "PLVR", "PONT", "PR", "PRAET", "PROCOS", "PROPR", "PROQ", "SER", "TR", "TRIB", "VRB"),
         ("est", TokenType.WORD, 0), (".", TokenType.PUNCTUATION, 0)]
 
 
-def test_the_capitals_of_the_dialogues_speakers_are_abbreviations_that_keep_their_period_and_end_no_sentence(
+def test_the_capitals_of_the_dialogues_speakers_are_abbreviations_with_periods_of_their_own_that_end_no_sentence(
         monkeypatch, tmp_path):
     _morpheus(monkeypatch, {})
     _macronizer_echoes(monkeypatch)
@@ -2203,7 +2284,7 @@ def test_the_capitals_of_the_dialogues_speakers_are_abbreviations_that_keep_thei
 
     contents = pd.read_csv(tmp_path / "work_contents.csv")
     assert list(zip(contents["word"], contents["tokenType"], contents["sentenceIdx"])) == [
-        *((f"{capitals}.", TokenType.ABBREVIATION, 0) for capitals in ("ATT", "CIC", "LUC", "PH", "SC", "VA")),
+        *_abbreviations_with_their_periods_in_sentence_0("ATT", "CIC", "LUC", "PH", "SC", "VA"),
         ("est", TokenType.WORD, 0), (".", TokenType.PUNCTUATION, 0)]
 
 
@@ -2253,14 +2334,14 @@ def test_a_lost_passage_in_a_dateline_is_nothing_in_its_note_and_no_token(monkey
 
 @pytest.mark.parametrize("greeting, words", [
     ('CAESAR IMP. CICERONI IMP. salutem DIC.',
-     [("Misit", 0), (":", 0), ("CAESAR", 0), ("IMP.", 0), ("CICERONI", 0), ("IMP.", 0), ("salutem", 0), ("DIC.", 0),
-      ("recte", 1), ("auguraris", 1), (".", 1)]),
+     [("Misit", 0), (":", 0), ("CAESAR", 0), ("IMP", 0), (".", 0), ("CICERONI", 0), ("IMP", 0), (".", 0),
+      ("salutem", 0), ("DIC", 0), (".", 0), ("recte", 1), ("auguraris", 1), (".", 1)]),
     ('MATIVS ET TREBATIVS CICERONI IMP. salutem',
-     [("Misit", 0), (":", 0), ("MATIVS", 0), ("ET", 0), ("TREBATIVS", 0), ("CICERONI", 0), ("IMP.", 0),
+     [("Misit", 0), (":", 0), ("MATIVS", 0), ("ET", 0), ("TREBATIVS", 0), ("CICERONI", 0), ("IMP", 0), (".", 0),
       ("salutem", 0), ("recte", 1), ("auguraris", 1), (".", 1)]),
     ('CICERO DOLABELLAE COS. suo.',
-     [("Misit", 0), (":", 0), ("CICERO", 0), ("DOLABELLAE", 0), ("COS.", 0), ("suo", 0), (".", 0), ("recte", 1),
-      ("auguraris", 1), (".", 1)]),
+     [("Misit", 0), (":", 0), ("CICERO", 0), ("DOLABELLAE", 0), ("COS", 0), (".", 0), ("suo", 0), (".", 0),
+      ("recte", 1), ("auguraris", 1), (".", 1)]),
 ], ids=["a greeting that ends with an abbreviation", "a greeting that ends with salutem",
         "a greeting that ends with a period"])
 def test_the_word_after_an_opener_inside_a_paragraph_starts_a_sentence_with_a_period_before_it_or_without(
@@ -2587,7 +2668,7 @@ _ORATIO_S_SECOND_PARAGRAPH = "the <p> 'L. ‘iam’ [...] est.'"
 @pytest.mark.parametrize("damage, errors", [
     (lambda subdivisions, contents: ([subdivision for subdivision in subdivisions
                                       if subdivision["name"] != "L. ‘iam’ [...] est."], contents),
-     ["Expected exactly one subdivision entry for gap tag at idx 9, found 0",
+     ["Expected exactly one subdivision entry for gap tag at idx 10, found 0",
       _first_block_that_differs(_ORATIO_S_SECOND_PARAGRAPH, "no more")]),
     (lambda subdivisions, contents: ([dict(subdivision, typ="VERS") if subdivision["name"] == "L. ‘iam’ [...] est."
                                       else subdivision for subdivision in subdivisions], contents),
@@ -2606,8 +2687,8 @@ _ORATIO_S_SECOND_PARAGRAPH = "the <p> 'L. ‘iam’ [...] est.'"
      ["Mismatch between the number of <gap> tags and the number of empty content entries."]),
     (lambda subdivisions, contents: (subdivisions, [*contents, {"idx": len(contents), "word": float("nan")}]),
      ["Mismatch between the number of <gap> tags and the number of empty content entries.",
-      "Expected exactly one subdivision entry for gap tag at idx 12, found 0",
-      "Expected exactly one supplementary entry for gap tag at idx 12, found 0"]),
+      "Expected exactly one subdivision entry for gap tag at idx 13, found 0",
+      "Expected exactly one supplementary entry for gap tag at idx 13, found 0"]),
 ], ids=["a paragraph left out", "a paragraph written as a verse", "a word left out", "a word changed",
         "the text of an <add> lost", "the text of a <sic> lost", "the text of a <q> lost", "a lost passage dropped",
         "a lost passage too many"])
@@ -3165,13 +3246,13 @@ def _division(subtype: str, n: str, parts: str) -> str:
     (_edition_of(_division("section", "62", '<p>Et Scipio: Tum magis, Laeli. <label type="speaker">L.</label> '
                                            'Quaenam ista sunt? <label type="speaker">S.</label> Tum ille: Videsne?'
                                            '</p>')),
-     _CARMEN_WORK._replace(cited_division_subtypes=('section',), expansions={8: 'Laelius', 13: 'Scīpiō'}),
-     [("SECT", 0, None, 0, 18, "62"), ("PARA", 0, "SECT", 0, 7, None), ("SPCH", 0, "SECT", 8, 12, None),
-      ("TITL", 0, "SPCH", 8, 8, None), ("PARA", 0, "SPCH", 9, 12, None), ("SPCH", 1, "SECT", 13, 18, None),
-      ("TITL", 0, "SPCH", 13, 13, None), ("PARA", 0, "SPCH", 14, 18, None)],
+     _CARMEN_WORK._replace(cited_division_subtypes=('section',), expansions={8: 'Laelius', 14: 'Scīpiō'}),
+     [("SECT", 0, None, 0, 20, "62"), ("PARA", 0, "SECT", 0, 7, None), ("SPCH", 0, "SECT", 8, 13, None),
+      ("TITL", 0, "SPCH", 8, 9, None), ("PARA", 0, "SPCH", 10, 13, None), ("SPCH", 1, "SECT", 14, 20, None),
+      ("TITL", 0, "SPCH", 14, 15, None), ("PARA", 0, "SPCH", 16, 20, None)],
      [("Et", "62"), ("Scipio", "62"), (":", "62"), ("Tum", "62"), ("magis", "62"), (",", "62"), ("Laeli", "62"),
-      (".", "62"), ("L.", "62"), ("Quaenam", "62"), ("ista", "62"), ("sunt", "62"), ("?", "62"), ("S.", "62"),
-      ("Tum", "62"), ("ille", "62"), (":", "62"), ("Videsne", "62"), ("?", "62")]),
+      (".", "62"), ("L", "62"), (".", "62"), ("Quaenam", "62"), ("ista", "62"), ("sunt", "62"), ("?", "62"),
+      ("S", "62"), (".", "62"), ("Tum", "62"), ("ille", "62"), (":", "62"), ("Videsne", "62"), ("?", "62")]),
     (_edition_of(_division("section", "4", '<p> <milestone unit="chapter" n="2"/><said who="#Scipio Aemilianus">'
                                           '<label rend="smallcaps">SCIPIO.</label> Saepe <q>numero</q> soleo.</said>'
                                           '</p> <p><said who="#Marcus Porcius Cato"><label rend="smallcaps">CATO.'
@@ -3195,19 +3276,19 @@ def _division(subtype: str, n: str, parts: str) -> str:
     (_edition_of(_division("section", "48", '<p> <quote> <label type="speaker">M.</label> Quam relinquis? '
                                            '<label type="speaker">S.</label> Tum ille: Quid? <gap reason="lost"/> '
                                            '</quote> <pb n="p.352"/> <gap reason="lost"/> </p>')),
-     _CARMEN_WORK._replace(cited_division_subtypes=('section',), expansions={0: 'Mummius', 4: 'Scīpiō'}),
-     [("SECT", 0, None, 0, 11, "48"), ("SPCH", 0, "SECT", 0, 3, None), ("TITL", 0, "SPCH", 0, 0, None),
-      ("PARA", 0, "SPCH", 1, 3, None), ("SPCH", 1, "SECT", 4, 11, None), ("TITL", 0, "SPCH", 4, 4, None),
-      ("PARA", 0, "SPCH", 5, 11, None)],
-     [("M.", "48"), ("Quam", "48"), ("relinquis", "48"), ("?", "48"), ("S.", "48"), ("Tum", "48"), ("ille", "48"),
-      (":", "48"), ("Quid", "48"), ("?", "48"), ("", "48"), ("", "48")]),
+     _CARMEN_WORK._replace(cited_division_subtypes=('section',), expansions={0: 'Mummius', 5: 'Scīpiō'}),
+     [("SECT", 0, None, 0, 13, "48"), ("SPCH", 0, "SECT", 0, 4, None), ("TITL", 0, "SPCH", 0, 1, None),
+      ("PARA", 0, "SPCH", 2, 4, None), ("SPCH", 1, "SECT", 5, 13, None), ("TITL", 0, "SPCH", 5, 6, None),
+      ("PARA", 0, "SPCH", 7, 13, None)],
+     [("M", "48"), (".", "48"), ("Quam", "48"), ("relinquis", "48"), ("?", "48"), ("S", "48"), (".", "48"),
+      ("Tum", "48"), ("ille", "48"), (":", "48"), ("Quid", "48"), ("?", "48"), ("", "48"), ("", "48")]),
     (_edition_of(_division("section", "62", '<p>Ait. <label type="speaker">L.</label> Video, inquit. '
                                            '<gap reason="lost"/> </p> <gap reason="lost"/>')),
      _CARMEN_WORK._replace(cited_division_subtypes=('section',), expansions={2: 'Laelius'}),
-     [("SECT", 0, None, 0, 8, "62"), ("PARA", 0, "SECT", 0, 1, None), ("SPCH", 0, "SECT", 2, 8, None),
-      ("TITL", 0, "SPCH", 2, 2, None), ("PARA", 0, "SPCH", 3, 8, None)],
-     [("Ait", "62"), (".", "62"), ("L.", "62"), ("Video", "62"), (",", "62"), ("inquit", "62"), (".", "62"),
-      ("", "62"), ("", "62")]),
+     [("SECT", 0, None, 0, 9, "62"), ("PARA", 0, "SECT", 0, 1, None), ("SPCH", 0, "SECT", 2, 9, None),
+      ("TITL", 0, "SPCH", 2, 3, None), ("PARA", 0, "SPCH", 4, 9, None)],
+     [("Ait", "62"), (".", "62"), ("L", "62"), (".", "62"), ("Video", "62"), (",", "62"), ("inquit", "62"),
+      (".", "62"), ("", "62"), ("", "62")]),
 ], ids=["verses straight in a book", "chapters straight in the edition, of paragraphs and of sections",
         "sections straight in the edition", "sections straight in a book", "a poem of a preface and a poem",
         "verses straight in the edition, with printed marks",
@@ -3261,22 +3342,22 @@ def test_the_name_in_a_speaker_s_label_has_the_letters_of_its_abbreviation_s_exp
     process_work.validate_csv_files(_SERMO, tmp_path, _SERMO_WORK)
 
     contents = pd.read_csv(tmp_path / "work_contents.csv", dtype={"word": str}, keep_default_na=False)
-    assert contents[["word", "tokenType", "expansion"]].values.tolist()[:6] == [
-        ["C.", 2, "Cicerō"], ["Quid", 1, ""], ["tu", 1, ""], ["?", 4, ""], ["Pater", 1, ""], [".", 4, ""]]
+    assert contents[["word", "tokenType", "expansion"]].values.tolist()[:7] == [
+        ["C", 2, "Cicerō"], [".", 4, ""], ["Quid", 1, ""], ["tu", 1, ""], ["?", 4, ""], ["Pater", 1, ""], [".", 4, ""]]
 
 
 @pytest.mark.parametrize("xml, work, error", [
     (_SERMO, _SERMO_WORK._replace(expansions={0: 'Gāius'}),
      "The work's configuration doesn't fit its edition:\n    urn:cts:latinLit:fict001.fict001.fict-lat1 1: the "
-     "edition's label 'C.' (idx 0) names 'Cicero', but its words with the configuration's expansions are 'Gāius', "
+     "edition's label 'C' (idx 0) names 'Cicero', but its words with the configuration's expansions are 'Gāius', "
      "with other letters"),
     (_SERMO.replace('>Pater.</label>', '>Patre.</label>'), _SERMO_WORK,
      "The work's configuration doesn't fit its edition:\n    urn:cts:latinLit:fict001.fict001.fict-lat1 1: the "
-     "edition's label 'Patre' (idx 4) names 'Pater', but its words with the configuration's expansions are 'Patre', "
+     "edition's label 'Patre' (idx 5) names 'Pater', but its words with the configuration's expansions are 'Patre', "
      "with other letters"),
     (_SERMO.replace('n="Cicero">C.', 'n="C">C.'), _SERMO_WORK._replace(expansions={}),
      "The work's configuration doesn't fit its edition:\n    urn:cts:latinLit:fict001.fict001.fict-lat1 1: the "
-     "edition's label 'C.' (idx 0) names 'C', but its words with the configuration's expansions are '?', with other "
+     "edition's label 'C' (idx 0) names 'C', but its words with the configuration's expansions are '?', with other "
      "letters"),
 ], ids=["an abbreviation expanded as another name", "a word printed with other letters than its name",
         "an abbreviation without its expansion, named with its own letters"])
