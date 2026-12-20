@@ -354,6 +354,8 @@ The script performs the following key functions:
     and none before the expansion is written, when the work's one error is the missing expansion (step 13).
     An abbreviation's period leaves the word after it in the context that the abbreviation leaves it:
     `Pisone` after `tr.` is a capital inside a sentence, and after `L.` one after a capital.
+    A numeral's period that ends no sentence (step 7) does the same:
+    `Pisoni` after `xii.` is a capital inside a sentence, and after `XII.` one after a capital.
     Numerals are forced to state 0.
 5.  **Detects Enclitics**: During morphological analysis, the script detects fused enclitics
     (`-que`, `-ne`, `-ve`, `-ue`, `-dum`) by comparing Morpheus's returned surface forms against the full token.
@@ -420,6 +422,13 @@ The script performs the following key functions:
     An abbreviation's period ends no sentence,
     so a sentence that ends with an abbreviation runs into the next one:
     Ad Brutum's `ANTONIVS PROCOS. Magna admiratio` (2.5.3) is one sentence.
+    Whether a numeral's period ends its sentence is the hand's,
+    from the work's `period_ends_the_sentence_by_idx_of_the_numeral_before_it`, keyed by the numeral's idx:
+    `True` for a period at the sentence's end, and `False` for one inside the sentence
+    (`Legionis VIIII. et X. milites`).
+    No other value is a class there.
+    The work fails, before the macronizer is asked, when a numeral before a period has no class there,
+    and when a class is there for any other token.
     A `wordIdx` (per sentence) increments only for tokens with `tokenType` ≤ 3,
     and is `NULL` for punctuation, editorial markers, and other non-word tokens.
 8.  **Generates Source References**: Each token receives a CTS-style `sourceReference` string

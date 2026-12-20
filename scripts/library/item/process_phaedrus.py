@@ -57,6 +57,7 @@ PHAEDRUS = WorkConfiguration(
     spellings_beyond_the_letter_convention_by_printed_word={},
     is_a_numeral_by_idx_of_the_token_that_could_be_a_word=IS_A_NUMERAL_BY_IDX_OF_THE_TOKEN_THAT_COULD_BE_A_WORD,
     is_an_abbreviation_by_idx_of_the_token_that_could_be_a_word={},
+    period_ends_the_sentence_by_idx_of_the_numeral_before_it={},
     expansions=WORK_SPECIFIC_EXPANSIONS,
     macronizations_of_words_printed_short={},
     cited_edition_urns_by_idx_of_the_title_s_first_token={},

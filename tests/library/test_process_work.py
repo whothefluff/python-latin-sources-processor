@@ -23,7 +23,8 @@ _CARMEN_WORK = process_work.WorkConfiguration(
     cited_division_subtypes=('book', 'poem'), types_by_n={}, division_types_by_subtype_used_for_another_kind={},
     letter_convention=_CARMEN_LETTERS, spellings_beyond_the_letter_convention_by_printed_word={},
     is_a_numeral_by_idx_of_the_token_that_could_be_a_word={},
-    is_an_abbreviation_by_idx_of_the_token_that_could_be_a_word={}, expansions={},
+    is_an_abbreviation_by_idx_of_the_token_that_could_be_a_word={},
+    period_ends_the_sentence_by_idx_of_the_numeral_before_it={}, expansions={},
     macronizations_of_words_printed_short={}, cited_edition_urns_by_idx_of_the_title_s_first_token={},
     unsettled_printed_marks={}, quotations_inside_printed_marks_by_idx_of_the_opening_mark={},
     notes_checked_against_the_page=[], proper_noun_overrides={},
@@ -810,6 +811,7 @@ def test_a_numeral_by_its_spelling_or_by_the_edition_s_tag_is_one_wherever_its_b
     numeri = re.sub(r'<p>.*</p>', '<p>Est <gap reason="lost"/> <num>vi</num> et xii, IIX.</p>', _NUMERI)
 
     process_work.process_verse(numeri, tmp_path, _COMMENTARIUS_WORK._replace(
+        period_ends_the_sentence_by_idx_of_the_numeral_before_it={7: True},
         expansions={3: 'sex', 5: 'duodecim', 7: 'octō'}))
 
     assert _words_types_states_and_expansions(tmp_path) == [
@@ -884,11 +886,76 @@ def test_the_configuration_needs_true_or_false_for_each_token_that_could_be_a_nu
     assert list(tmp_path.iterdir()) == []
 
 
+_NUMERI_ANTE_PUNCTA = re.sub(
+    r'<p>.*</p>', '<p>Legio xii. Pisoni et XII. Pisoni dat XIII legiones et XIV. Pisoni abit.</p>', _NUMERI)
+_NUMERI_ANTE_PUNCTA_CLASSES = {2: False, 6: False, 13: True}
+_NUMERI_ANTE_PUNCTA_WORK = _COMMENTARIUS_WORK._replace(
+    period_ends_the_sentence_by_idx_of_the_numeral_before_it=_NUMERI_ANTE_PUNCTA_CLASSES,
+    expansions={2: 'duodecima', 6: 'duodecim', 10: 'tredecim', 13: 'quattuordecim'})
+
+
+def test_a_numeral_s_period_that_the_configuration_keeps_inside_its_sentence_leaves_the_context_of_the_numeral(
+        monkeypatch, tmp_path):
+    _morpheus(monkeypatch, {})
+    _macronizer_echoes(monkeypatch)
+
+    process_work.process_verse(_NUMERI_ANTE_PUNCTA, tmp_path, _NUMERI_ANTE_PUNCTA_WORK)
+    process_work.validate_csv_files(_NUMERI_ANTE_PUNCTA, tmp_path, _NUMERI_ANTE_PUNCTA_WORK)
+
+    contents = pd.read_csv(tmp_path / "work_contents.csv", dtype={"word": str}, keep_default_na=False)
+    assert contents[["idx", "word", "tokenType", "properNounState", "sentenceIdx"]].values.tolist()[1:] == [
+        [1, "Legio", 1, "2", 1], [2, "xii", 3, "0", 1], [3, ".", 4, "", 1], [4, "Pisoni", 1, "1", 1],
+        [5, "et", 1, "0", 1], [6, "XII", 3, "0", 1], [7, ".", 4, "", 1], [8, "Pisoni", 1, "2", 1],
+        [9, "dat", 1, "0", 1], [10, "XIII", 3, "0", 1], [11, "legiones", 1, "0", 1], [12, "et", 1, "0", 1],
+        [13, "XIV", 3, "0", 1], [14, ".", 4, "", 1], [15, "Pisoni", 1, "2", 2], [16, "abit", 1, "0", 2],
+        [17, ".", 4, "", 2]]
+
+
+def _a_numeral_before_a_period(spelling: str, idx: int, not_a_class: str = "") -> str:
+    return (f" 1.1.1: '{spelling}' (idx {idx}) is a numeral before a period, so "
+            f"period_ends_the_sentence_by_idx_of_the_numeral_before_it needs True for a period at the sentence's end "
+            f"or False for one inside the sentence{not_a_class}")
+
+
+def _not_a_numeral_before_a_period(idx: int) -> str:
+    return (f": the configuration's period_ends_the_sentence_by_idx_of_the_numeral_before_it has idx {idx}, which "
+            f"isn't a numeral before a period")
+
+
+@pytest.mark.parametrize("classes, problems", [
+    ({},
+     [_a_numeral_before_a_period("xii", 2), _a_numeral_before_a_period("XII", 6),
+      _a_numeral_before_a_period("XIV", 13)]),
+    ({**_NUMERI_ANTE_PUNCTA_CLASSES, 1: False, 10: True, 14: True},
+     [_not_a_numeral_before_a_period(1), _not_a_numeral_before_a_period(10), _not_a_numeral_before_a_period(14)]),
+    ({**_NUMERI_ANTE_PUNCTA_CLASSES, 6: None}, [_a_numeral_before_a_period("XII", 6, ", not None")]),
+    ({**_NUMERI_ANTE_PUNCTA_CLASSES, 6: "False"}, [_a_numeral_before_a_period("XII", 6, ", not 'False'")]),
+    ({**_NUMERI_ANTE_PUNCTA_CLASSES, 6: 0}, [_a_numeral_before_a_period("XII", 6, ", not 0")]),
+    ({**_NUMERI_ANTE_PUNCTA_CLASSES, 6: 1}, [_a_numeral_before_a_period("XII", 6, ", not 1")]),
+], ids=["without the class of each numeral before a period",
+        "with a class for a word, a numeral before a word and a period", "with None for a class",
+        "with a string for a class", "with 0 for a class", "with 1 for a class"])
+def test_the_configuration_needs_true_or_false_for_each_numeral_before_a_period_and_for_no_other_token(
+        monkeypatch, tmp_path, classes, problems):
+    _morpheus(monkeypatch, {})
+    asked = _macronizer_echoes(monkeypatch)
+
+    with pytest.raises(ValueError) as raised:
+        process_work.process_verse(_NUMERI_ANTE_PUNCTA, tmp_path, _NUMERI_ANTE_PUNCTA_WORK._replace(
+            period_ends_the_sentence_by_idx_of_the_numeral_before_it=classes))
+
+    assert str(raised.value).splitlines()[1:] == [
+        f"    urn:cts:latinLit:fict001.fict001.fict-lat1{problem}" for problem in problems]
+    assert asked == []
+    assert list(tmp_path.iterdir()) == []
+
+
 _NUMERI_ET_VERBA_EORUM = re.sub(
     r'<p>.*</p>', '<p>Milia vi et xii. XIII legio, de HS <num rend="overline">xx</num> et <num>x  v</num>.</p>',
     _NUMERI)
 _NUMERI_ET_VERBA_EORUM_WORK = _COMMENTARIUS_WORK._replace(
     is_a_numeral_by_idx_of_the_token_that_could_be_a_word={2: True},
+    period_ends_the_sentence_by_idx_of_the_numeral_before_it={4: True, 13: True},
     expansions={2: 'sex', 4: 'duodecim', 6: 'Tertia decima', 11: 'vīgintī mīlibus', 13: 'quīndecim'})
 
 
@@ -983,7 +1050,8 @@ def test_a_tagged_numeral_with_the_value_of_its_letters_stated_with_commas_or_a_
     numeri = re.sub(r'<p>.*</p>', '<p>anno <num value="0120">CXX</num>, HS <num n="16,000">x̅v̅i̅</num> et '
                                   '<num n="206000" rend="overline">ccvi</num>.</p>', _NUMERI)
 
-    process_work.process_verse(numeri, tmp_path, _COMMENTARIUS_WORK)
+    process_work.process_verse(numeri, tmp_path, _COMMENTARIUS_WORK._replace(
+        period_ends_the_sentence_by_idx_of_the_numeral_before_it={7: True}))
 
     contents = pd.read_csv(tmp_path / "work_contents.csv")
     assert list(zip(contents["word"], contents["tokenType"]))[1:] == [
@@ -1041,7 +1109,8 @@ def test_a_numeral_keeps_its_printed_letters_whatever_macrons_the_macronizer_giv
                                       ("vii", "vīī", 0), (".", ".", 0)])
     numeri = re.sub(r'<p>.*</p>', '<p>Est <num>III</num> et <num>vii</num>.</p>', _NUMERI)
 
-    process_work.process_verse(numeri, tmp_path, _COMMENTARIUS_WORK._replace(expansions={2: 'trēs', 4: 'septem'}))
+    process_work.process_verse(numeri, tmp_path, _COMMENTARIUS_WORK._replace(
+        period_ends_the_sentence_by_idx_of_the_numeral_before_it={4: True}, expansions={2: 'trēs', 4: 'septem'}))
 
     assert _rows(tmp_path / "unambiguous_macronizations.csv") == [
         (".", "."), ("III", "III"), ("est", "est"), ("et", "et"), ("vii", "vii")]
@@ -1077,40 +1146,42 @@ def test_a_numeral_tag_that_holds_only_part_of_a_token_and_not_the_start_of_a_wo
         process_work.process_verse(numeri, tmp_path, _COMMENTARIUS_WORK)
 
 
-@pytest.mark.parametrize("c, token_type, sentence_after_the_period", [
-    ('C', TokenType.ABBREVIATION, 1),
-    ('<num>C</num>', TokenType.NUMERAL, 2),
-    ('<hi rend="overline">C</hi>', TokenType.NUMERAL, 2),
-    ('<emph rend="box">C</emph>', TokenType.NUMERAL, 2),
+@pytest.mark.parametrize("c, token_type, period_classes, sentence_after_the_period", [
+    ('C', TokenType.ABBREVIATION, {}, 1),
+    ('<num>C</num>', TokenType.NUMERAL, {2: True}, 2),
+    ('<hi rend="overline">C</hi>', TokenType.NUMERAL, {2: True}, 2),
+    ('<emph rend="box">C</emph>', TokenType.NUMERAL, {2: True}, 2),
 ], ids=["no mark of a numeral", "a <num>", "an overline", "a box"])
 def test_a_known_abbreviation_before_a_period_is_a_numeral_where_the_edition_marks_one_with_the_same_tokens(
-        monkeypatch, tmp_path, c, token_type, sentence_after_the_period):
+        monkeypatch, tmp_path, c, token_type, period_classes, sentence_after_the_period):
     _morpheus(monkeypatch, _CARMEN_ANALYSES)
     _macronizer_echoes(monkeypatch)
     numeri = re.sub(r'<p>.*</p>', f'<p>Milia {c}. Deinde abit.</p>', _NUMERI)
 
-    process_work.process_verse(numeri, tmp_path, _COMMENTARIUS_WORK)
+    process_work.process_verse(numeri, tmp_path, _COMMENTARIUS_WORK._replace(
+        period_ends_the_sentence_by_idx_of_the_numeral_before_it=period_classes))
 
     contents = pd.read_csv(tmp_path / "work_contents.csv", dtype={"word": str})
     assert contents[["idx", "word", "tokenType", "sentenceIdx"]].values.tolist()[1:5] == [
         [1, "Milia", 1, 1], [2, "C", token_type, 1], [3, ".", 4, 1], [4, "Deinde", 1, sentence_after_the_period]]
 
 
-@pytest.mark.parametrize("spelling, expansion, token_type, sentence_after_the_period", [
-    ("C", "centum", TokenType.NUMERAL, 2), ("C", "Gāium", TokenType.ABBREVIATION, 1),
-    ("D", "quīngentōs", TokenType.NUMERAL, 2), ("D", "Decimum", TokenType.ABBREVIATION, 1),
-    ("L", "quīnquāgintā", TokenType.NUMERAL, 2), ("L", "Lūcium", TokenType.ABBREVIATION, 1),
-    ("M", "mīlle", TokenType.NUMERAL, 2), ("M", "Mārcum", TokenType.ABBREVIATION, 1),
-    ("V", "quīntum", TokenType.NUMERAL, 2), ("V", "Vībium", TokenType.ABBREVIATION, 1),
-    ("d", "quīngentōs", TokenType.NUMERAL, 2), ("d", "diem", TokenType.ABBREVIATION, 1),
+@pytest.mark.parametrize("spelling, expansion, token_type, period_classes, sentence_after_the_period", [
+    ("C", "centum", TokenType.NUMERAL, {2: True}, 2), ("C", "Gāium", TokenType.ABBREVIATION, {}, 1),
+    ("D", "quīngentōs", TokenType.NUMERAL, {2: True}, 2), ("D", "Decimum", TokenType.ABBREVIATION, {}, 1),
+    ("L", "quīnquāgintā", TokenType.NUMERAL, {2: True}, 2), ("L", "Lūcium", TokenType.ABBREVIATION, {}, 1),
+    ("M", "mīlle", TokenType.NUMERAL, {2: True}, 2), ("M", "Mārcum", TokenType.ABBREVIATION, {}, 1),
+    ("V", "quīntum", TokenType.NUMERAL, {2: True}, 2), ("V", "Vībium", TokenType.ABBREVIATION, {}, 1),
+    ("d", "quīngentōs", TokenType.NUMERAL, {2: True}, 2), ("d", "diem", TokenType.ABBREVIATION, {}, 1),
 ])
 def test_a_known_abbreviation_that_spells_a_numeral_is_a_numeral_where_its_expansion_is_a_word_of_its_value(
-        monkeypatch, tmp_path, spelling, expansion, token_type, sentence_after_the_period):
+        monkeypatch, tmp_path, spelling, expansion, token_type, period_classes, sentence_after_the_period):
     _morpheus(monkeypatch, _CARMEN_ANALYSES)
     _macronizer_echoes(monkeypatch)
     numeri = re.sub(r'<p>.*</p>', f'<p>Dat {spelling}. Deinde abit.</p>', _NUMERI)
 
-    process_work.process_verse(numeri, tmp_path, _COMMENTARIUS_WORK._replace(expansions={2: expansion}))
+    process_work.process_verse(numeri, tmp_path, _COMMENTARIUS_WORK._replace(
+        period_ends_the_sentence_by_idx_of_the_numeral_before_it=period_classes, expansions={2: expansion}))
 
     contents = pd.read_csv(tmp_path / "work_contents.csv", dtype={"word": str}, keep_default_na=False)
     assert contents[["idx", "word", "tokenType", "sentenceIdx", "expansion"]].values.tolist()[1:5] == [
@@ -1155,6 +1226,24 @@ def test_the_words_of_a_date_are_abbreviations_whose_periods_end_no_sentence(mon
         ["Venit", 1, 1], ["a", 2, 1], [".", 4, 1], ["d", 2, 1], [".", 4, 1], ["xii", 3, 1], ["Kal", 2, 1],
         [".", 4, 1], ["Apr", 2, 1], [".", 4, 1], ["et", 1, 1], ["ad", 1, 1], ["Id", 2, 1], [".", 4, 1],
         ["April", 2, 1], [".", 4, 1], ["abit", 1, 1], [".", 4, 1]]
+
+
+def test_the_period_after_v_for_quintum_keeps_the_date_in_one_sentence(monkeypatch, tmp_path):
+    _morpheus(monkeypatch, _CARMEN_ANALYSES)
+    _macronizer_echoes(monkeypatch)
+    numeri = re.sub(r'<p>.*</p>', '<p>is dies erat a. d. V. Kal. Apr. L. Pisone, A. Gabinio consulibus.</p>', _NUMERI)
+    work = _COMMENTARIUS_WORK._replace(
+        period_ends_the_sentence_by_idx_of_the_numeral_before_it={8: False},
+        expansions={4: 'ante', 6: 'diem', 8: 'quīntum', 10: 'Kalendās', 12: 'Aprīlēs', 14: 'Lūciō', 18: 'Aulō'})
+
+    process_work.process_verse(numeri, tmp_path, work)
+    process_work.validate_csv_files(numeri, tmp_path, work)
+
+    contents = pd.read_csv(tmp_path / "work_contents.csv", dtype={"word": str}, keep_default_na=False)
+    assert contents[["word", "tokenType", "sentenceIdx", "wordIdx"]].values.tolist()[4:15] == [
+        ["a", 2, 1, "3"], [".", 4, 1, ""], ["d", 2, 1, "4"], [".", 4, 1, ""], ["V", 3, 1, "5"],
+        [".", 4, 1, ""], ["Kal", 2, 1, "6"], [".", 4, 1, ""], ["Apr", 2, 1, "7"], [".", 4, 1, ""],
+        ["L", 2, 1, "8"]]
 
 
 def test_the_period_after_the_whole_word_mais_ends_the_sentence(monkeypatch, tmp_path):
@@ -1273,6 +1362,7 @@ _NUMERI_PER_PARTES = re.sub(
                   '<num n="100,000">ccciↄↄↄ</num> <num n="50,000">iↄↄↄ</num>.</p>',
     _NUMERI).replace('<head>Liber</head>', '<head>Liber <num>x  v</num></head>')
 _NUMERI_PER_PARTES_WORK = _COMMENTARIUS_WORK._replace(
+    period_ends_the_sentence_by_idx_of_the_numeral_before_it={10: True},
     expansions={1: 'quīntus decimus', 3: 'trīgintā mīlia', 6: 'mīlle octingentōs', 9: 'centum mīlia',
                 10: 'quīnquāgintā mīlia'})
 
@@ -1679,13 +1769,15 @@ _FABULA = """<TEI xmlns="http://www.tei-c.org/ns/1.0">
 _FABULA_WORK = _CARMEN_WORK._replace(cited_division_subtypes=(), types_by_n={'prologue': 'PROL'})
 
 
-@pytest.mark.parametrize("heading", ["VI", "VI."], ids=["alone", "with a period"])
-def test_a_numeral_alone_in_a_heading_is_one_even_where_it_could_be_a_word(monkeypatch, tmp_path, heading):
+@pytest.mark.parametrize("heading, period_classes", [("VI", {}), ("VI.", {0: True})], ids=["alone", "with a period"])
+def test_a_numeral_alone_in_a_heading_is_one_even_where_it_could_be_a_word(monkeypatch, tmp_path, heading,
+                                                                            period_classes):
     _morpheus(monkeypatch, {**_CARMEN_ANALYSES, "vi": _entry("vis", "vi")})
     _macronizer_echoes(monkeypatch)
     numeri = re.sub(r'<p>.*</p>', '<p>Est.</p>', _NUMERI).replace('<head>Liber</head>', f'<head>{heading}</head>')
 
-    process_work.process_verse(numeri, tmp_path, _COMMENTARIUS_WORK)
+    process_work.process_verse(numeri, tmp_path, _COMMENTARIUS_WORK._replace(
+        period_ends_the_sentence_by_idx_of_the_numeral_before_it=period_classes))
 
     assert _words_types_states_and_expansions(tmp_path)[0] == ("VI", 3, "0", "")
 
@@ -1855,6 +1947,7 @@ _NUMERI_NOTATI = re.sub(
                   '<num n="13,400,000" rend="smallcaps">|ⅽ̅ⅹ̅ⅹ̅ⅹ̅ⅰ̅ⅰ̅ⅰ̅ⅰ̅|</num>, equites '
                   '<num rend="smallcaps">ⅽⅽⅽ</num> <hi rend="overline">vi</hi>.</p>', _NUMERI)
 _NUMERI_NOTATI_WORK = _COMMENTARIUS_WORK._replace(
+    period_ends_the_sentence_by_idx_of_the_numeral_before_it={18: True},
     expansions={2: 'quadringenta quīnquāgintā mīlia', 6: 'sescenta mīlia', 9: 'quadringentiēs',
                 12: 'trīgintā quīnque mīlia', 14: 'centiēs trīciēs quater', 17: 'trecentōs', 18: 'sex mīlia'})
 
@@ -1884,7 +1977,8 @@ def test_a_token_with_every_letter_overlined_or_in_a_box_is_a_numeral_even_one_t
     _morpheus(monkeypatch, {"vi": _entry("vis", "vi")})
     _macronizer_echoes(monkeypatch)
     numerus = re.sub(r'<p>.*</p>', f'<p>equites {rendered}.</p>', _NUMERI)
-    work = _COMMENTARIUS_WORK._replace(expansions={2: expansion})
+    work = _COMMENTARIUS_WORK._replace(
+        period_ends_the_sentence_by_idx_of_the_numeral_before_it={2: True}, expansions={2: expansion})
 
     process_work.process_verse(numerus, tmp_path, work)
     process_work.validate_csv_files(numerus, tmp_path, work)
@@ -2395,7 +2489,8 @@ def test_morpheus_is_asked_about_the_words_and_neither_an_abbreviation_s_nor_a_n
     _macronizer_echoes(monkeypatch)
     xml = _carmina('<div type="textpart" subtype="poem" n="1"><l n="1">Dat L. Pisoni XII.</l></div>')
 
-    process_work.process_verse(xml, tmp_path, _CARMEN_WORK)
+    process_work.process_verse(xml, tmp_path, _CARMEN_WORK._replace(
+        period_ends_the_sentence_by_idx_of_the_numeral_before_it={4: True}))
 
     assert asked == ["dat", "Dat", "pisoni", "Pisoni"]
 
@@ -2614,7 +2709,7 @@ def test_a_word_whose_own_macronization_comes_before_a_numeral_unambiguous_one_i
     _process_carmen(monkeypatch, tmp_path, xml=_CARMEN_WITH_I, macronized=_CARMEN_WITH_I_MACRONIZED,
                     work=_CARMEN_WORK._replace(
                         is_a_numeral_by_idx_of_the_token_that_could_be_a_word={16: False, 18: True},
-                        expansions={18: "ūnus"}))
+                        period_ends_the_sentence_by_idx_of_the_numeral_before_it={18: True}, expansions={18: "ūnus"}))
     errors = []
 
     process_work.check_macronization_coverage(errors, pd.read_csv(tmp_path / "work_contents.csv"),
@@ -4267,7 +4362,8 @@ def test_a_work_that_fails_validation_raises_and_leaves_the_published_files_as_t
     before = {path.name: path.read_bytes() for path in tmp_path.iterdir()}
     # The numeral has no expansion
     numeral_without_expansion = _CARMEN_WORK._replace(
-        is_a_numeral_by_idx_of_the_token_that_could_be_a_word={16: False, 18: True})
+        is_a_numeral_by_idx_of_the_token_that_could_be_a_word={16: False, 18: True},
+        period_ends_the_sentence_by_idx_of_the_numeral_before_it={18: True})
 
     with pytest.raises(ValueError, match="1 abbreviation/numeral tokens missing an 'expansion'"):
         _publish_carmen(monkeypatch, tmp_path, xml=_CARMEN_WITH_I, macronized=_CARMEN_WITH_I_MACRONIZED,

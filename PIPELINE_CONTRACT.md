@@ -153,6 +153,12 @@ Each occurrence of such a spelling has its class,
 `tokenType = 2` or `tokenType = 1`, written by hand in its work's configuration.
 No work is exported with such a token without its class.
 
+**Numerals' Periods:**
+A period after a numeral can end its sentence or stand inside it (`Legionis VIIII. et X. milites`).
+Each occurrence has its class, a new `sentenceIdx` after the period or the same one,
+written by hand in its work's configuration.
+No work is exported with such a period without its class.
+
 ## 5. Letters i/j and u/v
 
 Word tokens in `work_contents.csv`, their macronizations and the `TITL` names in `work_content_subdivisions.csv`

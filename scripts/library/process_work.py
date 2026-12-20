@@ -101,6 +101,7 @@ class WorkConfiguration(NamedTuple):
     spellings_beyond_the_letter_convention_by_printed_word: Dict[str, str]
     is_a_numeral_by_idx_of_the_token_that_could_be_a_word: Dict[TokenIdx, bool]
     is_an_abbreviation_by_idx_of_the_token_that_could_be_a_word: Dict[TokenIdx, bool]
+    period_ends_the_sentence_by_idx_of_the_numeral_before_it: Dict[TokenIdx, bool]
     expansions: Dict[TokenIdx, str]
     macronizations_of_words_printed_short: Dict[TokenIdx, str]
     cited_edition_urns_by_idx_of_the_title_s_first_token: Dict[TokenIdx, EditionUrnOrNoneOutsideTheCorpus]
@@ -436,6 +437,7 @@ def _process_text_segments(
         work: WorkConfiguration,
         idxs_of_the_numerals: Set[int],
         idxs_of_the_abbreviations: Set[int],
+        idxs_of_the_numerals_whose_period_ends_no_sentence: Set[int],
         idxs_in_another_language: Set[int],
         idxs_that_start_a_nested_block: Set[int],
         idxs_that_follow_an_opener: Set[int],
@@ -509,14 +511,15 @@ def _process_text_segments(
 
         if t_type == TokenType.WORD:
             inherent_states_map[segment.lower()] = inherent_state
-        is_the_period_of_an_abbreviation = fragment_index - 1 in idxs_of_the_abbreviations
+        is_a_period_that_ends_no_sentence = fragment_index - 1 in idxs_of_the_abbreviations \
+            or fragment_index - 1 in idxs_of_the_numerals_whose_period_ends_no_sentence
         if t_type <= 3:
             prev_word_was_capitalized = segment[0].isupper()
             is_capitalization_forgivable = False
-        elif not is_the_period_of_an_abbreviation:
+        elif not is_a_period_that_ends_no_sentence:
             prev_word_was_capitalized = False
 
-        if t_type == TokenType.PUNCTUATION and not is_the_period_of_an_abbreviation:
+        if t_type == TokenType.PUNCTUATION and not is_a_period_that_ends_no_sentence:
             if segment in CAPITALIZATION_RESET_PUNCTUATION:
                 is_capitalization_forgivable = True
             if segment in SENTENCE_TERMINATORS:
@@ -884,6 +887,7 @@ class _Numbering:
     idxs_in_another_language: Set[int] = field(default_factory=set)
     idxs_of_the_tokens_that_could_be_numerals_or_words: Set[int] = field(default_factory=set)
     idxs_of_the_tokens_that_could_be_abbreviations_or_words: Set[int] = field(default_factory=set)
+    idxs_of_the_numerals_before_a_period: Set[int] = field(default_factory=set)
     vals_of_the_milestones_waiting_for_a_token: List[str] = field(default_factory=list)
 
     def __post_init__(self):
@@ -1150,6 +1154,11 @@ class _Numbering:
                 masks_of_the_tokens))]
         positions_of_the_numerals_by_latin_numerals = self.positions_of_the_numerals_by_latin_numerals(
             block.reference, first, tokens_with_the_edition_s_marks_of_a_numeral)
+        positions_of_the_numerals = \
+            positions_of_the_numerals_by_latin_numerals | positions_of_the_numerals_by_their_expansion
+        positions_of_the_numerals_whose_period_ends_no_sentence = \
+            self.positions_of_the_numerals_whose_period_ends_no_sentence(block.reference, first, segments,
+                                                                         positions_of_the_numerals)
         for position, values_stated in values_stated_by_position_of_the_tagged_numeral.items():
             numeral = tokens_with_the_edition_s_marks_of_a_numeral[position]
             self.raise_for_a_tagged_numeral_whose_edition_states_another_value(
@@ -1169,9 +1178,9 @@ class _Numbering:
             self.contents,
             self.inherent_states,
             self.work,
-            {first + position for position in
-             positions_of_the_numerals_by_latin_numerals | positions_of_the_numerals_by_their_expansion},
+            {first + position for position in positions_of_the_numerals},
             {first + position for position in positions_of_the_abbreviations},
+            {first + position for position in positions_of_the_numerals_whose_period_ends_no_sentence},
             self.idxs_in_another_language,
             {nested_row[6] for _, nested_row in nested_rows},
             {first + _position_of_the_token_after(places_of_segments, (end.piece, end.place))
@@ -1276,6 +1285,27 @@ class _Numbering:
                         f"a word, so is_an_abbreviation_by_idx_of_the_token_that_could_be_a_word needs True for an "
                         f"abbreviation or False for a word" + (f", not {by_hand[idx]!r}" if idx in by_hand else ""))
                 if not by_hand.get(idx):
+                    positions.add(position)
+        return positions
+
+    def positions_of_the_numerals_whose_period_ends_no_sentence(self, reference: str, first: int,
+                                                               segments: List[str | None],
+                                                               positions_of_the_numerals: Set[int]) -> Set[int]:
+        """Returns the positions of the numerals before a period that the configuration keeps inside their sentence"""
+        by_hand = self.work.period_ends_the_sentence_by_idx_of_the_numeral_before_it
+        positions: Set[int] = set()
+        for position in sorted(positions_of_the_numerals):
+            if segments[position + 1:position + 2] == ["."]:
+                idx = first + position
+                self.idxs_of_the_numerals_before_a_period.add(idx)
+                # A dict's annotation checks no value at run time, and any value but False would pass for True
+                if not isinstance(by_hand.get(idx), bool):
+                    self.configuration_problems.append(
+                        f"{self.work.edition_urn} {reference}: '{segments[position]}' (idx {idx}) is a numeral before "
+                        f"a period, so period_ends_the_sentence_by_idx_of_the_numeral_before_it needs True for a "
+                        f"period at the sentence's end or False for one inside the sentence"
+                        + (f", not {by_hand[idx]!r}" if idx in by_hand else ""))
+                if by_hand.get(idx) is False:
                     positions.add(position)
         return positions
 
@@ -1591,6 +1621,11 @@ def process_verse(xml_string, output_dir, work: WorkConfiguration):
         f"{idx}, which isn't a token that could be an abbreviation or a word"
         for idx in sorted(set(work.is_an_abbreviation_by_idx_of_the_token_that_could_be_a_word)
                           - numbering.idxs_of_the_tokens_that_could_be_abbreviations_or_words))
+    problems.extend(
+        f"{work.edition_urn}: the configuration's period_ends_the_sentence_by_idx_of_the_numeral_before_it has idx "
+        f"{idx}, which isn't a numeral before a period"
+        for idx in sorted(set(work.period_ends_the_sentence_by_idx_of_the_numeral_before_it)
+                          - numbering.idxs_of_the_numerals_before_a_period))
     problems.extend(_problems_of_notes_checked_against_the_page(parts, work))
     _raise_for_problems(problems)
     macronizations_of_words_printed_short = {
