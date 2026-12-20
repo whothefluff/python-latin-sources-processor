@@ -7,8 +7,10 @@ from typing import NamedTuple
 import pandas as pd
 import pytest
 import requests
+from latin_numerals import Kind, Token, forms_of, value_of
 
 from scripts.library import process_work
+from scripts.library.util.abbreviations import starts_with_a_stem_of
 from scripts.library.util.proper_noun import ProperNounState
 from scripts.library.util.spelling import LetterConvention
 from scripts.library.util.token_classification import TokenType
@@ -1091,6 +1093,47 @@ def test_a_known_abbreviation_before_a_period_is_a_numeral_where_the_edition_mar
     contents = pd.read_csv(tmp_path / "work_contents.csv", dtype={"word": str})
     assert contents[["idx", "word", "tokenType", "sentenceIdx"]].values.tolist()[1:5] == [
         [1, "Milia", 1, 1], [2, "C", token_type, 1], [3, ".", 4, 1], [4, "Deinde", 1, sentence_after_the_period]]
+
+
+@pytest.mark.parametrize("spelling, expansion, token_type, sentence_after_the_period", [
+    ("C", "centum", TokenType.NUMERAL, 2), ("C", "Gāium", TokenType.ABBREVIATION, 1),
+    ("D", "quīngentōs", TokenType.NUMERAL, 2), ("D", "Decimum", TokenType.ABBREVIATION, 1),
+    ("L", "quīnquāgintā", TokenType.NUMERAL, 2), ("L", "Lūcium", TokenType.ABBREVIATION, 1),
+    ("M", "mīlle", TokenType.NUMERAL, 2), ("M", "Mārcum", TokenType.ABBREVIATION, 1),
+    ("V", "quīntum", TokenType.NUMERAL, 2), ("V", "Vībium", TokenType.ABBREVIATION, 1),
+])
+def test_a_known_abbreviation_that_spells_a_numeral_is_a_numeral_where_its_expansion_is_a_word_of_its_value(
+        monkeypatch, tmp_path, spelling, expansion, token_type, sentence_after_the_period):
+    _morpheus(monkeypatch, _CARMEN_ANALYSES)
+    _macronizer_echoes(monkeypatch)
+    numeri = re.sub(r'<p>.*</p>', f'<p>Dat {spelling}. Deinde abit.</p>', _NUMERI)
+
+    process_work.process_verse(numeri, tmp_path, _COMMENTARIUS_WORK._replace(expansions={2: expansion}))
+
+    contents = pd.read_csv(tmp_path / "work_contents.csv", dtype={"word": str}, keep_default_na=False)
+    assert contents[["idx", "word", "tokenType", "sentenceIdx", "expansion"]].values.tolist()[1:5] == [
+        [1, "Dat", 1, 1, ""], [2, spelling, token_type, 1, expansion], [3, ".", 4, 1, ""],
+        [4, "Deinde", 1, sentence_after_the_period, ""]]
+
+
+def test_a_known_abbreviation_that_spells_a_numeral_stops_its_work_at_an_expansion_of_neither_kind(
+        monkeypatch, tmp_path):
+    _morpheus(monkeypatch, _CARMEN_ANALYSES)
+    _macronizer_echoes(monkeypatch)
+    numeri = re.sub(r'<p>.*</p>', '<p>Dat V. Deinde abit.</p>', _NUMERI)
+
+    with pytest.raises(ValueError, match=re.escape(
+            "1.1.1: 'V' (idx 2) has the expansion 'sextum', which starts with none of the stems of its words: "
+            "Vipi, Vībi")):
+        process_work.process_verse(numeri, tmp_path, _COMMENTARIUS_WORK._replace(expansions={2: 'sextum'}))
+
+
+@pytest.mark.parametrize("spelling", sorted(process_work._KNOWN_ABBREVIATIONS_THAT_SPELL_A_NUMERAL))
+def test_no_stem_of_a_known_abbreviation_that_spells_a_numeral_starts_a_word_of_its_value(spelling):
+    value = value_of(Token(spelling))
+    words_of_the_value = {word for kind in Kind for word in forms_of(value, kind)}
+
+    assert sorted(word for word in words_of_the_value if starts_with_a_stem_of(spelling, word)) == []
 
 
 def test_an_s_before_a_period_after_a_numeral_is_an_abbreviation_and_no_half(monkeypatch, tmp_path):

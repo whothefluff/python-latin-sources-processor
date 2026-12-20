@@ -288,7 +288,8 @@ The script performs the following key functions:
 3.  **Classifies Tokens**: Each token is assigned a `tokenType`
     (1 = word, 2 = abbreviation, 3 = roman numeral, 4 = punctuation, 5 = editorial marker, 6 = other).
     A word in a code-switch is of type 6, whatever its letters.
-    A known abbreviation before a period is an abbreviation, and its period a token of its own
+    A known abbreviation before a period is an abbreviation, five that spell a numeral aside (below),
+    and its period a token of its own
     (praenomina like `C.`, `M.` and `CN.`,
     offices and greeting words like `tr.`, `pl.`, `IMP.`, `COS.` and `DIC.`,
     and the speakers of a dialogue like `ATT.`, `SC.` and `VA.`):
@@ -325,8 +326,13 @@ The script performs the following key functions:
     a numeral printed against a word among them (`IIIIstadium` under an overline), which needs a space in its edition.
     The edition's marks of a numeral come first, then the known abbreviations, then latin-numerals:
     `<num>C</num>.` is a hundred and a period,
-    and without such a mark a known abbreviation before a period is an abbreviation, whatever its letters,
-    so `C.` is never a hundred, nor the `S.` after `XII` a half.
+    and without such a mark a known abbreviation before a period is an abbreviation,
+    so the `S.` after `XII` is no half.
+    Five of them spell a numeral too, `C.`, `D.`, `L.`, `M.` and `V.`,
+    so each takes its kind from its expansion (step 6):
+    a numeral where the expansion is a form of its value's words (`V.` for `quīntum`),
+    and otherwise an abbreviation, whose expansion has to start with a stem of its words (`Vībium`).
+    No stem of theirs starts a word of their value, so no expansion is both.
     A `<num>` at the start of a word (`<num>x</num>viri`) leaves it a word, printed short (step 6),
     and raises when its letters spell no numeral (`<num>ivx</num>viri`);
     one that holds any other part of a token (`HS<num>x</num>`) raises too.
@@ -599,18 +605,18 @@ on `localhost` or on the host named in `SERVICES_HOST`.
 The work's script generates the following files in its directory of `output/library/item/`,
 such as `output/library/item/phaedrus/`:
 
-| File | Description |
-|------|-------------|
-| `works.csv` | Work metadata (id, name, about) and the edition's letters (`uvLowercase`, `uvCapitals`, `ijLowercase`, `ijCapitals`) |
-| `authors.csv` | Author metadata (id, name, about, image) |
-| `work_contents.csv` | Tokenized text with columns: `workId`, `idx`, `word`, `sourceReference`, `properNounState`, `tokenType`, `sentenceIdx`, `wordIdx`, `enclitic`, `expansion`, `ictusBitMask`, `italicBitMask`, `boldBitMask`, `overlineBitMask`, `boxBitMask` |
-| `work_content_subdivisions.csv` | Hierarchical structure (books, poems, verses, titles, etc.). `editionLabel` is the subdivision's TEI `n`, preserved as text (`appendix`, `prologus`, `14a`, `3ff`) |
-| `work_content_supplementary.csv` | Notes, gaps, the languages of code-switches, and other editorial annotations (`PIPELINE_CONTRACT.md`, section 7). `val` is text, `-0065` too |
-| `author_abbreviations.csv` | Standard abbreviations for the author (sources: [`ABBREVIATIONS.md`](../../../ABBREVIATIONS.md)) |
-| `work_abbreviations.csv` | Standard abbreviations for the work (sources: [`ABBREVIATIONS.md`](../../../ABBREVIATIONS.md)) |
-| `authors_and_works.csv` | Author-to-work relationships |
-| `work_macronizations.csv` | Per-instance macronizations with uncertainty masks (`workId`, `idx`, `macronizedWord`, `uncertaintyBitMask`) |
-| `unambiguous_macronizations.csv` | Global stable macronizations (`word`, `macronizedWord`) |
+| File                             | Description                                                                                                                                                                                                                                 |
+|----------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `works.csv`                      | Work metadata (id, name, about) and the edition's letters (`uvLowercase`, `uvCapitals`, `ijLowercase`, `ijCapitals`)                                                                                                                        |
+| `authors.csv`                    | Author metadata (id, name, about, image)                                                                                                                                                                                                    |
+| `work_contents.csv`              | Tokenized text with columns: `workId`, `idx`, `word`, `sourceReference`, `properNounState`, `tokenType`, `sentenceIdx`, `wordIdx`, `enclitic`, `expansion`, `ictusBitMask`, `italicBitMask`, `boldBitMask`, `overlineBitMask`, `boxBitMask` |
+| `work_content_subdivisions.csv`  | Hierarchical structure (books, poems, verses, titles, etc.). `editionLabel` is the subdivision's TEI `n`, preserved as text (`appendix`, `prologus`, `14a`, `3ff`)                                                                          |
+| `work_content_supplementary.csv` | Notes, gaps, the languages of code-switches, and other editorial annotations (`PIPELINE_CONTRACT.md`, section 7). `val` is text, `-0065` too                                                                                                |
+| `author_abbreviations.csv`       | Standard abbreviations for the author (sources: [`ABBREVIATIONS.md`](../../../ABBREVIATIONS.md))                                                                                                                                            |
+| `work_abbreviations.csv`         | Standard abbreviations for the work (sources: [`ABBREVIATIONS.md`](../../../ABBREVIATIONS.md))                                                                                                                                              |
+| `authors_and_works.csv`          | Author-to-work relationships                                                                                                                                                                                                                |
+| `work_macronizations.csv`        | Per-instance macronizations with uncertainty masks (`workId`, `idx`, `macronizedWord`, `uncertaintyBitMask`)                                                                                                                                |
+| `unambiguous_macronizations.csv` | Global stable macronizations (`word`, `macronizedWord`)                                                                                                                                                                                     |
 
 ## How to Run
 

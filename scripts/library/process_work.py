@@ -65,6 +65,10 @@ _ABBREVIATIONS_WITH_AN_APOSTROPHE_BY_THEIR_PRINTED_SEGMENTS: Dict[Tuple[str, ...
     for abbreviation in KNOWN_ABBREVIATIONS if "'" in abbreviation
     for printed in (abbreviation, abbreviation.replace("'", "’"))}
 
+_KNOWN_ABBREVIATIONS_THAT_SPELL_A_NUMERAL: FrozenSet[str] = frozenset(
+    abbreviation for abbreviation in KNOWN_ABBREVIATIONS
+    if recognize([Token(abbreviation, is_tagged_as_a_numeral=True)]) == [Recognition.NUMERAL])
+
 CAPITALIZATION_RESET_PUNCTUATION = ".!?:—"
 
 # Punctuation that ends a grammatical sentence for sentenceIdx/wordIdx purposes.
@@ -809,11 +813,11 @@ def _with_a_straight_apostrophe_in_each_abbreviation(name: str) -> str:
                    for place, character in enumerate(name))
 
 
-def _positions_of_the_abbreviations(segments: List[str | None], masks_of_the_tokens: List[_CharacterMasks],
-                                    positions_of_the_tagged_numerals: Collection[int],
-                                    positions_in_another_language: Set[int]) -> Set[int]:
-    """Returns the positions of the known abbreviations before their period, where no <num>, overline or box marks a
-    numeral"""
+def _positions_of_the_known_abbreviations_spellings_before_a_period(
+        segments: List[str | None], masks_of_the_tokens: List[_CharacterMasks],
+        positions_of_the_tagged_numerals: Collection[int], positions_in_another_language: Set[int]) -> Set[int]:
+    """Returns the positions of the known abbreviations' spellings before a period, where no <num>, overline or box
+    marks a numeral"""
     return {position for position, (segment, segment_after, masks)
             in enumerate(zip(segments, segments[1:], masks_of_the_tokens))
             if segment in KNOWN_ABBREVIATIONS and segment_after == "."
@@ -1116,12 +1120,16 @@ class _Numbering:
                 (nested_row, nested.place_in_name_of_the_mark_at(block.pieces, piece, place_in_piece))
                 for nested, nested_row in nested_rows_with_a_name if nested.holds(piece, place_in_piece)] + (
                 [(self.rows_named_by_title[id(block)], place)] if id(block) in self.rows_named_by_title else [])
-        positions_of_the_abbreviations = _positions_of_the_abbreviations(
+        positions_of_the_known_spellings = _positions_of_the_known_abbreviations_spellings_before_a_period(
             segments, masks_of_the_tokens, values_stated_by_position_of_the_tagged_numeral.keys(),
             positions_in_another_language)
-        spellings_with_none_for_a_lost_passage_another_language_or_abbreviation = [
+        positions_of_the_numerals_by_their_expansion = {
+            position for position in positions_of_the_known_spellings
+            if self.is_a_numeral_by_its_expansion(cast(str, segments[position]), first + position, block.reference)}
+        positions_of_the_abbreviations = positions_of_the_known_spellings - positions_of_the_numerals_by_their_expansion
+        spellings_with_none_for_a_lost_passage_another_language_or_a_known_abbreviation_s_spelling = [
             segment if segment is not None and position not in positions_in_another_language
-            and position not in positions_of_the_abbreviations else ''
+            and position not in positions_of_the_known_spellings else ''
             for position, segment in enumerate(segments)]
         lost_passages_and_tokens_with_a_letter_or_a_digit = [
             segment for segment in segments if segment is None or any(map(str.isalnum, segment))]
@@ -1131,9 +1139,10 @@ class _Numbering:
                   is_tagged_as_a_numeral=position in values_stated_by_position_of_the_tagged_numeral,
                   is_alone_in_a_heading=is_alone_in_a_heading)
             for position, (spelling, masks) in enumerate(zip(
-                spellings_with_none_for_a_lost_passage_another_language_or_abbreviation, masks_of_the_tokens))]
-        positions_of_the_numerals = self.positions_of_the_numerals(block.reference, first,
-                                                                   tokens_with_the_edition_s_marks_of_a_numeral)
+                spellings_with_none_for_a_lost_passage_another_language_or_a_known_abbreviation_s_spelling,
+                masks_of_the_tokens))]
+        positions_of_the_numerals_by_latin_numerals = self.positions_of_the_numerals_by_latin_numerals(
+            block.reference, first, tokens_with_the_edition_s_marks_of_a_numeral)
         for position, values_stated in values_stated_by_position_of_the_tagged_numeral.items():
             numeral = tokens_with_the_edition_s_marks_of_a_numeral[position]
             self.raise_for_a_tagged_numeral_whose_edition_states_another_value(
@@ -1153,7 +1162,8 @@ class _Numbering:
             self.contents,
             self.inherent_states,
             self.work,
-            {first + position for position in positions_of_the_numerals},
+            {first + position for position in
+             positions_of_the_numerals_by_latin_numerals | positions_of_the_numerals_by_their_expansion},
             {first + position for position in positions_of_the_abbreviations},
             self.idxs_in_another_language,
             {nested_row[6] for _, nested_row in nested_rows},
@@ -1166,7 +1176,7 @@ class _Numbering:
         self.check_expansions(first, edition_expansions_and_positions, contraction_positions,
                               lengths_of_numerals_by_position_of_the_word_that_each_starts)
         self.check_expansions_of_numerals(first, {position: tokens_with_the_edition_s_marks_of_a_numeral[position]
-                                                  for position in sorted(positions_of_the_numerals)})
+                                                  for position in sorted(positions_of_the_numerals_by_latin_numerals)})
         self.check_expansions_of_abbreviations(first)
         self.check_speakers_names(first, speakers_names_and_positions)
         # The rows come parent first, so a note's innermost block is the last one to hold it
@@ -1219,9 +1229,9 @@ class _Numbering:
             rows.extend(self.add_nested_blocks(block, nested.nested_blocks, path, places_of_tokens, first))
         return rows
 
-    def positions_of_the_numerals(self, reference: str, first: int, tokens: List[Token]) -> Set[int]:
-        """Returns the positions of a block's numerals: those by their spelling and the edition's marks, and those by
-        the configuration among the tokens that could be words. Raises on an unrecognized numeral"""
+    def positions_of_the_numerals_by_latin_numerals(self, reference: str, first: int, tokens: List[Token]) -> Set[int]:
+        """Returns the positions of a block's numerals by latin-numerals: those by their spelling and the edition's
+        marks, and those by the configuration among the tokens that could be words. Raises on an unrecognized numeral"""
         by_hand = self.work.is_a_numeral_by_idx_of_the_token_that_could_be_a_word
         positions: Set[int] = set()
         for position, (token, recognition) in enumerate(zip(tokens, recognize(tokens))):
@@ -1352,6 +1362,12 @@ class _Numbering:
                     f"{self.work.edition_urn} {row[3]}: {abbreviation!r} (idx {row[1]}) has the expansion "
                     f"{expansion!r}, which starts with none of the stems of its words: "
                     f"{', '.join(sorted(STEMS_BY_ABBREVIATION[abbreviation]))}")
+
+    def is_a_numeral_by_its_expansion(self, spelling: str, idx: TokenIdx, reference: str) -> bool:
+        """Returns whether a known abbreviation's spelling is a numeral there, by an expansion of its value's words"""
+        return spelling in _KNOWN_ABBREVIATIONS_THAT_SPELL_A_NUMERAL and idx in self.work.expansions \
+            and self.is_a_form_of_the_words_of(value_of(Token(spelling)), self.work.expansions[idx],
+                                               f"'{spelling}' (idx {idx}) at {reference}")
 
     def value_of_a_numeral(self, numeral: Token, numeral_and_place: str) -> int:
         # Of the tokens that are numerals here, latin-numerals gives no value to those with a semis alone: S, and IIS
