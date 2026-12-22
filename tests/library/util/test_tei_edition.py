@@ -1563,14 +1563,14 @@ def test_a_title_in_a_sentence_is_read_as_its_text_in_its_range_in_greek_too():
                        work_titles=(WorkTitle(0, 8, 17),))), ()),)
 
 
-def test_a_date_is_read_as_its_text_and_one_with_a_when_in_its_range_with_the_when():
+def test_a_date_is_read_as_its_text_in_its_range_with_its_when_where_it_has_one():
     edition = _edition(_book('1', '<p>Filiolo me auctum scito <date when="-0065">L. Iulio Caesare, C. Marcio Figulo '
                                   'consulibus</date>, <date>pridie Kal. Febr.</date></p>'))
 
     assert read_edition(edition, _BOOKS, {}, {}) == (
         Division('BOOK', '1', (_paragraph(
             '1', 'Filiolo me auctum scito L. Iulio Caesare, C. Marcio Figulo consulibus, pridie Kal. Febr.',
-            dates=(Date('-0065', 0, 24, 69),)),), ()),)
+            dates=(Date('-0065', 0, 24, 69), Date(None, 0, 71, 88))),), ()),)
 
 
 def test_a_citation_is_read_as_its_quotations_with_its_source_and_a_source_in_an_empty_bibl_s_n_at_its_place():

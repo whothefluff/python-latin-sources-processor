@@ -23,6 +23,8 @@ COLUMNS_BY_LIBRARY_FILE: Dict[str, List[str]] = {
     'work_content_subdivisions.csv': ['workId', 'node', 'typ', 'cnt', 'name', 'parent', 'fromIndex', 'toIndex',
                                       'editionLabel'],
     'work_content_supplementary.csv': ['workId', 'typ', 'cnt', 'fromIndex', 'toIndex', 'val'],
+    'work_content_roman_days.csv': ['workId', 'fromIndex', 'toIndex', 'position', 'reference', 'referenceMonth',
+                                    'offsetDays', 'month', 'dayOfMonth', 'isApproximate'],
     'work_abbreviations.csv': ['workId', 'id', 'val'],
     'authors.csv': ['id', 'name', 'about', 'image'],
     'author_abbreviations.csv': ['authorId', 'id', 'val'],
@@ -45,6 +47,11 @@ TYPE_BY_FILE_AND_COLUMN: Dict[str, Mapping[Hashable, str]] = {
     },
     'work_content_supplementary.csv': {
         'val': 'str'
+    },
+    'work_content_roman_days.csv': {
+        'referenceMonth': 'Int64',
+        'month': 'Int64',
+        'dayOfMonth': 'Int64'
     },
 }
 

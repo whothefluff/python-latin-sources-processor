@@ -229,9 +229,8 @@ class WorkTitle(NamedTuple):
 
 
 class Date(NamedTuple):
-    """Part of a block's text that the edition tags as a date, with the standard form of the date in its when: a range
-    of characters in one of its pieces"""
-    when: str
+    """A range of characters in one piece of a block, with the standard form from the date's optional when attribute"""
+    when: str | None
     piece: int
     start: int
     end: int
@@ -1235,8 +1234,7 @@ def _text_block(typ: str, block: _PiecesOfABlock, lost_passages_before: Tuple[Lo
     work_titles = tuple(WorkTitle(piece, start, end)
                         for marking, piece, start, end in joined.marked_ranges if _tag(marking) in _WORK_TITLE_TAGS)
     ranges_of_dates = (each for each in joined.marked_ranges if _tag(each.marking) in _DATE_TAGS)
-    dates = tuple(Date(when, piece, start, end) for marking, piece, start, end in ranges_of_dates
-                  if (when := marking.get('when')) is not None)
+    dates = tuple(Date(marking.get('when'), piece, start, end) for marking, piece, start, end in ranges_of_dates)
     citations = tuple(Citation(source, first.piece, first.start, last.piece, last.end)
                       for first, last in _first_and_last_ranges_of_each_element(
                           tuple(each for each in joined.marked_ranges if _tag(each.marking) in _CITATION_TAGS))

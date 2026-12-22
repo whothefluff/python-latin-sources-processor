@@ -19,6 +19,8 @@ and the `'` between them is punctuation.
 Carmina Prima's third verse, `Idibus illi est XXXX.`, has a date, `Idibus`, under a `DATE` row of `-0065`:
 the only row of its supplementary file,
 so a reader that guesses the type of its `val` column takes `-0065` for a number.
+`Idibus` is Carmina Prima's one Roman day too, the Ides of no month, in its `work_content_roman_days.csv`,
+and Carmina Altera's file has its header alone.
 The verse is certain of `illi` as illī,
 and its numeral `XXXX` has four masks of four values, italic 1, bold 3, overline 7 and box 15,
 so that a swap of two of their columns changes the row.

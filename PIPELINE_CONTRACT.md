@@ -285,3 +285,47 @@ and its `val` holds, by its `typ`, one of these:
   a range to the next milestone of its unit would take in the headings between two books.
   A line is the edition's own break, and another print can divide a scene's lines otherwise,
   so a citation by act, scene and line can land a break or so away from its words.
+
+## 8. Roman Days
+
+In `work_content_roman_days.csv`, a row is one day of a Roman date in the text.
+Its `fromIndex` and `toIndex` cover the day's continuous phrase, including an abbreviation's period,
+ante diem, diem, prīdiē, postrīdiē, `posterum diem`, the count and any month in that phrase.
+The phrase includes the intervening word in `Idus quoque Martiae` and in `pridie autem Kalendas Ianuarias`,
+and excludes a preceding preposition
+(`ad Id. April.` gives `Id. April.`).
+A day word with an enclitic covers its whole token (`Idusque Martias`).
+A month elsewhere in the text can belong to the day without extending its span.
+In `Kalendis ei denique Martiis`, the row covers `Kalendis` alone and gives 1 March.
+
+* **`position`:** the day's place among the days of its words, from 0.
+  Livy's `ante diem quartum et tertium et pridie idus Novembres` has three rows over the same tokens,
+  and Petronius's `III. et pridie kalendas Ianuarias` two.
+* **`reference`:** the day that the words count from:
+  `kalends`, `nones` or `ides`,
+  or a festival, `terminalia`, `quinquatrus` and `parilia` with a fixed day,
+  `compitalia` and `ludi apollinares` without one.
+* **`referenceMonth`** holds the reference's month, from 1 to 12, or 13 for the intercalary month.
+  An empty field marks a festival without a fixed day or a reference without an assigned month (`a. d. iii Kal.`).
+  Each day without a month in its phrase has its month by hand in the work's configuration,
+  or an explicit `None` where the text names no month of the calendar (`dictis a Marte Kalendis`),
+  so an empty field never hides an unread month.
+  A linked count inherits the reference month of the earlier day.
+* **`offsetDays`:** the day's distance from its reference,
+  0 for the reference itself, -1 for prīdiē, +1 for postrīdiē and `posterum diem`
+  and 1 - n for a count of n (`a. d. V. Kal. Apr.` is -4).
+* **`month` and `dayOfMonth`:** the day in the Roman calendar of its own year, with 13 for the intercalary month,
+  and never a day of the Julian or the Gregorian calendar laid back over the centuries.
+  Five calendars give a day its results:
+  the Republic's common year, its years with an intercalary month after the 23rd or the 24th of February,
+  and the Julian common and leap years.
+  Where they give a day with its month more than one result, the work's configuration chooses one, or none;
+  with none, each column keeps the value that all the results share, and is empty otherwise.
+  `pridie Kal. Ianuarias` is 29 December in the Republican calendar and 31 December in the Julian one,
+  so without a choice its row has the month 12 and no day.
+  A day without its month keeps what every month gives it: a bare `Kalendis` is the 1st.
+* **`isApproximate`:** `True` where `circiter` or `circa` stands inside the day's words or right before them,
+  and `False` otherwise.
+* A count whose reference day stands before it, `a. d. vii Actium` after `a. d. viii Id. Nov.`,
+  takes the reference and the month of a day before it in its letter, by a link in the work's configuration.
+* The rows change no token, and stand apart from the `DATE` row of a `<date>` over the same words.

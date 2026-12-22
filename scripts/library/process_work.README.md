@@ -21,7 +21,7 @@ Another edition of a work is another work, with ids of its own.
 
 The script performs the following key functions:
 
-1.  **Parses** the TEI XML file of the work (`util/tei_edition.py`):
+-   **Parses** the TEI XML file of the work (`util/tei_edition.py`):
     its divisions, each with divisions of one kind or with text of its own, never both
     (the edition holds books, poems, chapters, sections, acts, letters or orations, or its own verses and speeches;
     a book, poems, chapters, sections, letters, or its own verses, line groups and paragraphs;
@@ -82,7 +82,7 @@ The script performs the following key functions:
     The words before the first label, white space aside, are a paragraph of their own,
     so a division that holds paragraphs holds speeches too.
     The name in a label's `n` (`<label type="speaker" n="Cicero">C.</label>`) is kept
-    to check the label's words with the work's expansions (step 6).
+    to check the label's words with the work's expansions.
     A speaker's label anywhere else in a paragraph raises,
     since it would split the quotation, the block or the rendition that holds it,
     and so does one with no words after it.
@@ -161,7 +161,7 @@ The script performs the following key functions:
     A printed volume straight in the edition (`<div subtype="part">`) is nothing of the work's,
     and its divisions are read as the edition's: the edition cites them straight through it.
     An abbreviation with its expansion, `<choice><abbr>locutu's</abbr><expan>locutu<ex>s e</ex>s</expan></choice>`,
-    is read as printed, and the edition's expansion is kept to check the work's own (step 6);
+    is read as printed, and the edition's expansion is kept to check the work's own;
     so is the shape of Amphitruo, Curculio and Menaechmi, with the `<expan>` inside the `<abbr>`,
     until their editions are fixed.
     A word with a regularized spelling beside it, `<choice><reg>aer</reg><orig>aër</orig></choice>`,
@@ -176,6 +176,8 @@ The script performs the following key functions:
     A title without its entry fails the work, before any call to the macronizer.
     A date with a `when`, `<date when="-0065">L. Iulio Caesare, C. Marcio Figulo consulibus</date>`,
     gets a supplementary `DATE` row over its tokens, with the `when` character for character.
+    Every `<date>`, with a `when` or without one, also keeps its place in the text for "Reads Roman Days", below,
+    where it settles a lone form of the Nones, and stops the work if it contradicts its day.
     A quotation with its source, `<cit><bibl>Diom. GL I, p. 365 Keil</bibl> <quote>Nullum est…</quote></cit>`,
     is read as its quotations, and gets a supplementary `BIBL` row with its `<bibl>`'s text over their words,
     with a lost passage between two of them and none at either end.
@@ -244,7 +246,7 @@ The script performs the following key functions:
     and so do typography of any other `rend`, an overline or a box around anything but a numeral's letters,
     and a `<num>` with another word in its `rend`, since each can change the text's meaning:
     an overline multiplies a numeral by a thousand, and a box by a hundred thousand.
-2.  **Segments** the text into individual tokens (words, punctuation, etc.)
+-   **Segments** the text into individual tokens (words, punctuation, etc.)
     and normalizes digraphs (`æ` → `ae`, `œ` → `oe`)
     and takes out the acutes that mark the ictus (`audácior` → `audacior`, kept in `ictusBitMask`)
     to maintain skeleton identity with macronized forms.
@@ -285,7 +287,7 @@ The script performs the following key functions:
     A tie between the two pairs, where a quotation takes the work's pair, isn't read yet.
     `<quote>` gets no marks: it isn't always a quotation in marks.
     Nor does a `<said>` that names its speaker, whose words are the speaker's own and not a quotation.
-3.  **Classifies Tokens**: Each token is assigned a `tokenType`
+-   **Classifies Tokens**: Each token is assigned a `tokenType`
     (1 = word, 2 = abbreviation, 3 = roman numeral, 4 = punctuation, 5 = editorial marker, 6 = other).
     A word in a code-switch is of type 6, whatever its letters.
     A known spelling before a period is an abbreviation unless the rules below make it a word or a numeral.
@@ -336,28 +338,28 @@ The script performs the following key functions:
     The edition's marks of a numeral come first, then the known abbreviations, then latin-numerals.
     `<num>C</num>.` is a hundred and a period, and the `S.` after `XII` is an abbreviation.
     Six known abbreviations spell a numeral too, `C.`, `D.`, `L.`, `M.`, `V.` and `d.`,
-    so each takes its kind from its expansion (step 6):
+    so each takes its kind from its expansion:
     a numeral where the expansion is a form of its value's words (`V.` for `quīntum`),
     and otherwise an abbreviation, whose expansion has to start with a stem of its words
     (`Vībium`, and `diem` for `d.`).
     No stem of theirs starts a word of their value, so no expansion is both.
-    A `<num>` at the start of a word (`<num>x</num>viri`) leaves it a word, printed short (step 6),
+    A `<num>` at the start of a word (`<num>x</num>viri`) leaves it a word, printed short ("Assigns Expansions", below),
     and raises when its letters spell no numeral (`<num>ivx</num>viri`);
     one that holds any other part of a token (`HS<num>x</num>`) raises too.
     An overline or a box on a word in a code-switch raises, since only a numeral takes one.
-4.  **Determines Proper Noun State**: For each word, it queries a local Morpheus API
+-   **Determines Proper Noun State**: For each word, it queries a local Morpheus API
     to determine if the word is a common noun (0), a proper noun (1), or could be either (2),
     based on both its dictionary form and its context in the text.
     Morpheus never sees a word in a code-switch, which has no state.
-    An abbreviation gets the state of its expansion, which is written by hand (step 6):
+    An abbreviation gets the state of its expansion, which is written by hand:
     1 where it starts with a capital (`S.` for Spurius) and 0 where it starts with a small letter (`S.` for salutem),
-    and none before the expansion is written, when the work's one error is the missing expansion (step 13).
+    and none before the expansion is written, when the work's one error is the missing expansion.
     An abbreviation's period leaves the word after it in the context that the abbreviation leaves it:
     `Pisone` after `tr.` is a capital inside a sentence, and after `L.` one after a capital.
-    A numeral's period that ends no sentence (step 7) does the same:
+    A numeral's period that ends no sentence ("Computes Sentence and Word Indices", below) does the same:
     `Pisoni` after `xii.` is a capital inside a sentence, and after `XII.` one after a capital.
     Numerals are forced to state 0.
-5.  **Detects Enclitics**: During morphological analysis, the script detects fused enclitics
+-   **Detects Enclitics**: During morphological analysis, the script detects fused enclitics
     (`-que`, `-ne`, `-ve`, `-ue`, `-dum`) by comparing Morpheus's returned surface forms against the full token.
     When the full token is absent from the surface forms but a stem + clitic decomposition matches,
     the enclitic is recorded.
@@ -370,7 +372,7 @@ The script performs the following key functions:
     When neither case has any analysis, the host is looked up in both.
     For `-dum`, an additional check restricts detection to stems that are imperatives, interjections, or adverbs.
     Which endings are split, and why: [`ENCLITICS.md`](../../../ENCLITICS.md).
-6.  **Assigns Expansions**: Abbreviations and numerals can be given a macronized expansion
+-   **Assigns Expansions**: Abbreviations and numerals can be given a macronized expansion
     (e.g., `C` → `Gāius`, `I` → `ūnum`)
     via the work's `expansions` (`WORK_SPECIFIC_EXPANSIONS` in Phaedrus's script), keyed by fragment index.
     These expansions are always macronized because they feed directly into the app's macron-aware normalization columns.
@@ -414,7 +416,7 @@ The script performs the following key functions:
     which has no value there, with or without an expansion: no check of a semis's expansion is built yet.
     It stops too at a numeral with an expansion whose value has no words there:
     from a million on, any number but the counts of hundred thousands within its rules (1,234,000).
-7.  **Computes Sentence and Word Indices**: A `sentenceIdx` (per work)
+-   **Computes Sentence and Word Indices**: A `sentenceIdx` (per work)
     increments on sentence-terminal punctuation (`.`, `!`, `?`) and at forced boundaries:
     a title, the block after it, whether or not the title ends with a period,
     the first block of a poem, prologue, epilogue, letter or oration,
@@ -431,7 +433,7 @@ The script performs the following key functions:
     and when a class is there for any other token.
     A `wordIdx` (per sentence) increments only for tokens with `tokenType` ≤ 3,
     and is `NULL` for punctuation, editorial markers, and other non-word tokens.
-8.  **Generates Source References**: Each token receives a CTS-style `sourceReference` string
+-   **Generates Source References**: Each token receives a CTS-style `sourceReference` string
     for display in the reader and concordance results:
     the TEI `n` of each division above it that the edition cites
     (the work's `cited_division_subtypes`, which names them by their TEI subtype, whatever type it gets),
@@ -440,12 +442,101 @@ The script performs the following key functions:
     A speaker has the reference of the first verse or paragraph of its speech.
     A heading above which no division is cited has that of the first verse or paragraph of its division:
     Prudentius's Praefatio is cited by line alone, so the heading of its one book is at `1`, with its first verse.
-9.  **Performs Macronization**: It queries a local Macronization API
+-   **Reads Roman Days**: Each Roman day of the text gets a row in `work_content_roman_days.csv`
+    (`PIPELINE_CONTRACT.md`, "Roman Days"), by `util/roman_days.py`, whether a `<date>` tags it or not.
+    A day is the Kalends, the Nones or the Ides, in a whole word (`Kalendis`, `idus`),
+    in the host of an enclitic that Morpheus splits off (`Idusque`), over the whole token,
+    or in an abbreviation whose expansion is one of their forms (`Kal.` for `Kalendās`),
+    with the words before it and after it in its sentence that belong to it:
+    its counts, after ante diem, after diem alone (Ammianus's `diem octavum iduum Novembrium`) or after neither,
+    or postrīdiē or `posterum diem`,
+    and its month, right before it or after it.
+    A few words can stand inside the day, before its month (`Idus quoque Martiae`, `Nonarum illarum Decembrium`)
+    and between diem's counts, prīdiē or postrīdiē and the day word (`pridie autem Kalendas Ianuarias`):
+    `vero`, `autem`, `quoque`, `tum`, `iam`, `usque`, `mensis`, `redeunt`,
+    and the feminine plurals of ille, ipse and idem.
+    `circiter` or `circa` can stand after any count.
+    A count is a numeral or an ordinal from 2 to 19, its longest form first (`decimum et tertium` is 13), or prīdiē, 2.
+    Without diem an ordinal is a count from 3 to 19 in -um, -ō or -a (`quinto Kal. Sextil.`, `tertia Nonis`),
+    the genitive plural's -ārum and -ōrum aside (`Nonarum Aprilium` is the Nones).
+    Counts joined by et share their reference (`ante diem quartum et tertium et pridie idus Novembres`,
+    `III. et pridie kalendas Ianuarias`).
+    A month inside the day's phrase is a feminine plural of its adjective, the contracted `Mais` and `Iunis` among them,
+    or an abbreviation whose expansion is one.
+    A festival after a count or postrīdiē is a reference too:
+    the Terminalia, the Quinquatrus and the Parilia with their fixed days,
+    and the Compitalia and the ludi Apollinares with none.
+    A day's words run across blocks inside one sentence:
+    `pr.` at the end of a paragraph and `non. Apr.` at the start of the next.
+    A `nonae`, `nonas`, `nonis` or `nonarum` with no count or month in its phrase could be the ordinal nonus
+    in either case (`Nonis castris`, nine days of march).
+    A `<date>` settles it as the Nones.
+    Elsewhere the work's `is_a_day_by_idx_of_the_token_that_could_be_an_ordinal` gives
+    `True` for the Nones and `False` for the ordinal.
+    After that choice, each Kalends, Nones or Ides without a month in its words needs its month by hand,
+    in the work's `idx_of_the_month_by_idx_of_the_day_s_first_token`:
+    the idx of the month's token by the idx of the day's first token, or `None` where the text names no month.
+    No word of the text opens this check, since a month that no rule reads can't open it:
+    an edition's slip (`Idibus Maus`), an abbreviation without its period (`Kal. April, postero die`),
+    a month of Commodus's (`XIII kal. Invictas`).
+    A slip waits for the edition's fix, and never for a `None`.
+    The month can stand anywhere in the text, inside the day's letter where the day stands in one:
+    far from the day in its sentence (`Martiis caelebs quid agam kalendis`),
+    in another day's words (`inter Kalendas et Idus Septembris`),
+    or in a sentence before (`ultra Martias Idus proferretur. pridie autem easdem Idus`).
+    It can be a singular too, with mensis there or implied (`Idibus Augusti mensis`, `Nonis Decembri`).
+    For an abbreviation the idx is the abbreviation's own, before its period, and its expansion gives the month.
+    The row still covers the day's own words alone, since the words between the two need not belong to the day.
+    The work fails on a missing entry, with the months of the day's sentence in the error,
+    on a link to any other word and on an entry for any other token.
+    Five calendars give each day its results (`PIPELINE_CONTRACT.md`, "Roman Days").
+    Where a day with its month has several results (`pridie Kal. Ianuarias`, 29 or 31 December),
+    the work's `chosen_days_by_idx_of_the_first_token_of_a_phrase_with_several_results`, keyed by its first token's idx,
+    holds one of them as text (`'12-29'`, and `'09-23 09-24'` for two days),
+    or `None` where the context settles none.
+    A count whose reference day stands before it (`a. d. vii Actium`, and a numeral alone such as `tibi iii`)
+    takes the reference of the day that the work's
+    `idx_of_the_day_whose_reference_it_takes_by_idx_of_the_count_s_first_token` gives its first token,
+    in the calendars of that day's choice,
+    from a day before it and inside its letter where it stands in one.
+    The count inherits that day's month, including a month by hand.
+    Neither a linked count nor a festival takes a month entry of its own.
+    An unresolved class, month or calendar choice delays the checks that depend on that answer alone.
+    Once the answer is present, a stale entry for the day or a link to an ordinal is an error.
+    The day's checks run once the walk's own classes have their answers,
+    so a numeral without its class inside a `<date>` is a problem of the configuration and no error of the edition.
+    The work fails, before the macronizer is asked,
+    when a day with several results, ante diem and its counts abbreviated with no reference day after them,
+    or a lone form of the Nones without a `<date>` has no answer there,
+    when an answer isn't one of the day's results, a day before the count or a boolean,
+    and when one is there for any other token.
+    It stops at a day that no calendar has (`a. d. xix Id. Mai.`),
+    at a count right before a day that the day's words leave out (`a. d. I id. Mai.`),
+    at diem's counts, a prīdiē or a postrīdiē before a day word or a month that no rule reads with them,
+    in the accusative or the genitive and one or two tokens later, a punctuation mark among them
+    (`a. d. iii AS Sept.`, `diem sextum: idus Octobres`), with a link or without one,
+    at an alternative with `vel` or `aut` where the day already has its own count
+    (`nonum vel octavum Kalendas Iulias`, unlike the two references in `Nonas vel Idus`),
+    at a second reference that shares the count of the day before it, after a conjunction or a punctuation mark
+    (`postridie kalendas quoque ac nonas`, `quartum Kalendas vel Nonas vel Idus`),
+    at an abbreviation of a day's word whose expansion is none of its forms (`Kalendam` for `Kal.`),
+    and at a `<date>` over a day that starts or ends inside a token, or that holds a word outside its day but `vesperi`:
+    those can only be the edition's mistakes.
+    A count before `ante` also stops the work before any choice of month.
+    The stop covers an ordinal or numeral from 2 to 19 immediately before `ante` or across a single month or `diebus`.
+    The reference can have a month on either side (`tertium ante Idus Octobris`, `XV ante Augustas kalendas`).
+    In `sextus Februarias ante idus`, a month link alone would give the Ides instead of the sixth day before them.
+    The same loss of the count would affect `VI diebus ante Maias idus`.
+    Nineteen is the longest inclusive count in the five calendars.
+    A longer interval can describe a duration (`spatium dierum fere xxx ante Kalendas Decembris`).
+    A count without diem that another word parts from its day stays outside the day, with no stop,
+    since it can count something else (`Gaio Caesare tertium consule idibus Iuniis`).
+-   **Performs Macronization**: It queries a local Macronization API
     to determine the correct vowel lengths for every word in the text.
     It gets a line for each verse, title and paragraph, with the blocks inside a paragraph in its line,
     so that it gets each word once.
     Its lines leave out each code-switch, with its signs.
-10. **Handles Ambiguity**: It intelligently separates macronization results into two categories:
+-   **Handles Ambiguity**: It intelligently separates macronization results into two categories:
     -   **Unambiguous Macronizations**: Words with stable vowel lengths are stored in a global, reusable CSV.
         For state-2 words (proper-or-common), both capitalized and lowercase forms are stored
         only when the macronizer knows both and they agree;
@@ -478,7 +569,7 @@ The script performs the following key functions:
         A word printed short gets its j and v as any word does, from Morpheus's reading of the letters that it prints;
         where Morpheus has none, the work's `spellings_beyond_the_letter_convention_by_printed_word` gives them,
         as `{'Iniuriu': 'Injuriu'}` does for Curculio's `Iniuriu's`, injūrius es.
-11. **Spells Consonants as `j` and `v`**: Where the edition prints one letter for two sounds,
+-   **Spells Consonants as `j` and `v`**: Where the edition prints one letter for two sounds,
     as Phaedrus's edition prints `i` for both `i` and `j`,
     each word gets the letter that Morpheus's analyses of the word have, so `iam` becomes `jam`.
     When Morpheus splits off an enclitic, the analyses of the host decide.
@@ -486,9 +577,9 @@ The script performs the following key functions:
     Words are respelled only when the CSVs are written,
     because the steps before look words up as the source prints them.
     `works.csv` records the letters that the edition prints (`PIPELINE_CONTRACT.md`, section 5).
-12. **Generates CSVs**: It outputs a comprehensive set of structured data files
+-   **Generates CSVs**: It outputs a comprehensive set of structured data files
     ready for aggregation and use in the final application.
-13. **Validates Output**: It writes the files to a temporary directory
+-   **Validates Output**: It writes the files to a temporary directory
     and runs a series of internal checks to ensure the result makes sense, then moves them to the output directory.
     When any check fails, it raises and leaves the output directory as it was.
     The checks include:
@@ -595,6 +686,11 @@ and the shape's row leaves the table with that commit.
 | A numeral with an expansion and a value without words in latin-numerals: `<num rend="overline">mccxxxiv</num>`, 1,234,000                                                                                                                                             | An error that names the numeral, its value and its expansion                                                                                                       | None (canonical-latinLit `ec4cd4e`)                             |
 | A value stated on a word's tagged start: `<num n="12">x</num>viri`                                                                                                                                                                                                    | An error when the letters are worth another value, which names the `<num>`'s letters and the word                                                                  | None (canonical-latinLit `ec4cd4e`)                             |
 | A `<num>` with an `n` and a `value`: `<num n="120" value="12">CXX</num>`                                                                                                                                                                                              | An error when either states another value than the letters'                                                                                                        | None (canonical-latinLit `ec4cd4e`)                             |
+| A `<date>` with a `when` over a Roman day: `<p>Occisus est <date when="-0044">Id. Mart.</date></p>`                                                                                                                                                                   | A `DATE` row and the day's row over the same tokens, and no error                                                                                                  | None (2026-12-21)                                               |
+| A count linked to a day of one result, which still gives the count several: `<p>Kal. Mart. venit, a. d. vi abit.</p>`, with the count linked to `Kal.`                                                                                                                | The count's row with the parts that its results share, and no error                                                                                                | None (2026-12-21)                                               |
+| A count linked to a linked count: `<p>a. d. viii Id. Nov. venimus, a. d. vii Actium, a. d. vi Corcyram.</p>`, with the third day linked to the second                                                                                                                 | The reference and the calendars of the first day, and no error                                                                                                     | None (2026-12-21)                                               |
+| A count linked to a day with a month by hand in `<p>a. d. VII Kalendas ei denique Septembris. A. d. III discessit.</p>`                                                                                                                                               | The linked count inherits September and the first day's calendars                                                                                                  | None among the known links (`ec4cd4e`)                          |
+| A month by hand for two counts in `<p>ante diem octavum et septimum Kalendas proximi mensis Octobris</p>`                                                                                                                                                             | One month entry for both rows                                                                                                                                      | None among the coordinated counts (`ec4cd4e`)                   |
 
 ## Prerequisites
 
@@ -629,6 +725,7 @@ such as `output/library/item/phaedrus/`:
 | `work_contents.csv`              | Tokenized text with columns: `workId`, `idx`, `word`, `sourceReference`, `properNounState`, `tokenType`, `sentenceIdx`, `wordIdx`, `enclitic`, `expansion`, `ictusBitMask`, `italicBitMask`, `boldBitMask`, `overlineBitMask`, `boxBitMask` |
 | `work_content_subdivisions.csv`  | Hierarchical structure (books, poems, verses, titles, etc.). `editionLabel` is the subdivision's TEI `n`, preserved as text (`appendix`, `prologus`, `14a`, `3ff`)                                                                          |
 | `work_content_supplementary.csv` | Notes, gaps, the languages of code-switches, and other editorial annotations (`PIPELINE_CONTRACT.md`, section 7). `val` is text, `-0065` too                                                                                                |
+| `work_content_roman_days.csv`    | The Roman days of the text, each with its reference, its offset from it and the day that its results share (`PIPELINE_CONTRACT.md`, "Roman Days")                                                                                           |
 | `author_abbreviations.csv`       | Standard abbreviations for the author (sources: [`ABBREVIATIONS.md`](../../../ABBREVIATIONS.md))                                                                                                                                            |
 | `work_abbreviations.csv`         | Standard abbreviations for the work (sources: [`ABBREVIATIONS.md`](../../../ABBREVIATIONS.md))                                                                                                                                              |
 | `authors_and_works.csv`          | Author-to-work relationships                                                                                                                                                                                                                |
