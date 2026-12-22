@@ -290,7 +290,7 @@ and its `val` holds, by its `typ`, one of these:
 
 In `work_content_roman_days.csv`, a row is one day of a Roman date in the text.
 Its `fromIndex` and `toIndex` cover the day's continuous phrase, including an abbreviation's period,
-ante diem, diem, prīdiē, postrīdiē, `posterum diem`, the count and any month in that phrase.
+ante diem, diem, prīdiē, postrīdiē, `posterum diem`, the count, its `ante` and any month in that phrase.
 The phrase includes the intervening word in `Idus quoque Martiae` and in `pridie autem Kalendas Ianuarias`,
 and excludes a preceding preposition
 (`ad Id. April.` gives `Id. April.`).
@@ -310,10 +310,13 @@ In `Kalendis ei denique Martiis`, the row covers `Kalendis` alone and gives 1 Ma
   Each day without a month in its phrase has its month by hand in the work's configuration,
   or an explicit `None` where the text names no month of the calendar (`dictis a Marte Kalendis`),
   so an empty field never hides an unread month.
+  One of Commodus's months has its number in the year (`nonis Piis`, 4).
   A linked count inherits the reference month of the earlier day.
 * **`offsetDays`:** the day's distance from its reference,
   0 for the reference itself, -1 for prīdiē, +1 for postrīdiē and `posterum diem`
-  and 1 - n for a count of n (`a. d. V. Kal. Apr.` is -4).
+  and 1 - n for a count of n (`a. d. V. Kal. Apr.` is -4, and `VI diebus ante Maias idus` -5).
+  A second reference after a counted day has that day's distance, in a row over its own words:
+  `postridie kalendas quoque ac nonas` has one over `postridie kalendas` and one over `nonas`, +1 each.
 * **`month` and `dayOfMonth`:** the day in the Roman calendar of its own year, with 13 for the intercalary month,
   and never a day of the Julian or the Gregorian calendar laid back over the centuries.
   Five calendars give a day its results:
@@ -325,6 +328,9 @@ In `Kalendis ei denique Martiis`, the row covers `Kalendis` alone and gives 1 Ma
   so without a choice its row has the month 12 and no day.
   A day without its month keeps what every month gives it: a bare `Kalendis` is the 1st.
 * **`isApproximate`:** `True` where `circiter` or `circa` stands inside the day's words or right before them,
+  and `False` otherwise.
+* **`isAnAlternative`:** `True` where `vel` or `aut` joins the counts of the day's words,
+  so the text means one of their rows and not all (`nonum vel octavum Kalendas Iulias`, 23 or 24 June),
   and `False` otherwise.
 * A count whose reference day stands before it, `a. d. vii Actium` after `a. d. viii Id. Nov.`,
   takes the reference and the month of a day before it in its letter, by a link in the work's configuration.

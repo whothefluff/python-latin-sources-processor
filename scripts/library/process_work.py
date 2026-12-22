@@ -37,8 +37,8 @@ from scripts.library.util.quotation_marks import (
 )
 from scripts.library.util.roman_days import (
     EVERY_CALENDAR, Day, DayToken, DaysOfAPhrase, MonthNumberByTokenIdx, ReadDays, ResultsByCalendar, Span,
-    as_configured, folded, is_a_festival_without_a_fixed_day, month_and_day_that_all_share, months_by_token_idx,
-    read_days, results_by_calendar,
+    as_configured, commodus_s_months_by_token_idx, folded, is_a_festival_without_a_fixed_day,
+    month_and_day_that_all_share, months_by_token_idx, read_days, results_by_calendar,
 )
 from scripts.library.util.spelling import (
     LetterConvention, differs_in_told_apart_letters, has_the_letters_of, projected_macronization, respell,
@@ -114,6 +114,7 @@ class WorkConfiguration(NamedTuple):
     chosen_days_by_idx_of_the_first_token_of_a_phrase_with_several_results: Dict[
         TokenIdx, ChosenDaysOrNoneWhereTheContextSettlesNone]
     idx_of_the_day_whose_reference_it_takes_by_idx_of_the_count_s_first_token: Dict[TokenIdx, TokenIdx]
+    first_idxs_of_days_whose_count_is_checked_against_the_text: List[TokenIdx]
     expansions: Dict[TokenIdx, str]
     macronizations_of_words_printed_short: Dict[TokenIdx, str]
     cited_edition_urns_by_idx_of_the_title_s_first_token: Dict[TokenIdx, EditionUrnOrNoneOutsideTheCorpus]
@@ -1535,7 +1536,9 @@ class _Numbering:
         self.raise_for_a_count_before_a_broken_reference(read)
         days = self.classify_lone_forms_of_the_nones(read.days)
         self.raise_for_a_date_tag_that_contradicts_a_day(days)
+        self.configuration_problems.extend(self.problems_of_counts_checked_against_the_text(days))
         months = months_by_token_idx(tokens)
+        commodus_s_months = commodus_s_months_by_token_idx(tokens)
         first_idxs_of_days_without_a_month = {
             day.span.first_idx for day in days
             if day.reference_month is None and not is_a_festival_without_a_fixed_day(day.reference)}
@@ -1548,8 +1551,8 @@ class _Numbering:
         days_by_first_idx: Dict[int, _DayWithEligibleCalendars] = {}
         for reading in days:
             idx = reading.span.first_idx
-            day = self.day_with_the_month_by_hand(reading, months) if idx in first_idxs_of_days_without_a_month \
-                else reading
+            day = self.day_with_the_month_by_hand(reading, months, commodus_s_months) \
+                if idx in first_idxs_of_days_without_a_month else reading
             if day is None:
                 self.first_idxs_of_days_awaiting_an_answer.add(idx)
                 continue
@@ -1571,11 +1574,8 @@ class _Numbering:
         left_out = next(iter(read.words_left_out_of_a_day), None)
         if left_out is not None:
             raise ValueError(
-                f"{self.work.edition_urn}: {self.words_and_place_of(left_out.words)} gives the day "
-                f"{self.words_of(left_out.day)!r} another count as an alternative, which the dataset can't hold yet."
-                if left_out.are_an_alternative_count
-                else f"{self.work.edition_urn}: {self.words_and_place_of(left_out.words)} stands right before the day "
-                     f"{self.words_of(left_out.day)!r}, whose words leave it out, and no rule reads them together.")
+                f"{self.work.edition_urn}: {self.words_and_place_of(left_out.words)} stands right before the day "
+                f"{self.words_of(left_out.day)!r}, whose words leave it out, and no rule reads them together.")
 
     def raise_for_a_count_before_a_broken_reference(self, read: ReadDays):
         span = next(iter(read.counts_before_a_broken_reference), None)
@@ -1606,14 +1606,29 @@ class _Numbering:
                     f"True for the Nones or False for the ordinal" + (f", not {answer!r}" if idx in by_hand else ""))
         return days
 
-    def day_with_the_month_by_hand(self, day: Day, months: MonthNumberByTokenIdx) -> Day | None:
+    def problems_of_counts_checked_against_the_text(self, days: Sequence[Day]) -> List[str]:
+        """Returns a problem for each day with a count that could belong to other words and no entry in the
+        configuration, and for each entry over any other token"""
+        listed = self.work.first_idxs_of_days_whose_count_is_checked_against_the_text
+        to_check = {day.span.first_idx: day for day in days if day.count_could_belong_to_other_words}
+        return [f"{self.work.edition_urn} {self.contents[idx][3]}: the day {self.words_of(day.span)!r} (idx {idx}) "
+                f"takes a count that could belong to other words, so "
+                f"first_idxs_of_days_whose_count_is_checked_against_the_text must list {idx} once it's read in the "
+                f"text as this day's count" for idx, day in to_check.items() if idx not in listed] + \
+               [f"{self.work.edition_urn}: the configuration's "
+                f"first_idxs_of_days_whose_count_is_checked_against_the_text lists idx {idx}, which isn't the first "
+                f"token of a day with a count to check" for idx in listed if idx not in to_check]
+
+    def day_with_the_month_by_hand(self, day: Day, months: MonthNumberByTokenIdx,
+                                   commodus_s_months: MonthNumberByTokenIdx) -> Day | None:
         """Returns the day with the month that the configuration gives it, or without one for a None there. Returns None
         for a missing or invalid entry, and adds a problem"""
         idx = day.span.first_idx
         by_hand = self.work.idx_of_the_month_by_idx_of_the_day_s_first_token
         month_idx = by_hand.get(idx)
+        months_and_commodus_s = {**months, **commodus_s_months}
         # True and False would otherwise link to tokens 1 and 0
-        is_a_month_of_its_letter = type(month_idx) is int and month_idx in months \
+        is_a_month_of_its_letter = type(month_idx) is int and month_idx in months_and_commodus_s \
             and self.letter_around(month_idx) == self.letter_around(idx)
         if idx not in by_hand or month_idx is not None and not is_a_month_of_its_letter:
             months_of_the_sentence = ', '.join(f"'{self.contents[each][2]}' (idx {each})" for each in months
@@ -1624,7 +1639,7 @@ class _Numbering:
                 f"idx_of_the_month_by_idx_of_the_day_s_first_token needs the idx of its month, or None where the text "
                 f"names none" + (f", not {month_idx!r}" if idx in by_hand else ""))
             return None
-        return day if month_idx is None else day._replace(reference_month=months[month_idx])
+        return day if month_idx is None else day._replace(reference_month=months_and_commodus_s[month_idx])
 
     def dates_over(self, span: Span) -> List[_DateOverTokens]:
         return [date for date in self.dates_over_tokens if _overlap(date.tokens, span)]
@@ -1751,7 +1766,8 @@ class _Numbering:
             self, span: Span, offsets: Tuple[int, ...], day_before: _DayWithEligibleCalendars, described_link: str,
             days_by_first_idx: Dict[int, _DayWithEligibleCalendars]):
         linked = _DayWithEligibleCalendars(day_before.day._replace(
-            span=span, offsets=offsets, is_approximate=False, could_be_the_ordinal_nonus=False), day_before.calendars)
+            span=span, offsets=offsets, offsets_are_alternatives=False, is_approximate=False,
+            could_be_the_ordinal_nonus=False), day_before.calendars)
         results = None if is_a_festival_without_a_fixed_day(linked.day.reference) \
             else results_by_calendar(linked.day.reference, linked.day.reference_month, offsets, linked.calendars)
         if results is not None and not any(results):
@@ -1770,7 +1786,8 @@ class _Numbering:
             month, day_of_the_month = (None, None) if results is None \
                 else month_and_day_that_all_share(results, position)
             self.roman_days.append([self.work_id, day.span.first_idx, day.span.last_idx, position, day.reference,
-                                    day.reference_month, offset, month, day_of_the_month, day.is_approximate])
+                                    day.reference_month, offset, month, day_of_the_month, day.is_approximate,
+                                    day.offsets_are_alternatives])
 
     def words_of(self, span: Span) -> str:
         """Returns the words of the tokens, with no space before a sign"""
@@ -2006,7 +2023,7 @@ def process_verse(xml_string, output_dir, work: WorkConfiguration):
                                                  columns=['workId', 'typ', 'cnt', 'fromIndex', 'toIndex', 'val'])
     work_content_roman_days_df = pd.DataFrame(
         numbering.roman_days, columns=['workId', 'fromIndex', 'toIndex', 'position', 'reference', 'referenceMonth',
-                                       'offsetDays', 'month', 'dayOfMonth', 'isApproximate']).astype(
+                                       'offsetDays', 'month', 'dayOfMonth', 'isApproximate', 'isAnAlternative']).astype(
         {'referenceMonth': 'Int64', 'month': 'Int64', 'dayOfMonth': 'Int64'})
 
     work_macronizations_data: List[WorkMacronization] = []

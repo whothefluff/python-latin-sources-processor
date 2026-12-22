@@ -484,6 +484,8 @@ The script performs the following key functions:
     far from the day in its sentence (`Martiis caelebs quid agam kalendis`),
     in another day's words (`inter Kalendas et Idus Septembris`),
     or in a sentence before (`ultra Martias Idus proferretur. pridie autem easdem Idus`).
+    It can be one of Commodus's months (`XIII kal. Invictas`, 20 January).
+    The error never offers one, since each of those names is an ordinary word in most texts (`legiones Romanas`).
     It can be a singular too, with mensis there or implied (`Idibus Augusti mensis`, `Nonis Decembri`).
     For an abbreviation the idx is the abbreviation's own, before its period, and its expansion gives the month.
     The row still covers the day's own words alone, since the words between the two need not belong to the day.
@@ -515,20 +517,27 @@ The script performs the following key functions:
     at diem's counts, a prīdiē or a postrīdiē before a day word or a month that no rule reads with them,
     in the accusative or the genitive and one or two tokens later, a punctuation mark among them
     (`a. d. iii AS Sept.`, `diem sextum: idus Octobres`), with a link or without one,
-    at an alternative with `vel` or `aut` where the day already has its own count
-    (`nonum vel octavum Kalendas Iulias`, unlike the two references in `Nonas vel Idus`),
-    at a second reference that shares the count of the day before it, after a conjunction or a punctuation mark
-    (`postridie kalendas quoque ac nonas`, `quartum Kalendas vel Nonas vel Idus`),
     at an abbreviation of a day's word whose expansion is none of its forms (`Kalendam` for `Kal.`),
     and at a `<date>` over a day that starts or ends inside a token, or that holds a word outside its day but `vesperi`:
     those can only be the edition's mistakes.
-    A count before `ante` also stops the work before any choice of month.
-    The stop covers an ordinal or numeral from 2 to 19 immediately before `ante` or across a single month or `diebus`.
-    The reference can have a month on either side (`tertium ante Idus Octobris`, `XV ante Augustas kalendas`).
-    In `sextus Februarias ante idus`, a month link alone would give the Ides instead of the sixth day before them.
-    The same loss of the count would affect `VI diebus ante Maias idus`.
+    Counts with `et` between them give a day each.
+    With `vel` or `aut` between them, each of those days is an alternative (`nonum vel octavum Kalendas Iulias`).
+    A second reference in the accusative or the genitive, after a conjunction or a punctuation mark,
+    takes the count of the day before it (`postridie kalendas quoque ac nonas`, `quartum Kalendas vel Nonas vel Idus`),
+    in a row of its own and with a month of its own.
+    An ordinal or a numeral from 2 to 19 before `ante` is a count too, with a month or `diebus` between them or neither
+    (`tertium ante Idus Octobris`, `sextus Februarias ante idus`, `VI diebus ante Maias idus`).
     Nineteen is the longest inclusive count in the five calendars.
     A longer interval can describe a duration (`spatium dierum fere xxx ante Kalendas Decembris`).
+    Three kinds of count could belong to other words:
+    an ordinal alone, the adverb of `consul tertium Idibus Martiis`;
+    any count before `ante`, the same adverb in `consul tertium ante Idus Martias`;
+    and one that a second reference takes, the Nones' alone in `inter pridie Nonas et Idus Martias`.
+    So the work's `first_idxs_of_days_whose_count_is_checked_against_the_text` has to list the first token of each such
+    day, once someone has read its count in the text.
+    The work fails on one that isn't listed, and on an entry for any other token.
+    No entry gives such a day its other reading, so a passage that needs it stops the work until a rule reads it.
+    A numeral alone needs no entry, the usual way to write a day (`v id. Sept.`).
     A count without diem that another word parts from its day stays outside the day, with no stop,
     since it can count something else (`Gaio Caesare tertium consule idibus Iuniis`).
 -   **Performs Macronization**: It queries a local Macronization API
@@ -691,6 +700,11 @@ and the shape's row leaves the table with that commit.
 | A count linked to a linked count: `<p>a. d. viii Id. Nov. venimus, a. d. vii Actium, a. d. vi Corcyram.</p>`, with the third day linked to the second                                                                                                                 | The reference and the calendars of the first day, and no error                                                                                                     | None (2026-12-21)                                               |
 | A count linked to a day with a month by hand in `<p>a. d. VII Kalendas ei denique Septembris. A. d. III discessit.</p>`                                                                                                                                               | The linked count inherits September and the first day's calendars                                                                                                  | None among the known links (`ec4cd4e`)                          |
 | A month by hand for two counts in `<p>ante diem octavum et septimum Kalendas proximi mensis Octobris</p>`                                                                                                                                                             | One month entry for both rows                                                                                                                                      | None among the coordinated counts (`ec4cd4e`)                   |
+| The adverb tertium before a day, with `ante` or without: `<p>consul tertium Idibus Martiis obiit.</p>`                                                                                                                                                                | A problem of the configuration, with no entry for the adverb                                                                                                       | None (`ec4cd4e`)                                                |
+| The numeral of an office held several times, right before a day: `<p>consul III Idibus Martiis obiit.</p>`                                                                                                                                                            | The third day before the Ides, 13 March, and no error                                                                                                              | None (`ec4cd4e`)                                                |
+| A reference with no count of its own, after a counted day and a conjunction: `<p>inter pridie Nonas et Idus Martias</p>`                                                                                                                                              | A problem of the configuration, with no entry for a day of its own                                                                                                 | None (`ec4cd4e`)                                                |
+| One count for two references with a month: `<p>tertium Nonas et Idus Maias</p>`                                                                                                                                                                                       | A row for each, the first with its month by hand                                                                                                                   | None (`ec4cd4e`)                                                |
+| A count linked to a day with alternative counts: `<p>quintum vel quartum Nonas Maias, tibi iii venit.</p>`                                                                                                                                                            | The linked count's one row, no alternative                                                                                                                         | None (`ec4cd4e`)                                                |
 
 ## Prerequisites
 

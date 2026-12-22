@@ -28,7 +28,8 @@ _CARMEN_WORK = process_work.WorkConfiguration(
     is_a_day_by_idx_of_the_token_that_could_be_an_ordinal={},
     idx_of_the_month_by_idx_of_the_day_s_first_token={},
     chosen_days_by_idx_of_the_first_token_of_a_phrase_with_several_results={},
-    idx_of_the_day_whose_reference_it_takes_by_idx_of_the_count_s_first_token={}, expansions={},
+    idx_of_the_day_whose_reference_it_takes_by_idx_of_the_count_s_first_token={},
+    first_idxs_of_days_whose_count_is_checked_against_the_text=[], expansions={},
     macronizations_of_words_printed_short={}, cited_edition_urns_by_idx_of_the_title_s_first_token={},
     unsettled_printed_marks={}, quotations_inside_printed_marks_by_idx_of_the_opening_mark={},
     notes_checked_against_the_page=[], proper_noun_overrides={},
@@ -2119,10 +2120,12 @@ def _roman_days(output_dir) -> list:
 
 
 def _day(first: int, last: int, position: int, reference: str, reference_month: int | None, offset: int,
-         month: int | None, day_of_the_month: int | None, is_approximate: bool = False) -> list:
+         month: int | None, day_of_the_month: int | None, is_approximate: bool = False,
+         is_an_alternative: bool = False) -> list:
     """Returns a row of work_content_roman_days.csv as pandas reads it in text, without its workId"""
     return ['' if value is None else str(value) for value in (
-        first, last, position, reference, reference_month, offset, month, day_of_the_month, is_approximate)]
+        first, last, position, reference, reference_month, offset, month, day_of_the_month, is_approximate,
+        is_an_alternative)]
 
 
 _CAESARIS_DIES = ('<p>is dies erat a. d. V. Kal. Apr. L. Pisone, A. Gabinio consulibus.</p>'
@@ -2247,13 +2250,15 @@ _HOSTS_OF_IDUSQUE_AND_NONISQUE = {word: _entry(host, host) for word, host in (
      [_day(2, 2, 0, 'nones', None, 0, None, None), _day(5, 5, 0, 'nones', None, 0, None, None)]),
     ('<p>Venturis tertia Nonis et venturas praecedit sexta Kalendas, ubi tertius Idus et intra, puto, septimas '
      'Kalendas.</p>', _COMMENTARIUS_WORK._replace(
-        idx_of_the_month_by_idx_of_the_day_s_first_token={2: None, 7: None, 12: None, 19: None}),
+        idx_of_the_month_by_idx_of_the_day_s_first_token={2: None, 7: None, 12: None, 19: None},
+        first_idxs_of_days_whose_count_is_checked_against_the_text=[2, 7]),
      [_day(2, 3, 0, 'nones', None, -2, None, None), _day(7, 8, 0, 'kalends', None, -5, None, None),
       _day(12, 12, 0, 'ides', None, 0, None, None), _day(19, 19, 0, 'kalends', None, 0, None, 1)]),
     ('<p>Venit Nonis Mais et Martias Kalendas et postridie idus Quinctiles.</p>', _COMMENTARIUS_WORK,
      [_day(2, 3, 0, 'nones', 5, 0, 5, 7), _day(5, 6, 0, 'kalends', 3, 0, 3, 1),
       _day(8, 10, 0, 'ides', 7, 1, 7, 16)]),
     ('<p>ita secundum Kalendas Ianuarias, ad te quinto Kal. Sextil. scribam.</p>', _COMMENTARIUS_WORK._replace(
+        first_idxs_of_days_whose_count_is_checked_against_the_text=[8],
         expansions={9: 'Kalendās', 11: 'Sextīlēs'}),
      [_day(3, 4, 0, 'kalends', 1, 0, 1, 1), _day(8, 12, 0, 'kalends', 8, -4, 7, 28)]),
     ('<head>Abit pridie</head><p>Kalendas Martias venit.</p>', _COMMENTARIUS_WORK,
@@ -2438,7 +2443,8 @@ _KALENDAE_SEPTEMBRES_WORK = _COMMENTARIUS_WORK._replace(
      _COMMENTARIUS_WORK._replace(idx_of_the_month_by_idx_of_the_day_s_first_token={7: 3}),
      [_day(3, 4, 0, 'ides', 3, 0, 3, 15), _day(7, 10, 0, 'ides', 3, -1, 3, 14)]),
     ('<p>Quintum iduum Augustarum accepit. tertium iduum earundem statuit.</p>',
-     _COMMENTARIUS_WORK._replace(idx_of_the_month_by_idx_of_the_day_s_first_token={6: 3}),
+     _COMMENTARIUS_WORK._replace(idx_of_the_month_by_idx_of_the_day_s_first_token={6: 3},
+                                 first_idxs_of_days_whose_count_is_checked_against_the_text=[1, 6]),
      [_day(1, 3, 0, 'ides', 8, -4, 8, 9), _day(6, 7, 0, 'ides', 8, -2, 8, 11)]),
     ('<p>Nonis castris venit, pridie Compitalia abiit, Kalendis Martiis rediit.</p>', _COMMENTARIUS_WORK._replace(
         is_a_day_by_idx_of_the_token_that_could_be_an_ordinal={1: False}),
@@ -2621,6 +2627,7 @@ def _stale_month_link(idx: int) -> str:
         period_ends_the_sentence_by_idx_of_the_numeral_before_it={6: False},
         expansions={2: 'ante', 4: 'diem', 8: 'Kalendās'}), [_month_by_hand('a. d. XII. Kal.', 2, "none")]),
     ('<p>quartum iduum Octobrium appellatus sacerdos XIII kal. Invictas.</p>', _COMMENTARIUS_WORK._replace(
+        first_idxs_of_days_whose_count_is_checked_against_the_text=[1],
         expansions={7: 'kalendās'}), [_month_by_hand('XIII kal.', 6, "'Octobrium' (idx 3)")]),
     ('<p>uota facta sunt nonis Piis.</p>', _COMMENTARIUS_WORK._replace(
         is_a_day_by_idx_of_the_token_that_could_be_an_ordinal={4: True}), [_month_by_hand('nonis', 4, "none")]),
@@ -2739,12 +2746,6 @@ def test_the_configuration_needs_a_choice_for_each_day_with_several_results_a_li
         expansions={2: 'ante', 4: 'diem', 7: 'Īdūs', 9: 'Majās'}),
      "the day 'a. d. xix Id. Mai.' (idx 2) at 1.1.1 names no day of the Roman calendars of the Republic and of "
      "Julius."),
-    ('<p>circa sextum aut quintum Kalendas Martias.</p>', _COMMENTARIUS_WORK,
-     "'sextum aut' (idx 2) at 1.1.1 gives the day 'quintum Kalendas Martias' another count as an alternative, which "
-     "the dataset can't hold yet."),
-    ('<p>quod est nonum vel octavum Kalendas Iulias.</p>', _COMMENTARIUS_WORK,
-     "'nonum vel' (idx 3) at 1.1.1 gives the day 'octavum Kalendas Iulias' another count as an alternative, which "
-     "the dataset can't hold yet."),
     ('<p>Venit pridie a. d. iii Kal. Mart.</p>', _COMMENTARIUS_WORK._replace(
         expansions={3: 'ante', 5: 'diem', 8: 'Kalendās', 10: 'Mārtiās'}),
      "'pridie' (idx 2) at 1.1.1 stands right before the day 'a. d. iii Kal. Mart.', whose words leave it out, and no "
@@ -2764,50 +2765,134 @@ def test_the_configuration_needs_a_choice_for_each_day_with_several_results_a_li
     ('<p>pridie quidem Kalendas Ianuarias dedit.</p>', _COMMENTARIUS_WORK,
      "'pridie quidem Kalendas' (idx 1) at 1.1.1 has a day's word after a count, and no rule reads them as a "
      "day."),
-    ('<p>ut postridie kalendas quoque ac nonas eadem religio esset.</p>', _COMMENTARIUS_WORK,
-     "'postridie kalendas quoque ac' (idx 2) at 1.1.1 stands right before the day 'nonas', whose words leave it out, "
-     "and no rule reads them together."),
-    ('<p>res diuina postridie Kalendas, Nonas, Idus facta esset.</p>', _COMMENTARIUS_WORK,
-     "'postridie Kalendas,' (idx 3) at 1.1.1 stands right before the day 'Nonas', whose words leave it out, and no "
-     "rule reads them together."),
-    ('<p>Ante diem quoque quartum Kalendas vel Nonas vel Idus vitant.</p>', _COMMENTARIUS_WORK,
-     "'quartum Kalendas vel' (idx 4) at 1.1.1 stands right before the day 'Nonas', whose words leave it out, and no "
-     "rule reads them together."),
 ], ids=["a date that starts inside a token", "a date with a word outside its day", "a count of one",
         "a day that no calendar has",
-        "an alternative with aut", "an alternative with vel", "prīdiē left out of a day",
-        "a day's abbreviation in no form of its word",
+        "prīdiē left out of a day", "a day's abbreviation in no form of its word",
         "a broken reference without a link", "a broken reference with a link", "a month right after the count",
-        "a colon between a count and its day", "an unread word between prīdiē and its day",
-        "one postrīdiē for two days", "a postrīdiē before three days in a list",
-        "a count before three references"])
+        "a colon between a count and its day", "an unread word between prīdiē and its day"])
 def test_a_day_s_words_that_no_rule_reads_and_a_date_that_contradicts_its_day_stop_the_work(
         monkeypatch, tmp_path, paragraphs, work, error):
     with pytest.raises(ValueError, match="^" + re.escape(f"urn:cts:latinLit:fict001.fict001.fict-lat1: {error}") + "$"):
         _process_numeri_with(monkeypatch, tmp_path, paragraphs, work)
 
 
-@pytest.mark.parametrize("paragraphs, work, count, idx, reference", [
-    ('<p>XIX ante Kalendas Februarias.</p>', _COMMENTARIUS_WORK, 'XIX ante', 1, 'Kalendas Februarias'),
-    ('<p>tertium ante Idus Octobris.</p>', _COMMENTARIUS_WORK, 'tertium ante', 1, 'Idus Octobris'),
-    ('<p>qui dies XV ante Augustas kalendas est.</p>', _COMMENTARIUS_WORK, 'XV ante', 3, 'Augustas kalendas'),
-    ('<p>VI diebus ante Maias idus.</p>', _COMMENTARIUS_WORK._replace(
-        is_a_numeral_by_idx_of_the_token_that_could_be_a_word={1: True}), 'VI diebus ante', 1, 'Maias idus'),
-    *(('<p>is dies sextus Februarias ante idus.</p>',
-       _COMMENTARIUS_WORK._replace(idx_of_the_month_by_idx_of_the_day_s_first_token=links),
-       'sextus Februarias ante', 3, 'idus') for links in ({}, {6: 4})),
-    ('<p>diem quoque quartum ante Kalendas vel Nonas vel Idus.</p>', _COMMENTARIUS_WORK, 'quartum ante', 3, 'Kalendas'),
+def _count_checked_at(*first_idxs: int):
+    return _COMMENTARIUS_WORK._replace(
+        first_idxs_of_days_whose_count_is_checked_against_the_text=list(first_idxs))
+
+
+@pytest.mark.parametrize("paragraphs, work, days", [
+    ('<p>XIX ante Kalendas Februarias.</p>', _count_checked_at(1), [_day(1, 4, 0, 'kalends', 2, -18, 1, 14)]),
+    ('<p>tertium ante Idus Octobris.</p>', _count_checked_at(1), [_day(1, 4, 0, 'ides', 10, -2, 10, 13)]),
+    ('<p>qui dies XV ante Augustas kalendas est.</p>', _count_checked_at(3), [_day(3, 6, 0, 'kalends', 8, -14, 7, 18)]),
+    ('<p>VI diebus ante Maias idus.</p>', _count_checked_at(1)._replace(
+        is_a_numeral_by_idx_of_the_token_that_could_be_a_word={1: True}), [_day(1, 5, 0, 'ides', 5, -5, 5, 10)]),
+    ('<p>is dies sextus Februarias ante idus.</p>', _count_checked_at(3), [_day(3, 6, 0, 'ides', 2, -5, 2, 8)]),
+    ('<p>erat spatium dierum fere xxx ante Kalendas Decembris.</p>', _COMMENTARIUS_WORK,
+     [_day(7, 8, 0, 'kalends', 12, 0, 12, 1)]),
 ], ids=["the longest count", "an ordinal", "a numeral", "a numeral before diebus", "a month before ante",
-        "the same month by hand",
-        "one count before three references"])
-def test_a_count_before_ante_stops_the_work_before_the_month_check(
-        monkeypatch, tmp_path, paragraphs, work, count, idx, reference):
-    with pytest.raises(ValueError) as raised:
+        "a duration"])
+def test_a_count_before_ante_counts_from_the_day_after_it(monkeypatch, tmp_path, paragraphs, work, days):
+    _process_numeri_with(monkeypatch, tmp_path, paragraphs, work)
+
+    assert _roman_days(tmp_path) == days
+
+
+@pytest.mark.parametrize("paragraphs, work, days", [
+    ('<p>quod est nonum vel octavum Kalendas Iulias.</p>', _count_checked_at(3)._replace(
+        chosen_days_by_idx_of_the_first_token_of_a_phrase_with_several_results={3: '06-23 06-24'}),
+     [_day(3, 7, 0, 'kalends', 7, -8, 6, 23, is_an_alternative=True),
+      _day(3, 7, 1, 'kalends', 7, -7, 6, 24, is_an_alternative=True)]),
+    ('<p>circa sextum aut quintum Kalendas Martias.</p>', _count_checked_at(2)._replace(
+        chosen_days_by_idx_of_the_first_token_of_a_phrase_with_several_results={2: '02-24 02-25'}),
+     [_day(2, 6, 0, 'kalends', 3, -5, 2, 24, is_approximate=True, is_an_alternative=True),
+      _day(2, 6, 1, 'kalends', 3, -4, 2, 25, is_approximate=True, is_an_alternative=True)]),
+    ('<p>quintum vel quartum Nonas Maias, tibi iii venit.</p>', _count_checked_at(1)._replace(
+        idx_of_the_day_whose_reference_it_takes_by_idx_of_the_count_s_first_token={8: 1}),
+     [_day(1, 5, 0, 'nones', 5, -4, 5, 3, is_an_alternative=True),
+      _day(1, 5, 1, 'nones', 5, -3, 5, 4, is_an_alternative=True), _day(8, 8, 0, 'nones', 5, -2, 5, 5)]),
+], ids=["vel", "aut", "a count linked to alternatives"])
+def test_counts_with_vel_or_aut_between_them_are_alternatives(monkeypatch, tmp_path, paragraphs, work, days):
+    _process_numeri_with(monkeypatch, tmp_path, paragraphs, work)
+
+    assert _roman_days(tmp_path) == days
+
+
+@pytest.mark.parametrize("paragraphs, work, months_by_hand, days", [
+    ('<p>ut postridie kalendas quoque ac nonas eadem religio esset.</p>', _count_checked_at(6), {2: None, 6: None},
+     [_day(2, 3, 0, 'kalends', None, 1, None, 2), _day(6, 6, 0, 'nones', None, 1, None, None)]),
+    ('<p>res diuina postridie Kalendas, Nonas, Idus facta esset.</p>', _count_checked_at(6, 8),
+     {3: None, 6: None, 8: None},
+     [_day(3, 4, 0, 'kalends', None, 1, None, 2), _day(6, 6, 0, 'nones', None, 1, None, None),
+      _day(8, 8, 0, 'ides', None, 1, None, None)]),
+    ('<p>Ante diem quoque quartum Kalendas vel Nonas vel Idus vitant.</p>', _count_checked_at(4, 7, 9),
+     {4: None, 7: None, 9: None},
+     [_day(4, 5, 0, 'kalends', None, -3, None, None), _day(7, 7, 0, 'nones', None, -3, None, None),
+      _day(9, 9, 0, 'ides', None, -3, None, None)]),
+    ('<p>diem quoque quartum ante Kalendas vel Nonas vel Idus.</p>', _count_checked_at(3, 7, 9),
+     {3: None, 7: None, 9: None},
+     [_day(3, 5, 0, 'kalends', None, -3, None, None), _day(7, 7, 0, 'nones', None, -3, None, None),
+      _day(9, 9, 0, 'ides', None, -3, None, None)]),
+    ('<p>tertium Nonas et Idus Maias.</p>', _count_checked_at(1, 4), {1: 5},
+     [_day(1, 2, 0, 'nones', 5, -2, 5, 5), _day(4, 5, 0, 'ides', 5, -2, 5, 13)]),
+], ids=["one postrīdiē for two references", "one postrīdiē for three references in a list",
+        "one count for three references", "one count before ante for three references",
+        "one count for two references with a month"])
+def test_a_reference_after_a_counted_day_takes_its_count(monkeypatch, tmp_path, paragraphs, work, months_by_hand,
+                                                         days):
+    _process_numeri_with(monkeypatch, tmp_path, paragraphs, work._replace(
+        idx_of_the_month_by_idx_of_the_day_s_first_token=months_by_hand))
+
+    assert _roman_days(tmp_path) == days
+
+
+def _count_to_check(day: str, idx: int) -> str:
+    return (f" 1.1.1: the day {day!r} (idx {idx}) takes a count that could belong to other words, so "
+            f"first_idxs_of_days_whose_count_is_checked_against_the_text must list {idx} once it's read in the text "
+            f"as this day's count")
+
+
+@pytest.mark.parametrize("paragraphs, work, problem", [
+    ('<p>consul tertium Idibus Martiis obiit.</p>', _COMMENTARIUS_WORK, _count_to_check('tertium Idibus Martiis', 2)),
+    ('<p>consul tertium ante Idus Martias obiit.</p>', _COMMENTARIUS_WORK,
+     _count_to_check('tertium ante Idus Martias', 2)),
+    ('<p>inter pridie Nonas et Idus Martias.</p>', _COMMENTARIUS_WORK._replace(
+        idx_of_the_month_by_idx_of_the_day_s_first_token={2: 6}), _count_to_check('Idus Martias', 5)),
+    ('<p>Venit pridie Idus Octobris.</p>', _count_checked_at(2),
+     ": the configuration's first_idxs_of_days_whose_count_is_checked_against_the_text lists idx 2, which isn't the "
+     "first token of a day with a count to check"),
+], ids=["the adverb tertium", "the adverb tertium before ante", "a day of its own after inter",
+        "an entry for a count with one reading"])
+def test_the_work_stops_at_a_count_that_could_belong_to_other_words_and_at_an_entry_for_any_other(
+        monkeypatch, tmp_path, paragraphs, work, problem):
+    with pytest.raises(ValueError, match="^" + re.escape(
+            f"The work's configuration doesn't fit its edition:\n"
+            f"    urn:cts:latinLit:fict001.fict001.fict-lat1{problem}") + "$"):
         _process_numeri_with(monkeypatch, tmp_path, paragraphs, work)
 
-    assert str(raised.value) == (
-        f"urn:cts:latinLit:fict001.fict001.fict-lat1: {count!r} (idx {idx}) at 1.1.1 stands right before the day "
-        f"{reference!r}, whose words leave it out, and no rule reads them together.")
+
+@pytest.mark.parametrize("paragraph, chosen_days, day", [
+    ('<p>appellatus idibus Herculeis.</p>', {}, _day(2, 2, 0, 'ides', 10, 0, 10, 15)),
+    ('<p>sacerdos XIII kalendas Invictas.</p>', {2: '01-20'}, _day(2, 3, 0, 'kalends', 2, -12, 1, 20)),
+    ('<p>profectus XIIII kalendas Aelias.</p>', {}, _day(2, 3, 0, 'kalends', 6, -13, 5, 19)),
+    ('<p>imperator ante diem quintum kalendas Exsuperatorias.</p>', {2: '11-27'},
+     _day(2, 5, 0, 'kalends', 12, -4, 11, 27)),
+    ('<p>profectus III nonas Commodias.</p>', {}, _day(2, 3, 0, 'nones', 8, -2, 8, 3)),
+    ('<p>conservandus XI kalendas Romanas.</p>', {}, _day(2, 3, 0, 'kalends', 11, -10, 10, 22)),
+    ('<p>facta <date>nonis</date> Piis.</p>', {}, _day(2, 2, 0, 'nones', 4, 0, 4, 5)),
+], ids=["October", "February", "June", "December", "August", "November", "April"])
+def test_a_link_gives_a_day_one_of_commodus_s_months(monkeypatch, tmp_path, paragraph, chosen_days, day):
+    first, last = int(day[0]), int(day[1])
+    _process_numeri_with(monkeypatch, tmp_path, paragraph, _COMMENTARIUS_WORK._replace(
+        idx_of_the_month_by_idx_of_the_day_s_first_token={first: last + 1},
+        chosen_days_by_idx_of_the_first_token_of_a_phrase_with_several_results=chosen_days))
+
+    assert _roman_days(tmp_path) == [day]
+
+
+def test_the_error_for_a_missing_month_offers_none_of_commodus_s(monkeypatch, tmp_path):
+    with pytest.raises(ValueError, match=re.escape("has no month in its words, and its sentence has none, so")):
+        _process_numeri_with(monkeypatch, tmp_path, '<p>Idibus legiones Romanas vidit.</p>', _COMMENTARIUS_WORK)
 
 
 _FONTES = re.sub(r'<p>.*</p>', '<p>Ait <cit> <bibl>Lactant. Div. Inst. 5.18.4</bibl> <quote>Vult plane virtus '

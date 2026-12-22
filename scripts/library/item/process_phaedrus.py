@@ -62,6 +62,7 @@ PHAEDRUS = WorkConfiguration(
     idx_of_the_month_by_idx_of_the_day_s_first_token={},
     chosen_days_by_idx_of_the_first_token_of_a_phrase_with_several_results={},
     idx_of_the_day_whose_reference_it_takes_by_idx_of_the_count_s_first_token={},
+    first_idxs_of_days_whose_count_is_checked_against_the_text=[],
     expansions=WORK_SPECIFIC_EXPANSIONS,
     macronizations_of_words_printed_short={},
     cited_edition_urns_by_idx_of_the_title_s_first_token={},

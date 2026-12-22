@@ -65,6 +65,12 @@ _MONTHS_BY_FORM_FOR_LINKS: Dict[str, int] = {
        for ending in ('i', 'em', 'e')},
     **{folded(stem[:-1] + 'er'): month for stem, month in _MONTHS_BY_STEM_OF_THE_THIRD_DECLENSION.items()
        if stem.endswith('br')}}
+_COMMODUS_S_MONTHS_BY_FEMININE_PLURAL: Dict[str, int] = {
+    # Cassius Dio's order (73.15), by the Historia Augusta's own Octobrium, quas Herculeas postea nominavit (Commodus
+    # 11.13), against its list at 11.8. No date of the text has any of the other five names.
+    folded(stem + ending): month for stem, month in (
+        ('invict', 2), ('pi', 4), ('aeli', 6), ('commodi', 8), ('hercule', 10), ('roman', 11), ('exsuperatori', 12))
+    for ending in _FIRST_DECLENSION_S_PLURAL_ENDINGS}
 
 
 class _Festival(NamedTuple):
@@ -117,7 +123,7 @@ _WORDS_INSIDE_A_DAY = tuple(folded(word) for word in (
     'vero', 'autem', 'quoque', 'tum', 'iam', 'usque', 'mensis', 'redeunt',
     'illae', 'illarum', 'illis', 'illas', 'ipsae', 'ipsarum', 'ipsis', 'ipsas',
     'eaedem', 'earundem', 'eisdem', 'iisdem', 'isdem', 'easdem'))
-_WORDS_OF_ALTERNATIVE_COUNTS = tuple(folded(word) for word in ('vel', 'aut'))
+_CONJUNCTIONS_OF_ALTERNATIVE_COUNTS = tuple(folded(word) for word in ('vel', 'aut'))
 _WORDS_BETWEEN_REFERENCES = tuple(folded(word) for word in ('et', 'ac', 'atque', 'vel', 'aut'))
 
 
@@ -142,6 +148,8 @@ class Day(NamedTuple):
     day's offset from it, 0 for the day itself, -1 for prīdiē, +1 for postrīdiē and 1 - n for a count of n"""
     span: Span
     offsets: Tuple[int, ...]
+    offsets_are_alternatives: bool
+    count_could_belong_to_other_words: bool
     reference: str
     reference_month: int | None
     is_approximate: bool
@@ -158,7 +166,6 @@ class WordsLeftOutOfADay(NamedTuple):
     """Words right before a day that read as a part of it, outside the day's own words"""
     words: Span
     day: Span
-    are_an_alternative_count: bool
 
 
 class ReadDays(NamedTuple):
@@ -191,9 +198,11 @@ def read_days(tokens: Sequence[DayToken]) -> ReadDays:
     while position < len(items):
         reading = _reading_at(items, position)
         if isinstance(reading, _ReadDay):
-            days.append(reading.day)
-            words_left_out.extend(_words_left_out_before(items, position, reading.day, last_read_day))
-            last_read_day = reading
+            words_left_out.extend(_words_left_out_before(items, position, reading.day))
+            day = _with_the_count_of(last_read_day.day, reading.day) \
+                if last_read_day is not None and _shares_the_count_of(last_read_day, items, position) else reading.day
+            days.append(day)
+            last_read_day = reading._replace(day=day)
             position = reading.end
         elif isinstance(reading, _ReadCountWithoutAReferenceDay):
             counts_without_a_reference_day.append(reading.count_without_a_reference_day)
@@ -228,6 +237,13 @@ def months_by_token_idx(tokens: Sequence[DayToken]) -> MonthNumberByTokenIdx:
                     for token in tokens}
     return {idx: _MONTHS_BY_FORM_FOR_LINKS[form] for idx, form in forms_by_idx.items()
             if form in _MONTHS_BY_FORM_FOR_LINKS}
+
+
+def commodus_s_months_by_token_idx(tokens: Sequence[DayToken]) -> MonthNumberByTokenIdx:
+    """Returns the month of each token in the form of a month of Commodus's, an ordinary word in most texts (Romanas)"""
+    words_by_idx = {token.idx: _folded_word(token) or '' for token in tokens}
+    return {idx: _COMMODUS_S_MONTHS_BY_FEMININE_PLURAL[word] for idx, word in words_by_idx.items()
+            if word in _COMMODUS_S_MONTHS_BY_FEMININE_PLURAL}
 
 
 def _folded_word(token: DayToken) -> str | None:
@@ -280,6 +296,9 @@ class _MonthAfter(NamedTuple):
 class _Counts(NamedTuple):
     offsets: Tuple[int, ...]
     end: int
+    are_alternatives: bool = False
+    could_belong_to_other_words: bool = False
+    month_before_ante: int | None = None
 
 
 def _reading_at(items: Sequence[_Item], start: int) -> _ReadDay | _ReadCountWithoutAReferenceDay \
@@ -296,9 +315,10 @@ def _reading_at(items: Sequence[_Item], start: int) -> _ReadDay | _ReadCountWith
     words_before_the_reference = () if counts is None else \
         _WORDS_OF_AN_APPROXIMATE_DAY + (_WORDS_INSIDE_A_DAY if are_counts_of_days else ())
     after_the_counts = _position_after_any_of(words_before_the_reference, items, end_of_the_counts, sentence_idx)
-    month_before = _month_at(items, after_the_counts, sentence_idx)
-    reference = _reference_at(items, after_the_counts + (0 if month_before is None else 1), sentence_idx,
+    month_right_before = _month_at(items, after_the_counts, sentence_idx)
+    reference = _reference_at(items, after_the_counts + (0 if month_right_before is None else 1), sentence_idx,
                               counts is not None)
+    month_before = counts.month_before_ante if counts is not None and month_right_before is None else month_right_before
     if reference is not None:
         return _reading_of_a_day(items, start, counts, reference, month_before)
     if counts is None or not are_counts_of_days:
@@ -339,6 +359,8 @@ def _reading_of_a_day(items: Sequence[_Item], start: int, counts: _Counts | None
     return _ReadDay(Day(
         Span(items[start].span.first_idx, items[end - 1].span.last_idx),
         (0,) if counts is None else counts.offsets,
+        counts is not None and counts.are_alternatives,
+        counts is not None and counts.could_belong_to_other_words,
         reference.reference,
         reference_month,
         any(_word_at(items, position, sentence_idx) in _WORDS_OF_AN_APPROXIMATE_DAY
@@ -357,29 +379,58 @@ def _month_after(items: Sequence[_Item], start: int, sentence_idx: int) -> _Mont
 
 def _counts_at(items: Sequence[_Item], start: int, sentence_idx: int) -> _Counts | None:
     """Returns the offsets that postrīdiē or posterum diem gives, or the counts after ante diem, after diem alone
-    (Ammianus's diem octavum iduum Novembrium) or after neither"""
+    (Ammianus's diem octavum iduum Novembrium), before ante or beside neither"""
     first_word, second_word = (_word_or_expansion_at(items, start + each, sentence_idx) for each in (0, 1))
+    counts_before_ante = _counts_before_ante_at(items, start, sentence_idx)
     return _Counts((1,), start + 1) if first_word == 'postridie' \
         else _Counts((1,), start + 2) if (first_word, second_word) == ('posterum', 'diem') \
-        else _counts_joined_by_et(items, start + 2, sentence_idx, _ORDINALS_BY_WORDS) \
+        else _joined_counts_at(items, start + 2, sentence_idx, _ORDINALS_BY_WORDS) \
         if (first_word, second_word) == ('ante', 'diem') \
-        else _counts_joined_by_et(items, start + 1, sentence_idx, _ORDINALS_BY_WORDS) if first_word == 'diem' \
-        else _counts_joined_by_et(items, start, sentence_idx, _ORDINALS_BY_WORDS_OF_A_COUNT_WITHOUT_ANTE_DIEM)
+        else _joined_counts_at(items, start + 1, sentence_idx, _ORDINALS_BY_WORDS) if first_word == 'diem' \
+        else counts_before_ante if counts_before_ante is not None \
+        else _counts_without_ante_at(items, start, sentence_idx)
 
 
-def _counts_joined_by_et(items: Sequence[_Item], start: int, sentence_idx: int,
-                         ordinals_by_words: Dict[Tuple[str, ...], int]) -> _Counts | None:
+def _counts_before_ante_at(items: Sequence[_Item], start: int, sentence_idx: int) -> _Counts | None:
+    """Returns the counts before ante, with a month, diebus or nothing between them: Pliny's sextus Februarias ante idus
+    and VI diebus ante Maias idus, Tacitus's tertium ante Idus Octobris"""
+    counts = _joined_counts_at(items, start, sentence_idx, _ORDINALS_BY_WORDS)
+    # A longer count is a duration: Cicero's spatium dierum fere xxx ante Kalendas Decembris
+    if counts is None or min(counts.offsets) < 1 - _LONGEST_COUNT_OF_A_ROMAN_DAY:
+        return None
+    month = _month_at(items, counts.end, sentence_idx)
+    ante = counts.end + (1 if month is not None or _word_at(items, counts.end, sentence_idx) == 'diebus' else 0)
+    # The adverb of consul tertium ante Idus Martias has the ordinal's form
+    return counts._replace(end=ante + 1, could_belong_to_other_words=True, month_before_ante=month) \
+        if _word_or_expansion_at(items, ante, sentence_idx) == 'ante' else None
+
+
+def _counts_without_ante_at(items: Sequence[_Item], start: int, sentence_idx: int) -> _Counts | None:
+    """Returns the counts right before a day, with no diem and no ante: Caesar's pridie Kal. Ianuarias, Pliny's
+    v id. Sept., Ammianus's quintum Iduum Augustarum"""
+    counts = _joined_counts_at(items, start, sentence_idx, _ORDINALS_BY_WORDS_OF_A_COUNT_WITHOUT_ANTE_DIEM)
+    starts_with_an_ordinal = _longest_of_the_words_at(
+        items, start, sentence_idx, _ORDINALS_BY_WORDS_OF_A_COUNT_WITHOUT_ANTE_DIEM) is not None
+    # The adverb of consul tertium Idibus Martiis has the ordinal's form
+    return None if counts is None else counts._replace(could_belong_to_other_words=starts_with_an_ordinal)
+
+
+def _joined_counts_at(items: Sequence[_Item], start: int, sentence_idx: int,
+                      ordinals_by_words: Dict[Tuple[str, ...], int]) -> _Counts | None:
     """Returns the offsets of the counts from the position on: Livy's quartum et tertium et pridie, Petronius's
-    III. et pridie"""
+    III. et pridie, Columella's alternatives nonum vel octavum"""
     offsets: List[int] = []
+    are_alternatives = False
     end = start
     count = _count_of_a_day_at(items, start, sentence_idx, ordinals_by_words)
     while count is not None:
         offsets.append(1 - count[0])
         end = count[1]
+        conjunction = _word_at(items, end, sentence_idx)
         count = _count_of_a_day_at(items, end + 1, sentence_idx, ordinals_by_words) \
-            if _word_at(items, end, sentence_idx) == 'et' else None
-    return _Counts(tuple(offsets), end) if offsets else None
+            if conjunction == 'et' or conjunction in _CONJUNCTIONS_OF_ALTERNATIVE_COUNTS else None
+        are_alternatives = are_alternatives or count is not None and conjunction != 'et'
+    return _Counts(tuple(offsets), end, are_alternatives) if offsets else None
 
 
 def _count_of_a_day_at(items: Sequence[_Item], start: int, sentence_idx: int,
@@ -433,25 +484,18 @@ def _month_at(items: Sequence[_Item], start: int, sentence_idx: int) -> int | No
     return _MONTHS_BY_FEMININE_PLURAL.get(form) if form is not None else None
 
 
-def _words_left_out_before(items: Sequence[_Item], start: int, day: Day,
-                           day_before: _ReadDay | None) -> Iterator[WordsLeftOutOfADay]:
-    """Yields the words before a day that read as a part of it: another count with vel or aut between them, a count
-    before ante or right before the day, or a counted day with one count for both"""
-    sentence_idx = items[start].sentence_idx
-    before = _word_or_expansion_at(items, start - 1, sentence_idx)
-    alternative = _start_of_a_count_that_ends_at(items, start - 1, sentence_idx, _ORDINALS_BY_WORDS) \
-        if day.offsets[0] < 0 and before in _WORDS_OF_ALTERNATIVE_COUNTS else None
-    if alternative is not None:
-        first = items[alternative].span.first_idx
-    elif day_before is not None and _shares_the_count_of(day_before, items, start):
-        first = day_before.day.span.first_idx
-    else:
-        position = _start_of_a_count_before_ante(items, start - 1, sentence_idx) if before == 'ante' \
-            else _start_of_a_count_that_ends_at(items, start, sentence_idx,
-                                                _ORDINALS_BY_WORDS_OF_A_COUNT_WITHOUT_ANTE_DIEM)
-        first = None if position is None else items[position].span.first_idx
-    if first is not None:
-        yield WordsLeftOutOfADay(Span(first, items[start - 1].span.last_idx), day.span, alternative is not None)
+def _words_left_out_before(items: Sequence[_Item], start: int, day: Day) -> Iterator[WordsLeftOutOfADay]:
+    """Yields the count right before a day whose words leave it out"""
+    position = _start_of_a_count_that_ends_at(items, start, items[start].sentence_idx,
+                                              _ORDINALS_BY_WORDS_OF_A_COUNT_WITHOUT_ANTE_DIEM)
+    if position is not None:
+        yield WordsLeftOutOfADay(Span(items[position].span.first_idx, items[start - 1].span.last_idx), day.span)
+
+
+def _with_the_count_of(counted_day: Day, day: Day) -> Day:
+    # Inter pridie Nonas et Idus Martias has the case of a shared count too
+    return counted_day._replace(span=day.span, count_could_belong_to_other_words=True, reference=day.reference,
+                                reference_month=day.reference_month)
 
 
 def _shares_the_count_of(day_before: _ReadDay, items: Sequence[_Item], start: int) -> bool:
@@ -463,17 +507,6 @@ def _shares_the_count_of(day_before: _ReadDay, items: Sequence[_Item], start: in
         and items[day_before.end - 1].sentence_idx == sentence_idx \
         and (items[between].is_punctuation or items[between].word in _WORDS_BETWEEN_REFERENCES) \
         and _word_or_expansion_at(items, start, sentence_idx) in _FORMS_OF_THE_DAY_WORDS_AND_THE_MONTHS_AFTER_A_COUNT
-
-
-def _start_of_a_count_before_ante(items: Sequence[_Item], ante: int, sentence_idx: int) -> int | None:
-    """Returns the position of a count right before ante, or with a month or diebus between them: dies sextus Februarias
-    ante idus, VI diebus ante Maias idus"""
-    end = ante - 1 if _word_at(items, ante - 1, sentence_idx) == 'diebus' \
-        or _month_at(items, ante - 1, sentence_idx) is not None else ante
-    first = _start_of_a_count_that_ends_at(items, end, sentence_idx, _ORDINALS_BY_WORDS)
-    numeral_value = None if first is None else items[first].numeral_value
-    # A longer count is a duration: Cicero's spatium dierum fere xxx ante Kalendas Decembris
-    return first if numeral_value is None or 2 <= numeral_value <= _LONGEST_COUNT_OF_A_ROMAN_DAY else None
 
 
 def _start_of_a_count_that_ends_at(items: Sequence[_Item], end: int, sentence_idx: int,
