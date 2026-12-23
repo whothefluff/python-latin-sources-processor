@@ -67,7 +67,13 @@ In `work_contents.csv`:
   the words locutu (expansion `locūtus`) and s (expansion `es`), with `'` between them.
   A word whose first letters the edition tags as a numeral is printed short too:
   `<num>c</num>virali` is one token, the word cvirali (expansion `centumvirālī`).
+  A word that a poet divides between two verses is printed short too.
+  Catullus's `ulti-` at the end of 11.11 and `mosque` at the start of 11.12 are three tokens:
+  the word ulti (expansion `ultimōsque`), the hyphen, and mosque, of type 6 and with no expansion,
+  so the word counts once, at its start.
+  An enclitic stays inside the expansion: `ultimōsque` is one form, and neither part has an `enclitic`.
   A word printed short has a certain macronization, mask 0, as every token with an expansion has.
+  The rest of a divided word has one too (`mōsque`): the end of the word's expansion, in the edition's letters.
 * **Numerals:** A numeral's expansion is a form of the words of its value,
   by [`whothefluff/latin-numerals`](https://github.com/whothefluff/latin-numerals), with a capital or without one:
   the number's cardinal, ordinal, distributive or adverb, in the case and the gender of its sentence
@@ -85,7 +91,9 @@ In `work_contents.csv`, every chunk of text is assigned a `tokenType`:
 * `3`: Roman Numeral (e.g., 'XII', 'MDCCLXXVI', 'IIII')
 * `4`: Punctuation
 * `5`: Editorial Mark (e.g., '†', '*')
-* `6`: Other (e.g., unrecognized alphanumeric mixes, and every word of another language than Latin)
+* `6`: Other, a token that is no Latin word of its own
+  (e.g., unrecognized alphanumeric mixes, every word of another language than Latin, a lost passage,
+  and the rest of a word divided between two verses)
 
 **Editorial Marks vs. Supplementary Ranges:**
 

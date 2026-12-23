@@ -65,6 +65,7 @@ _SEGMENT_PATTERN = r'\w+|[^\w\s]'
 _COMBINING_MARKS = '\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f'
 # Latin's pattern would cut a word in another language at a combining mark, at Greek's elision sign or at a hyphen
 _SEGMENT_IN_ANOTHER_LANGUAGE_PATTERN = rf'(?:[^\W\d_]|[{_COMBINING_MARKS}]|᾽|(?<=[^\W\d_])-(?=[^\W\d_]))+|\S'
+_START_OF_A_DIVIDED_WORD_AND_ITS_HYPHEN_AT_THE_END = re.compile(r'[^\W\d_]-\s*$')
 
 _ABBREVIATIONS_WITH_AN_APOSTROPHE_BY_THEIR_PRINTED_SEGMENTS: Dict[Tuple[str, ...], str] = {
     tuple(re.findall(_SEGMENT_PATTERN, printed)): abbreviation
@@ -454,6 +455,7 @@ def _process_text_segments(
         idxs_of_the_abbreviations: Set[int],
         idxs_of_the_numerals_whose_period_ends_no_sentence: Set[int],
         idxs_in_another_language: Set[int],
+        idxs_of_the_rests_of_divided_words: Set[int],
         idxs_that_start_a_nested_block: Set[int],
         idxs_that_follow_an_opener: Set[int],
 ) -> Tuple[int, int, int, bool, bool]:
@@ -487,6 +489,7 @@ def _process_text_segments(
 
         # A word in another language is no Latin word, whatever its letters
         t_type = _token_type_in_a_code_switch(segment) if fragment_index in idxs_in_another_language \
+            else TokenType.OTHER if fragment_index in idxs_of_the_rests_of_divided_words \
             else TokenType.NUMERAL if fragment_index in idxs_of_the_numerals \
             else TokenType.ABBREVIATION if fragment_index in idxs_of_the_abbreviations \
             else type_of_a_token_that_is_neither_a_numeral_nor_an_abbreviation(segment)
@@ -868,6 +871,12 @@ def _positions_of_contractions(segments: List[_Segment], first_position: int) ->
             and not any(segment.is_in_another_language for segment in (word, apostrophe, s))]
 
 
+def _ends_inside_a_word(block: TextBlock) -> bool:
+    last_piece = block.pieces[-1]
+    return isinstance(last_piece, str) \
+        and _START_OF_A_DIVIDED_WORD_AND_ITS_HYPHEN_AT_THE_END.search(last_piece) is not None
+
+
 def _words_around(text: str, start: int, end: int) -> str:
     """Returns text[start:end] with the rest of the word that holds it, and the word before and the word after"""
     before = cast(re.Match[str], re.search(r'(\S+\s+)?\S*$', text[:start])).group()
@@ -926,6 +935,7 @@ class _Numbering:
         default_factory=lambda: {"NOTE": 0, "GAP": 0, "ABBR": 0, "LANG": 0, "WORK": 0, "DATE": 0, "BIBL": 0,
                                  "REND": 0, "EDIT": 0, "MLST": 0})
     idxs_in_another_language: Set[int] = field(default_factory=set)
+    idxs_of_the_rests_of_divided_words: Set[int] = field(default_factory=set)
     idxs_of_the_tokens_that_could_be_numerals_or_words: Set[int] = field(default_factory=set)
     idxs_of_the_tokens_that_could_be_abbreviations_or_words: Set[int] = field(default_factory=set)
     idxs_of_the_numerals_before_a_period: Set[int] = field(default_factory=set)
@@ -1166,6 +1176,9 @@ class _Numbering:
             held = [position for position, place in enumerate(places_of_tokens) if indent.holds(*place)]
             self.add_supplementary("REND", first + held[0], first + held[-1], 'blockquote')
         self.idxs_in_another_language.update(first + position for position in positions_in_another_language)
+        positions_of_the_starts_of_divided_words = [len(segments) - 2] if _ends_inside_a_word(block) else []
+        self.idxs_of_the_rests_of_divided_words.update(
+            first + position + 2 for position in positions_of_the_starts_of_divided_words)
         row = [self.work_id, self.node_of(path), block.typ, cnt,
                _with_a_straight_apostrophe_in_each_abbreviation(block.name), self.node_of(parent_path),
                first, last, block.edition_label]
@@ -1235,6 +1248,7 @@ class _Numbering:
             {first + position for position in positions_of_the_abbreviations},
             {first + position for position in positions_of_the_numerals_whose_period_ends_no_sentence},
             self.idxs_in_another_language,
+            self.idxs_of_the_rests_of_divided_words,
             {nested_row[6] for _, nested_row in nested_rows},
             {first + _position_of_the_token_after(places_of_segments, (end.piece, end.place))
              for end in block.ends_of_openers},
@@ -1243,7 +1257,10 @@ class _Numbering:
             (first + position, length)
             for position, length in lengths_of_numerals_by_position_of_the_word_that_each_starts.items())
         self.check_expansions(first, edition_expansions_and_positions, contraction_positions,
-                              lengths_of_numerals_by_position_of_the_word_that_each_starts)
+                              lengths_of_numerals_by_position_of_the_word_that_each_starts,
+                              positions_of_the_starts_of_divided_words)
+        if first in self.idxs_of_the_rests_of_divided_words:
+            self.check_letters_of_a_divided_word(start=self.contents[first - 2], rest=self.contents[first])
         self.check_expansions_of_numerals(first, {position: tokens_with_the_edition_s_marks_of_a_numeral[position]
                                                   for position in sorted(positions_of_the_numerals_by_latin_numerals)})
         self.check_expansions_of_abbreviations(first)
@@ -1384,10 +1401,10 @@ class _Numbering:
 
     def check_expansions(self, first: int, edition_expansions_and_positions: List[Tuple[str, List[int]]],
                          contraction_positions: List[int],
-                         lengths_of_numerals_by_position_of_the_word_that_each_starts: Dict[int, int]):
-        """Adds a configuration problem for each contraction without both expansions, each expansion with other letters
-        than the edition's (or the printed ones, where it has none), each word that starts with a tagged numeral
-        without an expansion of the numeral's cardinal and its other letters, and each other word with an expansion"""
+                         lengths_of_numerals_by_position_of_the_word_that_each_starts: Dict[int, int],
+                         positions_of_the_starts_of_divided_words: List[int]):
+        """Adds a configuration problem for each word printed short whose expansion is missing or has other letters than
+        its whole word, and for each other word with an expansion"""
         convention = self.work.letter_convention
         tokens = self.contents[first:]
         edition_expansion_at = {position: text for text, covered in edition_expansions_and_positions
@@ -1443,15 +1460,33 @@ class _Numbering:
                         f"{place} has the expansion {expansion!r}, but it must start with a cardinal of {value:,}, the "
                         f"value of its numeral {numeral!r}, and {expanded_numeral!r} is none by the rules of "
                         f"latin-numerals")
+        for position in positions_of_the_starts_of_divided_words:
+            start = tokens[position]
+            if start[9] is None:
+                self.configuration_problems.append(
+                    f"{self.work.edition_urn} {start[3]}: {start[2]}- (idx {start[1]}) ends its verse, so it needs its "
+                    f"whole word in the configuration's expansions, ultimōsque for ulti- and mosque, unless its hyphen "
+                    f"stands for a dash, which can only be the edition's mistake")
         words_printed_short = {*contraction_positions, *(position + 2 for position in contraction_positions),
-                               *lengths_of_numerals_by_position_of_the_word_that_each_starts}
+                               *lengths_of_numerals_by_position_of_the_word_that_each_starts,
+                               *positions_of_the_starts_of_divided_words}
         for position, token in enumerate(tokens):
             if token[5] == TokenType.WORD and token[9] is not None and position not in words_printed_short:
                 self.configuration_problems.append(
                     f"{self.work.edition_urn} {token[3]}: {token[2]} (idx {token[1]}) has the expansion {token[9]!r}, "
-                    f"but only a word printed short takes one: the two words of a contraction, as the locutu and the "
-                    f"s of locutu's (locutus es), and a word that starts with a tagged numeral, as cvirali "
-                    f"(centumvirali)")
+                    f"but only a word printed short takes one: the two words of a contraction (the locutu and the s of "
+                    f"locutu's, locutus es), a word that starts with a tagged numeral (cvirali, centumvirali), and the "
+                    f"start of a word divided between two verses (the ulti- of ultimosque)")
+
+    def check_letters_of_a_divided_word(self, start: list, rest: list):
+        """Adds a configuration problem where the expansion of a word divided between two verses has other letters than
+        its two parts"""
+        expansion = start[9]
+        if expansion is not None and not has_the_letters_of(
+                f"{start[2]}{rest[2]}", expansion, self.work.letter_convention):
+            self.configuration_problems.append(
+                f"{self.work.edition_urn} {start[3]}: {start[2]}- (idx {start[1]}) has the expansion {expansion!r}, "
+                f"but it must have the letters of {start[2]!r} and of {rest[2]!r}, the start of the next verse")
 
     def check_expansions_of_numerals(self, first: int, numerals_by_position: Dict[int, Token]):
         """Adds a configuration problem for each numeral whose expansion is no form of the words of its value. Raises on
@@ -1834,25 +1869,24 @@ def _with_the_configuration_s_expansions(words: List[list]) -> str:
     return ' '.join(word[9] if word[9] is not None else word[2] if word[5] == TokenType.WORD else '?' for word in words)
 
 
-def _macronization_of_word_printed_short(idx: int, word: str, expansion: str,
+def _macronization_of_word_printed_short(idx: int, spelling: str, expansion: str,
                                          length_of_the_numeral_that_starts_the_word: int, work: WorkConfiguration,
                                          problems: List[str]) -> str | None:
     """Returns the word with its expansion's macrons after its numeral, or else with the configured macronization, and
     None with a problem where that one is missing, needless or of other letters"""
-    respelled = spelled_with_morpheus_letters(word, work.letter_convention)
-    numeral = respelled[:length_of_the_numeral_that_starts_the_word]
+    numeral = spelling[:length_of_the_numeral_that_starts_the_word]
     rest_from_expansion = projected_macronization(
-        respelled[length_of_the_numeral_that_starts_the_word:], expansion, work.letter_convention)
+        spelling[length_of_the_numeral_that_starts_the_word:], expansion, work.letter_convention)
     from_expansion = None if rest_from_expansion is None else numeral + rest_from_expansion
     configured = work.macronizations_of_words_printed_short.get(idx)
-    place = f"{work.edition_urn}: '{respelled}' (idx {idx}), printed short for {expansion!r},"
+    place = f"{work.edition_urn}: '{spelling}' (idx {idx}), printed short for {expansion!r},"
     if from_expansion is not None and configured is not None:
         problems.append(f"{place} gets its macrons from its expansion, so macronizations_of_words_printed_short "
                         f"needs no {configured!r}")
     elif from_expansion is None and configured is None:
         problems.append(f"{place} doesn't start or end its expansion's letters, so "
                         f"macronizations_of_words_printed_short needs its macronization")
-    elif configured is not None and strip_macrons(configured) != respelled:
+    elif configured is not None and strip_macrons(configured) != spelling:
         problems.append(f"{place} has the macronization {configured!r} in macronizations_of_words_printed_short, "
                         f"with other letters")
     else:
@@ -1988,9 +2022,14 @@ def process_verse(xml_string, output_dir, work: WorkConfiguration):
     _raise_for_problems(problems)
     macronizations_of_words_printed_short = {
         token[1]: _macronization_of_word_printed_short(
-            token[1], token[2], token[9],
+            token[1], spelled_with_morpheus_letters(token[2], work.letter_convention), token[9],
             numbering.lengths_of_numerals_by_idx_of_the_word_that_each_starts.get(token[1], 0), work, problems)
         for token in numbering.contents if token[5] == TokenType.WORD and token[9] is not None}
+    # A rest is of type 6, whose word keeps the edition's letters
+    macronizations_of_words_printed_short.update({
+        idx: _macronization_of_word_printed_short(
+            idx, numbering.contents[idx][2], numbering.contents[idx - 2][9], 0, work, problems)
+        for idx in sorted(numbering.idxs_of_the_rests_of_divided_words)})
     problems.extend(
         f"{work.edition_urn}: the configuration's macronizations_of_words_printed_short has idx {idx}, which isn't a "
         f"word with an expansion"
@@ -2077,7 +2116,7 @@ def process_verse(xml_string, output_dir, work: WorkConfiguration):
                                             api_cursor)
 
             # 4a. Non-word tokens should be stored exactly as they appear (this includes punctuation, abbreviations, etc.)
-            # A token of type 6 is no Latin word, so it gets no row in either table
+            # A token of type 6 is no Latin word of its own, so its letters give it no row in either table
             if TokenType.WORD < token_type < TokenType.OTHER:
                 macronization = _macronization_of_a_token_that_is_no_word(original_word, token_type,
                                                                           combined_macronized)
@@ -3279,6 +3318,7 @@ def check_macronization_coverage(errors, work_contents_df, work_macronizations_d
       expected for state-2 words and logged as warnings, not errors.
     - Every word token must have its own macronization, or a stable one under the key that the reader looks it up by,
       which depends on its properNounState. The reader shows other tokens as printed when they have neither.
+    - The rest of a word divided between two verses has no such key, so it must have its own.
     """
     # 1. Check for word types appearing in both tables.
     stable_word_forms = set(unambiguous_macronizations_df['word'])
@@ -3327,14 +3367,17 @@ def check_macronization_coverage(errors, work_contents_df, work_macronizations_d
     work_specific_indices = set(work_macronizations_df['idx'])
     missing_instances = []
 
-    word_df = work_contents_df[work_contents_df['tokenType'] == int(TokenType.WORD)]
+    is_word = work_contents_df['tokenType'] == int(TokenType.WORD)
+    is_the_rest_of_a_divided_word = (work_contents_df['tokenType'] == int(TokenType.OTHER)) \
+        & (work_contents_df['word'].shift(1) == '-') & is_word.shift(2, fill_value=False) \
+        & work_contents_df['expansion'].shift(2).notna()
 
-    for _, row in word_df.iterrows():
+    for _, row in work_contents_df[is_word | is_the_rest_of_a_divided_word].iterrows():
         word = row['word']
         idx = row['idx']
         proper_noun_state = None if pd.isna(row['properNounState']) else int(row['properNounState'])
 
-        is_in_stable_table = lookup_key(word, TokenType.WORD, proper_noun_state, stable_word_forms) is not None
+        is_in_stable_table = lookup_key(word, row['tokenType'], proper_noun_state, stable_word_forms) is not None
         is_in_work_specific_table = idx in work_specific_indices
 
         if not is_in_stable_table and not is_in_work_specific_table:

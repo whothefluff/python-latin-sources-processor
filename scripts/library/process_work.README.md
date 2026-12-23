@@ -136,7 +136,8 @@ The script performs the following key functions:
     Outside a code-switch, a hyphen right after a letter in a paragraph's own text raises too,
     and in a verse's own text one with a letter after it, white space aside,
     each block inside a paragraph by its own rule:
-    the hyphen of a printed line that cuts a word in two, since a poet can divide a word at a verse's end alone.
+    the hyphen of a printed line that cuts a word in two.
+    A verse's last hyphen is read, since a poet can divide a word between two verses ("Assigns Expansions", below).
     A combining mark outside a code-switch raises in any verse, title or paragraph, since no rule reads one yet,
     but for an overline typed after a letter inside a `<num>`:
     that letter is overlined, and the overline leaves the text.
@@ -291,7 +292,8 @@ The script performs the following key functions:
     Nor does a `<said>` that names its speaker, whose words are the speaker's own and not a quotation.
 -   **Classifies Tokens**: Each token is assigned a `tokenType`
     (1 = word, 2 = abbreviation, 3 = roman numeral, 4 = punctuation, 5 = editorial marker, 6 = other).
-    A word in a code-switch is of type 6, whatever its letters.
+    A word in a code-switch is of type 6, whatever its letters,
+    and so is the rest of a word divided between two verses.
     A known spelling before a period is an abbreviation unless the rules below make it a word or a numeral.
     The period is a separate token.
     Known abbreviations include praenomina like `C.`, `M.` and `CN.`,
@@ -409,6 +411,15 @@ The script performs the following key functions:
     when the expansion doesn't end with the letters after the numeral (virali),
     and when a cardinal of the numeral doesn't stand before them, in small letters
     (`centum`, and `duum` in `duumvirīs`).
+    A word that a poet divides between two verses is printed short too,
+    such as Catullus's `ulti-` at the end of 11.11 and `mosque` at the start of 11.12:
+    the word ulti has the whole word for its expansion (`ultimōsque`),
+    and mosque, a token of type 6, has none, so that the word is looked up and counted once.
+    The work fails when a verse ends in a letter and a hyphen and the word before the hyphen lacks its expansion,
+    and when the expansion has other letters than the word's two parts together.
+    The expansion is by hand since some editions type a dash as a hyphen,
+    and no rule tells the two apart:
+    Silvae 2.7.62 ends in `Pollae-`, and the next verse starts at `iocunda`.
     A numeral's expansion is a form of the words of its value,
     both by [`whothefluff/latin-numerals`](https://github.com/whothefluff/latin-numerals):
     the value comes from the numeral's letters with its overline and its box,
@@ -569,7 +580,8 @@ The script performs the following key functions:
     -   Non-word tokens (punctuation, abbreviations, numerals, etc.) are stored in the unambiguous table as-is.
         A numeral is stored with its printed letters, certain, whatever the macronizer answers for them.
         So is an abbreviation (`A`, where the macronizer guesses `Ā`), whose macrons are its expansion's alone.
-        So is a sign in a code-switch, but a token of type 6 isn't stored at all, since it's no Latin word.
+        So is a sign in a code-switch, but a token of type 6 isn't stored at all, since it's no Latin word,
+        but for the rest of a word divided between two verses ("Words Printed Short", below).
     -   **Words Printed Short**: A word with an expansion gets its macronization in the work-specific CSV,
         certain (mask 0), and not from the macronizer, which reads only the letters that it prints:
         its expansion's macrons on those letters where they start or end the expansion,
@@ -585,6 +597,8 @@ The script performs the following key functions:
         A word printed short gets its j and v as any word does, from Morpheus's reading of the letters that it prints;
         where Morpheus has none, the work's `spellings_beyond_the_letter_convention_by_printed_word` gives them,
         as `{'Iniuriu': 'Injuriu'}` does for Curculio's `Iniuriu's`, injūrius es.
+        The rest of a word divided between two verses gets the macrons of the end of the word's expansion
+        (`mōsque` of `ultimōsque`), on the letters that the edition prints.
 -   **Spells Consonants as `j` and `v`**: Where the edition prints one letter for two sounds,
     as Phaedrus's edition prints `i` for both `i` and `j`,
     each word gets the letter that Morpheus's analyses of the word have, so `iam` becomes `jam`.
@@ -712,6 +726,10 @@ and the shape's row leaves the table with that commit.
 | A reference with no count of its own, after a counted day and a conjunction: `<p>inter pridie Nonas et Idus Martias</p>`                                                                                                                                              | A problem of the configuration, with no entry for a day of its own                                                                                                 | None (`ec4cd4e`)                                                |
 | One count for two references with a month: `<p>tertium Nonas et Idus Maias</p>`                                                                                                                                                                                       | A row for each, the first with its month by hand                                                                                                                   | None (`ec4cd4e`)                                                |
 | A count linked to a day with alternative counts: `<p>quintum vel quartum Nonas Maias, tibi iii venit.</p>`                                                                                                                                                            | The linked count's one row, no alternative                                                                                                                         | None (`ec4cd4e`)                                                |
+| A word divided between two verses inside a paragraph: `<p>Roma <quote><l>horribile ulti-</l> <l>mosque Britannos</l></quote> est.</p>`                                                                                                                                | Two words and a hyphen, `ulti`, `-` and `mosque`, and no error from the checks                                                                                     | None (PerseusDL's canonical-latinLit `ef6463e8`)                |
+| A word divided at the end of the edition's last verse: `<l n="2">horribile ulti-</l>` with nothing after it                                                                                                                                                           | With its expansion, a bare `IndexError` that names no place in the edition                                                                                         | None (PerseusDL's canonical-latinLit `ef6463e8`)                |
+| A capital on a common word right after the rest of a divided word: `<l n="1">horribile ulti-</l> <l n="2">mosque Levis est.</l>`                                                                                                                                      | State 0, like a verse's first word, where `Levis` gets 2 after a whole `ultimosque`                                                                                | None (PerseusDL's canonical-latinLit `ef6463e8`)                |
+| A divided word whose rest has its start's letters, with other macrons: `<l n="1">de-</l> <l n="2">de</l>` for `dēde`                                                                                                                                                  | The start's macrons for the rest too, `dē`                                                                                                                         | None (PerseusDL's canonical-latinLit `ef6463e8`)                |
 
 ## Prerequisites
 

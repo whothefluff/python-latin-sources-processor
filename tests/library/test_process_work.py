@@ -1315,8 +1315,8 @@ def _not_one_that_could_be_either(idx: int) -> str:
     ({**_IDUS_AUT_VERBA_CLASSES, 7: 1}, _IDUS_AUT_VERBA_EXPANSIONS, [_could_be_either("Non", 7, ", not 1")]),
     (_IDUS_AUT_VERBA_CLASSES, {**_IDUS_AUT_VERBA_EXPANSIONS, 7: 'nōn'},
      [" 1.1.1: Non (idx 7) has the expansion 'nōn', but only a word printed short takes one: the two words of a "
-      "contraction, as the locutu and the s of locutu's (locutus es), and a word that starts with a tagged numeral, "
-      "as cvirali (centumvirali)"]),
+      "contraction (the locutu and the s of locutu's, locutus es), a word that starts with a tagged numeral (cvirali, "
+      "centumvirali), and the start of a word divided between two verses (the ulti- of ultimosque)"]),
 ], ids=["without the class of each token that could be either", "with a class for a word and one for a period",
         "with None for a class", "with a string for a class", "with 0 for a class", "with 1 for a class",
         "with an expansion for a word"])
@@ -1669,8 +1669,8 @@ def test_a_contraction_without_its_expansions_is_one_problem_that_gives_the_edit
 @pytest.mark.parametrize("expansions, problem", [
     ({**_CONTRACTA_WORK.expansions, 3: 'atque'},
      "1.1.1: et (idx 3) has the expansion 'atque', but only a word printed short takes one: the two words of a "
-     "contraction, as the locutu and the s of locutu's (locutus es), and a word that starts with a tagged numeral, as "
-     "cvirali (centumvirali)"),
+     "contraction (the locutu and the s of locutu's, locutus es), a word that starts with a tagged numeral (cvirali, "
+     "centumvirali), and the start of a word divided between two verses (the ulti- of ultimosque)"),
     ({**_CONTRACTA_WORK.expansions, 4: 'nam'},
      "1.1.1: iam's (idx 4) has the expansions 'nam' and 'es', but the first must start with the letters of 'iam', and "
      "the second must be es"),
@@ -1688,6 +1688,87 @@ def test_the_s_of_a_contraction_that_the_edition_doesnt_expand_can_be_es_in_eith
 
     contents = pd.read_csv(tmp_path / "work_contents.csv", dtype={"word": str}, keep_default_na=False)
     assert contents["expansion"].tolist()[4:7] == ["jam", "", "Es"]
+
+
+_DIVISA = """<TEI xmlns="http://www.tei-c.org/ns/1.0">
+  <teiHeader><fileDesc><titleStmt><title xml:lang="lat">Divisa</title><author>Fictor</author></titleStmt>
+  </fileDesc></teiHeader>
+  <text><body><div type="edition"><div type="textpart" subtype="book" n="1"><div type="textpart" subtype="poem" n="1">
+    <l n="1">et levis ulti-</l>
+    <l n="2">mosque levis ad-</l>
+    <l n="3">iacere.</l>
+  </div></div></div></body></text>
+</TEI>"""
+_DIVISA_WORK = _CARMEN_WORK._replace(expansions={2: 'ultimōsque', 6: 'adjacēre'})
+_DIVISA_ANALYSES = {**_CARMEN_ANALYSES, "mosque": _entry("mos", "mos")}
+
+
+def _process_divisa(monkeypatch, output_dir, xml=_DIVISA, work=_DIVISA_WORK):
+    _morpheus(monkeypatch, _DIVISA_ANALYSES)
+    _macronizer_echoes(monkeypatch)
+    process_work.process_verse(xml, output_dir, work)
+
+
+def test_a_word_divided_between_two_verses_counts_once_and_its_rest_keeps_its_verse_letters_and_macrons(
+        monkeypatch, tmp_path):
+    _process_divisa(monkeypatch, tmp_path)
+    process_work.validate_csv_files(_DIVISA, tmp_path, _DIVISA_WORK)
+
+    contents = pd.read_csv(tmp_path / "work_contents.csv", dtype={"word": str}, keep_default_na=False)
+    assert contents[["word", "sourceReference", "tokenType", "properNounState", "wordIdx", "enclitic", "expansion"]
+                    ].values.tolist() == [
+        ["et", "1.1.1", 1, "0", "0", "", ""], ["levis", "1.1.1", 1, "0", "1", "", ""],
+        ["ulti", "1.1.1", 1, "0", "2", "", "ultimōsque"], ["-", "1.1.1", 4, "", "", "", ""],
+        ["mosque", "1.1.2", 6, "", "", "", ""], ["levis", "1.1.2", 1, "0", "3", "", ""],
+        ["ad", "1.1.2", 1, "0", "4", "", "adjacēre"], ["-", "1.1.2", 4, "", "", "", ""],
+        ["iacere", "1.1.3", 6, "", "", "", ""], [".", "1.1.3", 4, "", "", "", ""]]
+    assert _rows(tmp_path / "work_macronizations.csv", "workId") == [
+        (2, "ulti", 0), (4, "mōsque", 0), (6, "ad", 0), (8, "iacēre", 0)]
+
+
+@pytest.mark.parametrize("expansions, problems", [
+    ({6: 'adjacēre'},
+     ["1.1.1: ulti- (idx 2) ends its verse, so it needs its whole word in the configuration's expansions, ultimōsque "
+      "for ulti- and mosque, unless its hyphen stands for a dash, which can only be the edition's mistake"]),
+    ({2: 'ultimōs', 6: 'adjacēre'},
+     ["1.1.1: ulti- (idx 2) has the expansion 'ultimōs', but it must have the letters of 'ulti' and of 'mosque', the "
+      "start of the next verse"]),
+    ({2: 'ultimōsque', 6: 'adjacēre', 5: 'levisque'},
+     ["1.1.2: levis (idx 5) has the expansion 'levisque', but only a word printed short takes one: the two words of a "
+      "contraction (the locutu and the s of locutu's, locutus es), a word that starts with a tagged numeral (cvirali, "
+      "centumvirali), and the start of a word divided between two verses (the ulti- of ultimosque)"]),
+], ids=["without its expansion", "with an expansion of other letters", "with one for a word that isn't divided"])
+def test_a_word_divided_between_two_verses_needs_an_expansion_of_its_two_parts_before_macronizing(
+        monkeypatch, tmp_path, expansions, problems):
+    _morpheus(monkeypatch, _DIVISA_ANALYSES)
+    asked = _macronizer_echoes(monkeypatch)
+
+    with pytest.raises(ValueError) as raised:
+        process_work.process_verse(_DIVISA, tmp_path, _DIVISA_WORK._replace(expansions=expansions))
+
+    assert str(raised.value).splitlines()[1:] == [
+        f"    urn:cts:latinLit:fict001.fict001.fict-lat1 {problem}" for problem in problems]
+    assert asked == []
+
+
+@pytest.mark.parametrize("end_of_the_verse", ["ulti -", "ulti-,"], ids=["after a space", "before a sign"])
+def test_a_hyphen_that_ends_a_verse_after_a_space_or_before_a_sign_divides_no_word(
+        monkeypatch, tmp_path, end_of_the_verse):
+    _process_divisa(monkeypatch, tmp_path, xml=_DIVISA.replace("ulti-", end_of_the_verse).replace("ad-", "ad"),
+                    work=_CARMEN_WORK)
+
+    contents = pd.read_csv(tmp_path / "work_contents.csv", dtype={"word": str}, keep_default_na=False)
+    assert contents.loc[contents["word"] == "mosque", "tokenType"].tolist() == [1]
+
+
+def test_validation_finds_the_rest_of_a_divided_word_without_its_macronization(monkeypatch, tmp_path):
+    _process_divisa(monkeypatch, tmp_path)
+    macronizations = pd.read_csv(tmp_path / "work_macronizations.csv")
+    macronizations[macronizations["idx"] != 4].to_csv(tmp_path / "work_macronizations.csv", index=False)
+
+    with pytest.raises(ValueError, match=re.escape(
+            "Found 1 words missing a macronization entry entirely. Examples: 'mosque' (idx 4)")):
+        process_work.validate_csv_files(_DIVISA, tmp_path, _DIVISA_WORK)
 
 
 _NOMEN = """<TEI xmlns="http://www.tei-c.org/ns/1.0">
@@ -3581,7 +3662,7 @@ def test_a_word_whose_own_macronization_comes_before_a_numeral_unambiguous_one_i
 def test_a_word_is_covered_by_the_unambiguous_macronization_that_the_reader_looks_it_up_by(
         word, token_type, proper_noun_state, keys, errors):
     contents = pd.DataFrame({"workId": ["w"], "idx": [0], "word": [word], "tokenType": [int(token_type)],
-                             "properNounState": pd.array([proper_noun_state], dtype="Int64")})
+                             "properNounState": pd.array([proper_noun_state], dtype="Int64"), "expansion": [None]})
     found = []
 
     process_work.check_macronization_coverage(
