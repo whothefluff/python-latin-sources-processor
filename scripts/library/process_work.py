@@ -101,6 +101,7 @@ class WorkConfiguration(NamedTuple):
     """The settings of a work's processing that depend on its edition: its URN, how it cites its text, the letters that
     it prints, the corrections that its tokens need, and its author's abbreviations, about texts and image"""
     edition_urn: str
+    work_name: str
     cited_division_subtypes: Tuple[str, ...]
     types_by_n: Dict[str, str]
     division_types_by_subtype_used_for_another_kind: Dict[str, str]
@@ -1903,7 +1904,7 @@ def _raise_for_problems(problems: List[str]):
 
 def process_verse(xml_string, output_dir, work: WorkConfiguration):
     root = ET.fromstring(xml_string)
-    namespaces = {'tei': TEI_NAMESPACE, 'xml': 'http://www.w3.org/XML/1998/namespace'}
+    namespaces = {'tei': TEI_NAMESPACE}
 
     works_data = []
     authors_data = []
@@ -1917,11 +1918,9 @@ def process_verse(xml_string, output_dir, work: WorkConfiguration):
     if edition_n is not None and edition_n != work.edition_urn:
         raise ValueError(f"The edition is {edition_n}, but its configuration says {work.edition_urn}.")
     work_id, author_id = ids_of(work.edition_urn)
-    title_element = root.find('.//tei:title[@xml:lang="lat"]', namespaces)
-    work_name = title_element.text if title_element is not None and title_element.text else 'Unknown Title'
-    work_data = get_work_data(work_id, work_name, work)
+    work_data = get_work_data(work_id, work)
     works_data.append(work_data)
-    print(f'Work: {work_id}, {work_name}')
+    print(f'Work: {work_id}, {work.work_name}')
 
     author_element = root.find('.//tei:author', namespaces)
     author_name = author_element.text if author_element is not None and author_element.text else 'Unknown Author'
@@ -2167,10 +2166,10 @@ def process_verse(xml_string, output_dir, work: WorkConfiguration):
     unambiguous_macronizations_df.to_csv(os.path.join(output_dir, 'unambiguous_macronizations.csv'), index=False)
 
 
-def get_work_data(work_id, work_name, work: WorkConfiguration):
+def get_work_data(work_id, work: WorkConfiguration):
     with open(work.work_about_file, 'r', encoding='utf-8') as about:
         about_text = about.read()
-    work_data = [work_id, work_name, about_text, *work.letter_convention]
+    work_data = [work_id, work.work_name, about_text, *work.letter_convention]
     return work_data
 
 

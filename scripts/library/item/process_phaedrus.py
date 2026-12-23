@@ -50,6 +50,7 @@ def project_root( ):
 # noinspection SpellCheckingInspection
 PHAEDRUS = WorkConfiguration(
     edition_urn='urn:cts:latinLit:phi0975.phi001.perseus-lat2',
+    work_name='Fabulae Aesopiae',
     cited_division_subtypes=('book', 'poem'),
     types_by_n={'prologus': 'PROL', 'epilogus': 'EPIL'},
     division_types_by_subtype_used_for_another_kind={},

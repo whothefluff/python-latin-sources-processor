@@ -19,7 +19,7 @@ _CARMEN_FILES = Path(__file__).parent / 'fixtures' / 'carmen'
 # u and v apart, i for both i and j
 _CARMEN_LETTERS = LetterConvention(uv_lowercase="uv", uv_capitals="UV", ij_lowercase="i", ij_capitals="I")
 _CARMEN_WORK = process_work.WorkConfiguration(
-    edition_urn='urn:cts:latinLit:fict001.fict001.fict-lat1',
+    edition_urn='urn:cts:latinLit:fict001.fict001.fict-lat1', work_name='Carmen Fictoris',
     cited_division_subtypes=('book', 'poem'), types_by_n={}, division_types_by_subtype_used_for_another_kind={},
     letter_convention=_CARMEN_LETTERS, spellings_beyond_the_letter_convention_by_printed_word={},
     is_a_numeral_by_idx_of_the_token_that_could_be_a_word={},
@@ -5134,10 +5134,10 @@ def test_a_work_that_passes_validation_is_published(monkeypatch, tmp_path):
         (0, "Levis", 0), (2, "levis", 0), (6, "lēvis", 0), (8, "levis", 2), (10, "jacēre", 0), (12, "jacere", 0)]
 
 
-def test_a_work_gets_the_letters_corrections_author_and_about_texts_of_its_configuration(monkeypatch, tmp_path):
+def test_a_work_gets_the_name_letters_corrections_author_and_about_texts_of_its_configuration(monkeypatch, tmp_path):
     _process_carmen(monkeypatch, tmp_path, work=_CARMEN_WORK._replace(proper_noun_overrides={0: ProperNounState.YES}))
 
-    assert _rows(tmp_path / "works.csv", "id") == [("Carmen", "An invented work.", "uv", "UV", "i", "I")]
+    assert _rows(tmp_path / "works.csv", "id") == [("Carmen Fictoris", "An invented work.", "uv", "UV", "i", "I")]
     assert _rows(tmp_path / "authors.csv", "id") == [("Fictor", "An invented poet.", "Zml4dHVyZQ==")]
     assert _rows(tmp_path / "author_abbreviations.csv", "authorId") == [(0, "Fict.")]
     assert pd.read_csv(tmp_path / "work_contents.csv")["properNounState"][0] == ProperNounState.YES
