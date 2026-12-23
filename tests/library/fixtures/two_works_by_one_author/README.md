@@ -19,12 +19,20 @@ and the `'` between them is punctuation.
 Carmina Prima's third verse, `Idibus illi est XXXX.`, has a date, `Idibus`, under a `DATE` row of `-0065`:
 the only row of its supplementary file,
 so a reader that guesses the type of its `val` column takes `-0065` for a number.
-`Idibus` is Carmina Prima's one Roman day too, the Ides of no month, in its `work_content_roman_days.csv`,
-and Carmina Altera's file has its header alone.
+`Idibus` is Carmina Prima's one Roman day too, the Ides of no month, in its `work_content_roman_days.csv`.
 The verse is certain of `illi` as illī,
 and its numeral `XXXX` has four masks of four values, italic 1, bold 3, overline 7 and box 15,
 so that a swap of two of their columns changes the row.
 Poem 10a's third verse, `Auamma illi.`, is Punic under a `LANG` row of `xpu-Latn`,
 so its `illi` is a token of type 6, with none of the Latin `illi`'s macrons.
+
+Poem 10a's fourth verse, `Tertium vel pridie Kalendas Apriles est.`, has Carmina Altera's Roman days, 30 and 31 March:
+two alternatives over the same tokens, so only `position` tells their rows' keys apart.
+Each counts back from the Kalends of April, so its `referenceMonth` is 4 and its `month` 3,
+and only one of its two booleans, `isAnAlternative`, is `True`,
+so that a swap of its two months or of its two booleans changes the row.
+Morpheus knows `tertium` and `kalendas` both capitalized and in lowercase,
+so each has two keys in `unambiguous_macronizations.csv`,
+and `Tertium`, at the start of its verse, has the state 2.
 
 Once the aggregate merges them, its output is also the reader's import fixture.
