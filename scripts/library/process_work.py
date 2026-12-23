@@ -2592,11 +2592,11 @@ def _elements_outside_notes_and_datelines(element: ET.Element) -> Iterator[ET.El
 
 
 def _is_a_greeting(element: ET.Element) -> bool:
-    return element.tag == f'{_TEI}seg' and element.get('rend') == 'salute'
+    return element.tag == f'{_TEI}seg' and 'salute' in (element.get('rend'), element.get('type'))
 
 
 def _is_a_dateline(element: ET.Element) -> bool:
-    return element.tag == f'{_TEI}seg' and element.get('rend') == 'dateline'
+    return element.tag == f'{_TEI}seg' and 'dateline' in (element.get('rend'), element.get('type'))
 
 
 def _is_a_section_segment(element: ET.Element) -> bool:

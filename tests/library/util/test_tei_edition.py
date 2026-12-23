@@ -2488,10 +2488,10 @@ def test_each_word_of_a_quote_s_or_a_q_s_closed_list_is_read(quotation):
 
 
 def test_a_letter_s_greeting_is_its_title_and_its_dateline_a_note_with_the_when_of_its_date():
-    edition = _edition(_book('4', _letter('1', '<label rend="opener"> <seg rend="dateline">Scr. in Laterio aut '
-                                               '<placeName>Arcano Q. Ciceronis</placeName> circ. Non. Apr. a. '
-                                               '<date when="-0049">705 (49)</date>.</seg> <seg rend="salute">M. '
-                                               'CICERO S. D. SER. SVLPICIO.</seg></label>'
+    edition = _edition(_book('4', _letter('1', '<label type="opener" rend="align(center)"> <seg type="dateline">Scr. '
+                                               'in Laterio aut <placeName>Arcano Q. Ciceronis</placeName> circ. Non. '
+                                               'Apr. a. <date when="-0049">705 (49)</date>.</seg> <seg type="salute">'
+                                               'M. CICERO S. D. SER. SVLPICIO.</seg></label>'
                                                + _section('1', '<p>Cum ego.</p>'))
                                   + _letter('2', '<label rend="opener"> <seg rend="dateline">Scr. in Formiano '
                                                  '<date>v K. Apr.</date> a. 705 (49).</seg> <seg rend="salute">CICERO '
@@ -2539,14 +2539,18 @@ def test_a_letter_reads_its_lost_passage_and_note_and_leaves_out_its_milestone_l
 def test_an_opener_inside_a_paragraph_is_its_text_with_its_greeting_and_the_place_where_it_ends():
     edition = _edition(_section('3', '<p n="1"><label n="opener"><add>Theodosius Ausonio salutem.</add></label> Amor '
                                      'meus.</p><p>Misit: <quote rend="single"><label rend="opener"> <seg '
-                                     'rend="salute">CAESAR OPPIO salutem</seg> </label> veni.</quote></p>'))
+                                     'rend="salute">CAESAR OPPIO salutem</seg> </label> veni.</quote></p>'
+                                     '<p><label type="opener"><seg type="salute">CICERO PLANCO salutem</seg></label> '
+                                     'vidi.</p>'))
 
     assert read_edition(edition, _SECTIONS, {}, {}) == (
         Division('SECT', '3', (_paragraph('3', 'Theodosius Ausonio salutem. Amor meus.',
                                           marks=(EditorialMark('addition', 0, 0, 27),),
                                           ends_of_openers=(EndOfAnOpener(0, 27),)),
                                _paragraph('3', 'Misit:  CAESAR OPPIO salutem  veni.',
-                                          ends_of_openers=(EndOfAnOpener(0, 29),))), ()),)
+                                          ends_of_openers=(EndOfAnOpener(0, 29),)),
+                               _paragraph('3', 'CICERO PLANCO salutem vidi.',
+                                          ends_of_openers=(EndOfAnOpener(0, 21),))), ()),)
 
 
 @pytest.mark.parametrize("body, cited, error", [
@@ -2581,13 +2585,10 @@ def test_an_opener_inside_a_paragraph_is_its_text_with_its_greeting_and_the_plac
      "for."),
     (_section('1', '<label type="opener">Item eiusdem ad eundem</label><p>Postulas.</p>'), _SECTIONS,
      "the edition > section 1 holds <label>, which isn't read in a section."),
-    (_section('1', '<p>Postulas: <label type="opener">Item eiusdem ad eundem</label> Ego.</p>'), _SECTIONS,
-     "the edition > section 1 > p holds <label>, which isn't read there."),
 ], ids=["an opener's greeting in an emph", "an opener's text outside its greeting and its dateline",
         "a label in a letter that isn't its opener", "a greeting after a heading", "a heading after a greeting",
         "an opener after the letter's text", "a dateline inside a paragraph", "a greeting outside an opener",
-        "an opener inside a verse", "an opener straight in the edition", "an opener straight in a section",
-        "a label of the type opener inside a paragraph"])
+        "an opener inside a verse", "an opener straight in the edition", "an opener straight in a section"])
 def test_an_opener_outside_a_letter_s_parts_and_outside_a_paragraph_s_text_or_with_other_parts_raises(body, cited,
                                                                                                          error):
     with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):

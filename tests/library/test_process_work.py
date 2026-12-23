@@ -3484,13 +3484,15 @@ def test_a_link_to_a_day_of_another_letter_is_a_problem_of_the_configuration(mon
         "which isn't the first token of a day before it in its letter"]
 
 
+@pytest.mark.parametrize("epistulae", [_EPISTULAE, _EPISTULAE.replace('rend="', 'type="')],
+                         ids=["by their rend", "by their type"])
 def test_a_letter_s_greeting_is_its_title_its_dateline_a_note_with_a_date_over_it_and_the_letter_starts_a_sentence(
-        monkeypatch, tmp_path):
+        monkeypatch, tmp_path, epistulae):
     _morpheus(monkeypatch, {})
     _macronizer_echoes(monkeypatch)
 
-    process_work.process_verse(_EPISTULAE, tmp_path, _EPISTULAE_WORK)
-    process_work.validate_csv_files(_EPISTULAE, tmp_path, _EPISTULAE_WORK)
+    process_work.process_verse(epistulae, tmp_path, _EPISTULAE_WORK)
+    process_work.validate_csv_files(epistulae, tmp_path, _EPISTULAE_WORK)
 
     assert _subdivision_rows(tmp_path) == [
         ("BOOK", 0, None, 0, 7, "1"), ("LETT", 0, "BOOK", 0, 4, "1"), ("TITL", 0, "LETT", 0, 2, None),
@@ -3504,13 +3506,15 @@ def test_a_letter_s_greeting_is_its_title_its_dateline_a_note_with_a_date_over_i
         ("Cicero", 0), ("Attico", 0), ("salutem", 0), ("Ita", 1), ("est", 1), ("Roma", 2), ("est", 2), (".", 2)]
 
 
-def test_a_lost_passage_in_a_dateline_is_nothing_in_its_note_and_no_token(monkeypatch, tmp_path):
+@pytest.mark.parametrize("attribute", ["rend", "type"])
+def test_a_lost_passage_in_a_dateline_is_nothing_in_its_note_and_no_token(monkeypatch, tmp_path, attribute):
     _morpheus(monkeypatch, {})
     _macronizer_echoes(monkeypatch)
-    xml = _carmina('<div type="textpart" subtype="letter" n="9">\n<label rend="opener">\n<seg rend="dateline">Scr. '
-                   'Romae. in. Quint., <gap reason="lost" rend=" . . . "/> , ut videtur a. <date when="-0043">711 '
-                   '(43)</date>.</seg>\n<seg rend="salute">Cicero Bruto salutem</seg> </label>\n<div type="textpart" '
-                   'subtype="section" n="1">\n<p rend="align(indent)"> fungerer eo officio.</p></div></div>')
+    xml = _carmina(f'<div type="textpart" subtype="letter" n="9">\n<label {attribute}="opener">\n'
+                   f'<seg {attribute}="dateline">Scr. Romae. in. Quint., <gap reason="lost" rend=" . . . "/> , ut '
+                   f'videtur a. <date when="-0043">711 (43)</date>.</seg>\n<seg {attribute}="salute">Cicero Bruto '
+                   'salutem</seg> </label>\n<div type="textpart" subtype="section" n="1">\n'
+                   '<p rend="align(indent)"> fungerer eo officio.</p></div></div>')
 
     process_work.process_verse(xml, tmp_path, _EPISTULAE_WORK)
     process_work.validate_csv_files(xml, tmp_path, _EPISTULAE_WORK)

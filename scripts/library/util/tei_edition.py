@@ -112,8 +112,6 @@ _LEFT_OUT_TAGS = ('pb', 'space')
 _READ_IN_ANY_LANGUAGE_TAGS = ('head', 'note')
 _LABEL_TAGS = ('label',)
 _SEGMENT_TAGS = ('seg',)
-_GREETING_REND = 'salute'
-_DATELINE_REND = 'dateline'
 _INLINE_TAGS = (*_READ_AS_TEXT_TAGS, *_QUOTATION_TAGS, *_READ_EACH_IN_ITS_OWN_WAY_TAGS, *_LEFT_OUT_TAGS, *_LABEL_TAGS)
 _INLINE_TAGS_OF_A_PARAGRAPH = (*_INLINE_TAGS, *_BLOCK_INSIDE_A_PARAGRAPH_TYPES_BY_TAG)
 _INLINE_TAGS_BY_TYPE_OF_A_BLOCK_INSIDE_A_PARAGRAPH = {'VERS': _INLINE_TAGS,
@@ -1777,15 +1775,15 @@ def _is_a_label_of_another_numbering(label: ET.Element) -> bool:
 
 
 def _is_an_opener(element: ET.Element) -> bool:
-    return _tag(element) in _LABEL_TAGS and 'opener' in (element.get('rend'), element.get('n'))
+    return _tag(element) in _LABEL_TAGS and 'opener' in (element.get('rend'), element.get('type'), element.get('n'))
 
 
 def _is_a_greeting(element: ET.Element) -> bool:
-    return _tag(element) in _SEGMENT_TAGS and element.get('rend') == _GREETING_REND
+    return _tag(element) in _SEGMENT_TAGS and 'salute' in (element.get('rend'), element.get('type'))
 
 
 def _is_a_dateline(element: ET.Element) -> bool:
-    return _tag(element) in _SEGMENT_TAGS and element.get('rend') == _DATELINE_REND
+    return _tag(element) in _SEGMENT_TAGS and 'dateline' in (element.get('rend'), element.get('type'))
 
 
 def _is_a_section_segment(element: ET.Element) -> bool:

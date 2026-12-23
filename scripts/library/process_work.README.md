@@ -222,7 +222,9 @@ The script performs the following key functions:
     and its dateline (`<seg rend="dateline">`), where and when the editor dates the letter:
     a supplementary note over the letter, with nothing for a lost passage in it,
     and a `DATE` row over the letter for the `when` of each date in it.
-    An opener inside a paragraph, by its `rend` or its `n`, is the paragraph's text, with its greeting,
+    Each of the three goes by its `rend` or its `type`, and an opener by its `n` too:
+    Cicero's Ad familiares has `<label type="opener">`, `<seg type="salute">` and `<seg type="dateline">`.
+    An opener inside a paragraph is the paragraph's text, with its greeting,
     and one elsewhere raises, and so does a dateline inside a paragraph.
     Any other label raises too, but a speaker's in a paragraph,
     and the error for one without a type names the edition's fix: a type, or the element that it stands for.
