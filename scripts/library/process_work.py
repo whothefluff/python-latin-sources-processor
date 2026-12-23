@@ -95,6 +95,7 @@ TokenIdx = int
 EditionUrnOrNoneOutsideTheCorpus = str | None
 MonthTokenIdxOrNoneWhereTheTextNamesNone = TokenIdx | None
 ChosenDaysOrNoneWhereTheContextSettlesNone = str | None
+WordInTheEditionsLettersAndProperNounState = Tuple[str, ProperNounState | None]
 
 
 class WorkConfiguration(NamedTuple):
@@ -122,7 +123,7 @@ class WorkConfiguration(NamedTuple):
     unsettled_printed_marks: Dict[TokenIdx, UnsettledMark]
     quotations_inside_printed_marks_by_idx_of_the_opening_mark: Dict[TokenIdx, bool]
     notes_checked_against_the_page: List[NoteReferenceAndText]
-    proper_noun_overrides: Dict[TokenIdx, ProperNounState | None]
+    proper_noun_overrides: Dict[TokenIdx, WordInTheEditionsLettersAndProperNounState]
     author_abbreviations: Tuple[str, ...]
     work_about_file: str
     author_about_file: str
@@ -506,7 +507,8 @@ def _process_text_segments(
         elif t_type == TokenType.NUMERAL:
             context_dependent_state = ProperNounState.NO
 
-        context_dependent_state = work.proper_noun_overrides.get(fragment_index, context_dependent_state)
+        if fragment_index in work.proper_noun_overrides:
+            _, context_dependent_state = work.proper_noun_overrides[fragment_index]
 
         current_word_idx = None
         if t_type <= 3:
@@ -1956,6 +1958,11 @@ def process_verse(xml_string, output_dir, work: WorkConfiguration):
         f"{idx}, which isn't a numeral before a period"
         for idx in sorted(set(work.period_ends_the_sentence_by_idx_of_the_numeral_before_it)
                           - numbering.idxs_of_the_numerals_before_a_period))
+    problems.extend(
+        f"{work.edition_urn}: the configuration's proper_noun_overrides has idx {idx}, which isn't the word {word!r} "
+        f"in the edition's letters"
+        for idx, word in sorted({(idx, word) for idx, (word, _) in work.proper_noun_overrides.items()}
+                                - {(token[1], token[2]) for token in numbering.contents}))
     problems.extend(_problems_of_notes_checked_against_the_page(parts, work))
     # An unsettled token class can make a correct <date> look like an error in the edition
     _raise_for_problems(problems)

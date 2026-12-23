@@ -361,6 +361,11 @@ The script performs the following key functions:
     A numeral's period that ends no sentence ("Computes Sentence and Word Indices", below) does the same:
     `Pisoni` after `xii.` is a capital inside a sentence, and after `XII.` one after a capital.
     Numerals are forced to state 0.
+    The work's `proper_noun_overrides` set a token's state by hand,
+    each with the token's idx and its word in the edition's letters:
+    `iam` where `work_contents.csv` has `jam` ("Spells Consonants as `j` and `v`", below).
+    Another word at that idx is a problem of the configuration:
+    a word added to the edition, or taken out of it, moves the idx of every token after it.
 -   **Detects Enclitics**: During morphological analysis, the script detects fused enclitics
     (`-que`, `-ne`, `-ve`, `-ue`, `-dum`) by comparing Morpheus's returned surface forms against the full token.
     When the full token is absent from the surface forms but a stem + clitic decomposition matches,

@@ -5135,12 +5135,38 @@ def test_a_work_that_passes_validation_is_published(monkeypatch, tmp_path):
 
 
 def test_a_work_gets_the_name_letters_corrections_author_and_about_texts_of_its_configuration(monkeypatch, tmp_path):
-    _process_carmen(monkeypatch, tmp_path, work=_CARMEN_WORK._replace(proper_noun_overrides={0: ProperNounState.YES}))
+    _process_carmen(monkeypatch, tmp_path,
+                    work=_CARMEN_WORK._replace(proper_noun_overrides={0: ('Levis', ProperNounState.YES)}))
 
     assert _rows(tmp_path / "works.csv", "id") == [("Carmen Fictoris", "An invented work.", "uv", "UV", "i", "I")]
     assert _rows(tmp_path / "authors.csv", "id") == [("Fictor", "An invented poet.", "Zml4dHVyZQ==")]
     assert _rows(tmp_path / "author_abbreviations.csv", "authorId") == [(0, "Fict.")]
     assert pd.read_csv(tmp_path / "work_contents.csv")["properNounState"][0] == ProperNounState.YES
+
+
+def test_an_override_has_its_word_in_the_edition_s_letters_and_not_in_those_of_its_row(monkeypatch, tmp_path):
+    idx_of_iam = 13
+    _process_carmen(monkeypatch, tmp_path,
+                    work=_CARMEN_WORK._replace(proper_noun_overrides={idx_of_iam: ('iam', ProperNounState.YES)}))
+
+    row = pd.read_csv(tmp_path / "work_contents.csv").iloc[idx_of_iam]
+    assert (row["word"], row["properNounState"]) == ('jam', ProperNounState.YES)
+
+
+def test_an_override_whose_word_is_not_the_edition_s_at_its_idx_is_a_problem_of_the_configuration(
+        monkeypatch, tmp_path):
+    idx_of_levis_capitalized, idx_of_et, idx_of_levis, idx_of_iam, idx_after_the_last_token = 0, 1, 2, 13, 15
+    overrides = {idx_of_levis_capitalized: ('levis', ProperNounState.NO), idx_of_et: ('levis', ProperNounState.NO),
+                 idx_of_levis: ('levis', ProperNounState.NO), idx_of_iam: ('jam', ProperNounState.NO),
+                 idx_after_the_last_token: ('levis', ProperNounState.NO)}
+    with pytest.raises(ValueError) as raised:
+        _process_carmen(monkeypatch, tmp_path, work=_CARMEN_WORK._replace(proper_noun_overrides=overrides))
+
+    assert str(raised.value).splitlines()[1:] == [
+        f"    urn:cts:latinLit:fict001.fict001.fict-lat1: the configuration's proper_noun_overrides has idx {idx}, "
+        f"which isn't the word '{word}' in the edition's letters"
+        for idx, word in ((idx_of_levis_capitalized, 'levis'), (idx_of_et, 'levis'), (idx_of_iam, 'jam'),
+                          (idx_after_the_last_token, 'levis'))]
 
 
 # The ids of urn:cts:latinLit:fict001.fict001.fict-lat1 and of its textgroup, urn:cts:latinLit:fict001

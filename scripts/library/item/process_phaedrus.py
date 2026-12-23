@@ -1,7 +1,7 @@
 import os
 from typing import Dict
 
-from scripts.library.process_work import WorkConfiguration, publish_work
+from scripts.library.process_work import WordInTheEditionsLettersAndProperNounState, WorkConfiguration, publish_work
 from scripts.library.util.proper_noun import ProperNounState
 from scripts.library.util.spelling import LetterConvention
 from scripts.library.util.token_classification import TokenType
@@ -29,10 +29,10 @@ WORK_SPECIFIC_EXPANSIONS: Dict[int, str] = {
 # which L&S and Morpheus have only capitalized.
 # A personification (Sol, Religio, Dolus) needs none: a capital inside a sentence on a common word makes it either,
 # which finds the common word and keeps the capital
-WORK_SPECIFIC_PROPER_NOUN_OVERRIDES: Dict[int, ProperNounState | None] = {
-    7626: ProperNounState.YES, # 'tartareo' for 'Tartareo': the adjective Tartareus, which this edition prints lowercase for some reason
-    13903: ProperNounState.NO, # Terraneola is not found in L&S, but it's just from terra + -olus
-    13916: ProperNounState.NO, # terraneolam is not found in L&S, but it's just from terra + -olus
+WORK_SPECIFIC_PROPER_NOUN_OVERRIDES: Dict[int, WordInTheEditionsLettersAndProperNounState] = {
+    7626: ('tartareo', ProperNounState.YES), # 'tartareo' for 'Tartareo': the adjective Tartareus, which this edition prints lowercase for some reason
+    13903: ('Terraneola', ProperNounState.NO), # Terraneola is not found in L&S, but it's just from terra + -olus
+    13916: ('terraneolam', ProperNounState.NO), # terraneolam is not found in L&S, but it's just from terra + -olus
 }
 
 
