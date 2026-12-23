@@ -1595,15 +1595,15 @@ class _Numbering:
             idx = day.span.first_idx
             self.idxs_of_the_tokens_that_could_be_the_nones_or_the_ordinal.add(idx)
             answer = by_hand.get(idx)
-            if answer:
-                days.append(day)
-            # A truth test would mistake 0 or a missing class for the ordinal
-            elif answer is not False:
+            # A dict's annotation checks no value at run time, and a 1 or a 'False' would pass for the Nones
+            if not isinstance(answer, bool):
                 self.first_idxs_of_days_awaiting_an_answer.add(idx)
                 self.configuration_problems.append(
                     f"{self.work.edition_urn} {self.contents[idx][3]}: '{self.contents[idx][2]}' (idx {idx}) could be "
                     f"the Nones or the ordinal nonus, so is_a_day_by_idx_of_the_token_that_could_be_an_ordinal needs "
                     f"True for the Nones or False for the ordinal" + (f", not {answer!r}" if idx in by_hand else ""))
+            elif answer:
+                days.append(day)
         return days
 
     def problems_of_counts_checked_against_the_text(self, days: Sequence[Day]) -> List[str]:
