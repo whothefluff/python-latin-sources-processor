@@ -1275,6 +1275,13 @@ def test_the_heading_with_the_works_title_is_left_out_after_what_is_left_out_bet
     assert read_edition(edition, _LINES_ONLY, {}, {}) == (_verse('1', '1', 'Etsi me uario'),)
 
 
+def test_a_milestone_of_a_second_numbering_of_chapters_is_left_out():
+    edition = _edition(_section('42', '<milestone unit="alt_chapter" n="13"/><p>Iam de artificiis</p>'))
+
+    assert read_edition(edition, _SECTIONS, {}, {}) == (
+        Division('SECT', '42', (_paragraph('42', 'Iam de artificiis'),), ()),)
+
+
 def test_verses_straight_in_the_edition_are_cited_by_their_n():
     edition = _edition('<pb xml:id="p.103"/><l n="1"><milestone unit="alt" n="1"/>Tempus ad hoc</l><lb/>'
                        '<l n="2">omne fuit Musae</l>')

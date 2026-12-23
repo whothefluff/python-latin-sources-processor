@@ -58,8 +58,8 @@ _MILESTONE_UNITS_OF_A_PRINT_A_MANUSCRIPT_OR_PERSEUS = ('card', 'line', 'loebline
 _MILESTONE_UNITS_WHOSE_N_IS_A_NAME = ('tale', 'meter')
 #: Each numbers a work or a few, so it waits for their own steps
 _MILESTONE_UNITS_OF_A_SECOND_NUMBERING = ('paragraph', 'vulgate-letter', 'fragment', 'alt', 'alt_poem_line',
-                                          'chapter_alt', 'alt_line', 'alt_section', 'chapter2', 'alt_letter',
-                                          'oldbooknum', 'oldbook')
+                                          'chapter_alt', 'alt_chapter', 'alt_line', 'alt_section', 'chapter2',
+                                          'alt_letter', 'oldbooknum', 'oldbook')
 #: Suetonius's next life's book at the end of a life, an act B and a book of fragments
 _MILESTONE_UNITS_THAT_NUMBER_NO_UNIT_OF_THE_EDITION = ('Book', 'act', 'book')
 _MILESTONE_UNITS_LEFT_OUT = (*_MILESTONE_UNITS_OF_A_PRINT_A_MANUSCRIPT_OR_PERSEUS, *_MILESTONE_UNITS_WHOSE_N_IS_A_NAME,
