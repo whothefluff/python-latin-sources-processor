@@ -144,6 +144,7 @@ _DIGIT_WITH_THE_WORDS_AROUND_IT = re.compile(r'(?:\S+\s+)?\S*\d\S*(?:\s+\S+)?')
 _PRINTED_LINE_S_HYPHEN_BY_BLOCK_TYPE = {'PARA': re.compile(r'(?<=[^\W\d_])-'),
                                         'VERS': re.compile(r'(?<=[^\W\d_])-(?=\s*[^\W\d_])')}
 _WORD = re.compile(r'\w+')
+#: The printed Loeb of Ovid's Tristia and Ex Ponto leaves a lemma's words out with two dots as well as three
 _LEMMA_ELLIPSIS = re.compile(r'\.\s*\.')
 _SQUARE_BRACKETS_TAKEN_OUT = str.maketrans('', '', '[]')
 #: It stands for an elided vowel, so it's part of its word
