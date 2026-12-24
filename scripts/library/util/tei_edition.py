@@ -802,6 +802,8 @@ def _parts_and_notes(children: List[ET.Element], holder: str, where: str, cited:
 
     def read(child: ET.Element, child_in_a_code_switch: bool, child_in_greek: bool):
         tag = _tag(child)
+        # TEI allows a <gap> beside a division's verses, so the edition has no mistake to fix, and one read as a verse
+        # would need an n, absent from the page
         if tag == 'gap' or _is_a_lost_line(child):
             lost_passage = _lost_passage(child if tag == 'gap' else child[0], where)
             part_before = parts[-1] if parts else None
