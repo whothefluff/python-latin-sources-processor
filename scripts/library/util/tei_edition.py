@@ -29,7 +29,7 @@ _PARTS_BY_DIVISION_KIND: Dict[str, Tuple[str, ...]] = {
     'poem': ('head', 'div', 'l', 'lg', 'sp', 'p', 'gap', 'note', 'milestone', 'lb', 'pb'),
     'chapter': ('head', 'div', 'l', 'lg', 'p', 'quote', 'cit', 'gap', 'note', 'milestone', 'lb', 'pb', 'bibl'),
     'section': ('head', 'l', 'lg', 'p', 'quote', 'cit', 'gap', 'note', 'milestone', 'lb', 'pb'),
-    'act': ('head', 'div', 'note', 'milestone', 'lb', 'pb'),
+    'act': ('head', 'div'),
     'scene': ('head', 'stage', 'sp', 'l', 'gap', 'note', 'milestone', 'lb', 'pb'),
     'letter': ('head', 'label', 'div', 'l', 'lg', 'p', 'gap', 'note', 'milestone', 'lb', 'pb'),
     'speech': ('head', 'div'),

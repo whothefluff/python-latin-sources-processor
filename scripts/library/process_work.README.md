@@ -157,12 +157,15 @@ The script performs the following key functions:
     (`<hi rend="italics">ad</hi><hi rend="italics">Capuam</hi>`):
     the edition's mistake, fixed by one element or by a space between the two.
     So do two elements in capitals, or two in small capitals, though neither gets a mask.
-    A page break (`<pb>`) is left out wherever it is, so that a page that starts inside a word doesn't split it,
+    A page break (`<pb>`) is left out wherever a division or a block can hold one,
+    so that a page that starts inside a word doesn't split it,
     and so is the edition's title page, which its header gives:
     each heading and author's name (`<docAuthor>`) before the edition's first part.
     A line break between the parts of the edition or of a division, outside the old count by act and scene,
     is left out too,
     and so is a commentary beside the edition (`<div type="commentary">`), which isn't the work's.
+    The walker raises on a note, a milestone, a line break or a page break straight in an act or an oration,
+    which hold a heading and their divisions alone.
     A printed volume straight in the edition (`<div subtype="part">`) is nothing of the work's,
     and its divisions are read as the edition's: the edition cites them straight through it.
     An abbreviation with its expansion, `<choice><abbr>locutu's</abbr><expan>locutu<ex>s e</ex>s</expan></choice>`,

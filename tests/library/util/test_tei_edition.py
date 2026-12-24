@@ -2771,6 +2771,18 @@ def test_a_stage_direction_after_its_scene_s_text_or_title_or_in_an_act_or_a_spe
         read_edition(_edition(body), _LINES_ONLY, {}, {})
 
 
+@pytest.mark.parametrize("part, error", [
+    ('<note>Desunt cetera.</note>', "the edition > act 1 holds <note>, which isn't read in an act."),
+    ('<milestone unit="card" n="1"/>', "the edition > act 1 holds <milestone>, which isn't read in an act."),
+    ('<lb/>', "the edition > act 1 holds <lb>, which isn't read in an act."),
+    ('<pb n="p.2"/>', "the edition > act 1 holds <pb>, which isn't read in an act."),
+], ids=["a note", "a milestone", "a line break", "a page break"])
+def test_a_note_a_milestone_a_line_break_or_a_page_break_in_an_act_raises(part, error):
+    with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
+        read_edition(_edition(_act('1', '<head>ACTVS I</head>' + part + _scene('1', '<l n="28">Vos.</l>'))),
+                     _LINES_ONLY, {}, {})
+
+
 def test_a_speaker_s_label_in_a_paragraph_is_the_title_of_a_speech_of_the_words_after_it_up_to_the_next_label():
     edition = _edition(_section('62', '<p>Et Scipio: Tum magis adsentiare, Laeli. <label type="speaker">L.</label> '
                                       'Quaenam ista sunt? <label type="speaker">S.</label> Tum ille: Videsne?</p>'))
