@@ -197,6 +197,17 @@ def test_the_aggregate_keeps_the_roman_days_of_one_work_when_the_other_has_none(
 
 
 @pytest.mark.parametrize('runs', list(AGGREGATION_RUNS.values()), ids=list(AGGREGATION_RUNS))
+def test_the_aggregate_keeps_the_abbreviations_of_one_work_when_the_other_has_none(tmp_path, runs):
+    works = _copy_of_both_works(tmp_path)
+    file_name = 'work_abbreviations.csv'
+    _add_rows(works / 'carmina_prima' / file_name, [(CARMINA_PRIMA_ID, 0, 'C. Pr.'), (CARMINA_PRIMA_ID, 1, 'Prim.')])
+
+    _aggregate_in_turn(works, runs, tmp_path / 'aggregate')
+
+    assert _rows(_read(tmp_path / 'aggregate', file_name)) == _rows(_read(works / 'carmina_prima', file_name))
+
+
+@pytest.mark.parametrize('runs', list(AGGREGATION_RUNS.values()), ids=list(AGGREGATION_RUNS))
 def test_a_word_that_the_reader_would_look_up_under_a_numeral_gets_its_own_macronization(tmp_path, runs):
     # Carmina Prima is certain of i as ī ("go!") and has it capitalized mid-sentence, which the reader looks up as I
     # before i. Carmina Altera has the numeral I, unambiguous as I.

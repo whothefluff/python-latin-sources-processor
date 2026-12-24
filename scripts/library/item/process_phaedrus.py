@@ -73,6 +73,7 @@ PHAEDRUS = WorkConfiguration(
     notes_checked_against_the_page=[],
     proper_noun_overrides=WORK_SPECIFIC_PROPER_NOUN_OVERRIDES,
     author_abbreviations=('Phaedr.', 'Phaed.'),
+    work_abbreviations=(),
     work_about_file=asset_path('about_phi0975_phi001.txt'),
     author_about_file=asset_path('about.txt'),
     author_image_file=asset_path('expanded.webp'),

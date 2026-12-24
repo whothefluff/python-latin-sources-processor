@@ -101,7 +101,7 @@ WordInTheEditionsLettersAndProperNounState = Tuple[str, ProperNounState | None]
 
 class WorkConfiguration(NamedTuple):
     """The settings of a work's processing that depend on its edition: its URN, how it cites its text, the letters that
-    it prints, the corrections that its tokens need, and its author's abbreviations, about texts and image"""
+    it prints, its tokens' corrections, the work's and author's abbreviations and about texts, and the author's image"""
     edition_urn: str
     work_name: str
     author_name: str
@@ -127,6 +127,7 @@ class WorkConfiguration(NamedTuple):
     notes_checked_against_the_page: List[NoteReferenceAndText]
     proper_noun_overrides: Dict[TokenIdx, WordInTheEditionsLettersAndProperNounState]
     author_abbreviations: Tuple[str, ...]
+    work_abbreviations: Tuple[str, ...]
     work_about_file: str
     author_about_file: str
     author_image_file: str
@@ -1966,6 +1967,8 @@ def process_verse(xml_string, output_dir, work: WorkConfiguration):
     # Adding standard abbreviations for the author
     author_abbreviations_data.extend([author_id, i, abbreviation]
                                      for i, abbreviation in enumerate(work.author_abbreviations))
+    work_abbreviations_data.extend([work_id, i, abbreviation]
+                                   for i, abbreviation in enumerate(work.work_abbreviations))
 
     # Linking author to work
     authors_and_works_data.append([author_id, work_id])

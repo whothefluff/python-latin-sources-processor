@@ -4,7 +4,7 @@ This module processes the TEI XML source text of a work.
 What is specific to the work's edition is in the work's own script in `scripts/library/item/`,
 which runs this module with it:
 the work's name, its author's, its edition's CTS URN, the letters that the edition prints,
-the corrections that its tokens need, its author's abbreviations, and its about and image files.
+the corrections that its tokens need, its own abbreviations and its author's, and its about and image files.
 Neither name is the header's:
 some headers have no Latin title, and others only the printed book's, such as `Vitae` for each of Nepos's lives,
 and an author's name there can start with his praenomen, such as `T. Maccius Plautus`,

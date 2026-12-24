@@ -33,7 +33,7 @@ _CARMEN_WORK = process_work.WorkConfiguration(
     macronizations_of_words_printed_short={}, cited_edition_urns_by_idx_of_the_title_s_first_token={},
     unsettled_printed_marks={}, quotations_inside_printed_marks_by_idx_of_the_opening_mark={},
     notes_checked_against_the_page=[], proper_noun_overrides={},
-    author_abbreviations=('Fict.',),
+    author_abbreviations=('Fict.',), work_abbreviations=('Carm.', 'C. F.'),
     work_about_file=str(_CARMEN_FILES / 'work_about.txt'), author_about_file=str(_CARMEN_FILES / 'author_about.txt'),
     author_image_file=str(_CARMEN_FILES / 'author_image.bin'))
 
@@ -5219,13 +5219,15 @@ def test_a_work_that_passes_validation_is_published(monkeypatch, tmp_path):
         (0, "Levis", 0), (2, "levis", 0), (6, "lēvis", 0), (8, "levis", 2), (10, "jacēre", 0), (12, "jacere", 0)]
 
 
-def test_a_work_gets_the_name_letters_corrections_author_and_about_texts_of_its_configuration(monkeypatch, tmp_path):
+def test_a_work_gets_the_name_letters_corrections_abbreviations_author_and_about_texts_of_its_configuration(
+        monkeypatch, tmp_path):
     _process_carmen(monkeypatch, tmp_path,
                     work=_CARMEN_WORK._replace(proper_noun_overrides={0: ('Levis', ProperNounState.YES)}))
 
     assert _rows(tmp_path / "works.csv", "id") == [("Carmen Fictoris", "An invented work.", "uv", "UV", "i", "I")]
     assert _rows(tmp_path / "authors.csv", "id") == [("Fictor Novus", "An invented poet.", "Zml4dHVyZQ==")]
     assert _rows(tmp_path / "author_abbreviations.csv", "authorId") == [(0, "Fict.")]
+    assert _rows(tmp_path / "work_abbreviations.csv", "workId") == [(0, "Carm."), (1, "C. F.")]
     assert pd.read_csv(tmp_path / "work_contents.csv")["properNounState"][0] == ProperNounState.YES
 
 
@@ -5263,6 +5265,7 @@ def test_a_work_its_author_and_its_subdivisions_get_the_ids_of_its_edition_urn(c
     assert pd.read_csv(carmen / "works.csv")["id"].tolist() == [_CARMEN_ID]
     assert pd.read_csv(carmen / "authors.csv")["id"].tolist() == [_FICTOR_ID]
     assert pd.read_csv(carmen / "authors_and_works.csv").values.tolist() == [[_FICTOR_ID, _CARMEN_ID]]
+    assert set(pd.read_csv(carmen / "work_abbreviations.csv")["workId"]) == {_CARMEN_ID}
     assert set(pd.read_csv(carmen / "work_contents.csv")["workId"]) == {_CARMEN_ID}
     subdivisions = pd.read_csv(carmen / "work_content_subdivisions.csv", keep_default_na=False)
     assert list(zip(subdivisions["workId"], subdivisions["node"], subdivisions["typ"], subdivisions["parent"])) == [
