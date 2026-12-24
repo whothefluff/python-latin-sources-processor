@@ -197,4 +197,8 @@ This repository contains modified versions of resources from:
 
 Modified Perseus resources remain under their original Creative Commons licenses.   
 Modified Morpheus API components remain under MIT license.
+The picture of Julius Caesar (`data/library/item/caesar/expanded.webp`)
+remains under [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/).
+It is a crop of a photo by Ángel M. Felicísimo,
+[Retrato de Julio César](https://commons.wikimedia.org/wiki/File:Retrato_de_Julio_C%C3%A9sar_(26724093101).jpg).
 Original contributions are released under the Unlicense.
