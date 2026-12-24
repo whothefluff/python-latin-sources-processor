@@ -104,6 +104,7 @@ class WorkConfiguration(NamedTuple):
     it prints, the corrections that its tokens need, and its author's abbreviations, about texts and image"""
     edition_urn: str
     work_name: str
+    author_name: str
     cited_division_subtypes: Tuple[str, ...]
     types_by_n: Dict[str, str]
     division_types_by_subtype_used_for_another_kind: Dict[str, str]
@@ -1958,11 +1959,9 @@ def process_verse(xml_string, output_dir, work: WorkConfiguration):
     works_data.append(work_data)
     print(f'Work: {work_id}, {work.work_name}')
 
-    author_element = root.find('.//tei:author', namespaces)
-    author_name = author_element.text if author_element is not None and author_element.text else 'Unknown Author'
-    author_data = get_author_data(author_id, author_name, work)
+    author_data = get_author_data(author_id, work)
     authors_data.append(author_data)
-    print(f'Author: {author_id}, {author_name}')
+    print(f'Author: {author_id}, {work.author_name}')
 
     # Adding standard abbreviations for the author
     author_abbreviations_data.extend([author_id, i, abbreviation]
@@ -2219,13 +2218,13 @@ def get_work_data(work_id, work: WorkConfiguration):
     return work_data
 
 
-def get_author_data(author_id, author_name, work: WorkConfiguration):
+def get_author_data(author_id, work: WorkConfiguration):
     with open(work.author_about_file, 'r', encoding='utf-8') as about:
         about_text = about.read()
     with open(work.author_image_file, 'rb') as expanded:
         image_data = expanded.read()
         image_data = base64.b64encode(image_data).decode()  # Convert binary data to base64 string
-    author_data = [author_id, author_name, about_text, image_data]
+    author_data = [author_id, work.author_name, about_text, image_data]
     return author_data
 
 

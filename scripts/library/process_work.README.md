@@ -3,10 +3,12 @@
 This module processes the TEI XML source text of a work.
 What is specific to the work's edition is in the work's own script in `scripts/library/item/`,
 which runs this module with it:
-the work's name, its edition's CTS URN, the letters that the edition prints, the corrections that its tokens need,
-its author's abbreviations, and its about and image files.
-The name isn't the header's title:
-some headers have no Latin title, and others only the printed book's, such as `Vitae` for each of Nepos's lives.
+the work's name, its author's, its edition's CTS URN, the letters that the edition prints,
+the corrections that its tokens need, its author's abbreviations, and its about and image files.
+Neither name is the header's:
+some headers have no Latin title, and others only the printed book's, such as `Vitae` for each of Nepos's lives,
+and an author's name there can start with his praenomen, such as `T. Maccius Plautus`,
+which puts him under T in a list of authors.
 Phaedrus's Fables are `process_phaedrus.py`.
 
 The ids are the same on every run, so that a run changes only the rows whose data changed:
