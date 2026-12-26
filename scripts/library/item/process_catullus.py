@@ -8,6 +8,11 @@ from scripts.library.util.spelling import LetterConvention
 
 LETTER_CONVENTION = LetterConvention(uv_lowercase="uv", uv_capitals="UV", ij_lowercase="i", ij_capitals="I")
 
+# Morpheus reads iuerint as iverint, and only its spelling with j as the syncopated juverint of 66.18
+SPELLINGS_BEYOND_THE_LETTER_CONVENTION_BY_PRINTED_WORD: Dict[str, str] = {
+    'iuerint': 'juerint',
+}
+
 IS_A_NUMERAL_BY_IDX_OF_THE_TOKEN_THAT_COULD_BE_A_WORD: Dict[int, bool] = {
     450: False, # 5.7: 'mi' for mihi: 'da mi basia mille'
     1022: False, # 10.21: 'mi' for mihi: 'at mi nullus erat'
@@ -96,7 +101,7 @@ CARMINA = WorkConfiguration(
     types_by_n={},
     division_types_by_subtype_used_for_another_kind={},
     letter_convention=LETTER_CONVENTION,
-    spellings_beyond_the_letter_convention_by_printed_word={},
+    spellings_beyond_the_letter_convention_by_printed_word=SPELLINGS_BEYOND_THE_LETTER_CONVENTION_BY_PRINTED_WORD,
     is_a_numeral_by_idx_of_the_token_that_could_be_a_word=IS_A_NUMERAL_BY_IDX_OF_THE_TOKEN_THAT_COULD_BE_A_WORD,
     is_an_abbreviation_by_idx_of_the_token_that_could_be_a_word={},
     period_ends_the_sentence_by_idx_of_the_numeral_before_it={},
