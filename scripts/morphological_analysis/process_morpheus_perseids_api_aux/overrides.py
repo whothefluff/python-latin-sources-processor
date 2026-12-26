@@ -75,11 +75,6 @@ FORMS = (
                 changes={"gender": ["masculine", "feminine", "neuter"]}, words=frozenset({"circumeunti"})),
     ReadingRule(headword="eo1", match={"mood": "participle", "tense": "present"},
                 changes={"gender": ["masculine", "feminine", "neuter"]}, words=frozenset({"eunti"})),
-    # Morpheus gives altiore, an ablative comparative, no gender
-    ReadingRule(headword="alo", match={"stemtype": "pp4", "comp": "comparative"},
-                changes={"gender": ["masculine", "feminine", "neuter"]}, words=frozenset({"altiore"})),
-    ReadingRule(headword="altus1", match={"comp": "comparative"},
-                changes={"gender": ["masculine", "feminine", "neuter"]}, words=frozenset({"altiore"})),
     # Morpheus gives the adjective plus no gender, and in the singular it's neuter
     ReadingRule(headword="multus", match={"stemtype": "irreg_adj3"}, changes={"gender": "neuter"},
                 words=frozenset({"plus"})),
@@ -106,6 +101,7 @@ TRUE_ADVERB_FORMS = {
     "plus",
     "primo",
     "recta",
+    "secreto",
     "solidum",
     "tacito",
     "tuto"
