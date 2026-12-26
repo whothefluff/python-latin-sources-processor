@@ -11,7 +11,8 @@ and an author's name there can start with his praenomen, such as `T. Maccius Pla
 which puts him under T in a list of authors.
 Phaedrus's Fables are `process_phaedrus.py`,
 De bello Gallico is `process_de_bello_gallico.py`,
-and Catullus's Carmina are `process_catullus.py`.
+Catullus's Carmina are `process_catullus.py`,
+and Amphitruo is `process_amphitruo.py`.
 
 The ids are the same on every run, so that a run changes only the rows whose data changed:
 the work's comes from its edition's URN (`urn:cts:latinLit:phi0975.phi001.perseus-lat2`),
