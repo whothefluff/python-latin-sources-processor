@@ -330,6 +330,15 @@ def test_a_rule_that_changes_no_field_is_refused():
         check_rules([ReadingRule(headword="satis", match={"stemtype": "indecl"}, changes={})])
 
 
+def test_an_adjectives_entry_keeps_its_preposition_and_its_true_adverb():
+    _, inflections = MorphologicalAnalyzer.process_analysis("citra", _entries(("citer", "adjective", [
+        _inflection("preposition", "ci^tra_", None, "prep", morph="indeclform"),
+        _inflection("adverb", "ci^tra_", None, "adverb", morph="indeclform")])))
+
+    assert [(i["partOfSpeech"], i["gender"], i["case"]) for i in inflections] == [
+        ("preposition", None, None), ("adverb", None, None)]
+
+
 def test_an_inflection_whose_part_of_speech_has_no_rule_in_its_entry_says_which(caplog):
     MorphologicalAnalyzer.process_analysis("hercules", _entries(
         ("Hercules", "noun", [_inflection("exclamation", "hercu^le_s")])))

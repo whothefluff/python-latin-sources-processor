@@ -89,6 +89,7 @@ check_rules(FORMS)
 # Whitelist (many errors in morpheus with fake adverbs)
 TRUE_ADVERB_FORMS = {
     "brevi",
+    "citra",
     "dubium",
     "falso",
     "insueta",
@@ -99,10 +100,14 @@ TRUE_ADVERB_FORMS = {
     "penitus",
     "plurimum",
     "plus",
+    "postremo",
     "primo",
     "recta",
     "secreto",
     "solidum",
+    "summum",
     "tacito",
-    "tuto"
+    "tripertito",
+    "tuto",
+    "ultimum"
 }
