@@ -90,6 +90,7 @@ check_rules(FORMS)
 TRUE_ADVERB_FORMS = {
     "brevi",
     "citra",
+    "citro",
     "dubium",
     "falso",
     "insueta",
