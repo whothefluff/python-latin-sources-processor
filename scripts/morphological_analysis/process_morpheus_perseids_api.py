@@ -17,7 +17,7 @@ from latin_numerals import Kind, forms_of
 
 from scripts.common.macrons import strip_macrons
 from scripts.common.publishing import publish, raise_for_publication_leftovers
-from scripts.common.services import MORPHEUS_URL
+from scripts.common.services import ask_morpheus_up_to_three_times
 from scripts.library.util.casing import apply_contract_casing, is_proper_item
 from scripts.library.util.proper_noun import ProperNounState
 from scripts.library.util.token_classification import TokenType
@@ -252,7 +252,7 @@ class MorphologicalAnalyzer:
         answer has no annotation (Morpheus answers every word with 201 and an annotation, known or not)."""
         try:
             params = {"lang": "lat", "engine": "morpheuslat", "word": word}
-            response = requests.get(MORPHEUS_URL, params=params, timeout=10)
+            response = ask_morpheus_up_to_three_times(params=params)
             if response.status_code == 201:
                 answer = response.json()
                 if "Annotation" not in answer.get("RDF", {}):

@@ -93,7 +93,7 @@ It has no display: pass the aggregate script its directory, and run `compare_csv
   (`iam` after the text changed it to `jam`).
   It means the output files were made from an older text: delete them and run again
 - Fails after the last word when a word got no analysis written:
-  Morpheus couldn't be asked,
+  Morpheus couldn't be asked, or took over 10 seconds three times,
   its answer has no annotation or an analysis without a headword,
   or every analysis was dropped.
   A word that Morpheus doesn't know is written as unknown

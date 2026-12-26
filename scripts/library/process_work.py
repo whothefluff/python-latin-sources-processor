@@ -24,7 +24,7 @@ from latin_numerals import Kind, Recognition, Token, forms_of, is_a_form_of, rec
 import requests
 from scripts.common.macrons import strip_macrons
 from scripts.common.publishing import publish
-from scripts.common.services import MACRONIZER_URL, MORPHEUS_URL
+from scripts.common.services import MACRONIZER_URL, ask_morpheus_up_to_three_times
 from scripts.library.util.abbreviations import KNOWN_ABBREVIATIONS, KNOWN_ABBREVIATIONS_THAT_SPELL_A_WORD, \
     STEMS_BY_ABBREVIATION, starts_with_a_stem_of
 from scripts.library.util.beta_code import in_greek_script
@@ -207,7 +207,7 @@ def _lookup(word: str) -> MorpheusAnswer:
     params = {"lang": "lat", "engine": "morpheuslat", "word": word, "strictCase": str(int(True))}
     headers = {"Accept": "application/xml"}
     try:
-        response = requests.get(MORPHEUS_URL, params=params, headers=headers, timeout=10)
+        response = ask_morpheus_up_to_three_times(params=params, headers=headers)
         response.raise_for_status()
     except requests.exceptions.RequestException:
         logging.error("Error calling morpheus API for word '%s'", word)
