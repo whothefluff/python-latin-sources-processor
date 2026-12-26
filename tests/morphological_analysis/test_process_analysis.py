@@ -330,6 +330,35 @@ def test_a_rule_that_changes_no_field_is_refused():
         check_rules([ReadingRule(headword="satis", match={"stemtype": "indecl"}, changes={})])
 
 
+_ABLATIVE_SINGULAR = dict(case="ablative", gend="masculine", num="singular", decl="1st & 2nd")
+_ABLATIVE_PLURAL = dict(case="ablative", gend="masculine", num="plural", decl="1st & 2nd")
+_DUCENTI = ("ducenti", "adjective", [_inflection("adjective", "du^cent", "i_s", "us_a_um", **_ABLATIVE_PLURAL)])
+_DUCO = ("duco", "verb", [_inflection("verb participle", "du_cent", "i_s", "ans", mood="participle", tense="present",
+                                      **_ABLATIVE_PLURAL)])
+_QUINTUS = ("quintus1", "adjective", [_inflection("adjective", "quint", "o_", "us_a_um", **_ABLATIVE_SINGULAR)])
+_QUINTUS_THE_NAME = ("Quintus2", "noun", [_inflection("noun", "Quint", "o_", "us_i", **_ABLATIVE_SINGULAR)])
+_QUINTO = ("quinto", "adverb", [_inflection("adverb", "quint", "o_", "adverb", morph="indeclform")])
+_FEMININE_ACCUSATIVE = dict(case="accusative", gend="feminine", num="singular")
+_QUARTUS = ("quartus", "adjective", [_inflection("adjective", "quart", "am", "us_a_um", decl="1st & 2nd",
+                                                 **_FEMININE_ACCUSATIVE)])
+_QUARTA = ("quarta", "noun", [_inflection("noun", "quart", "am", "a_ae", decl="1st", **_FEMININE_ACCUSATIVE)])
+_DECIES = ("decies", "adverb", [_inflection("adverb", "de^ci^es", None, "adverb", morph="indeclform")])
+
+
+@pytest.mark.parametrize("numeral, entries, number_word", [
+    ("ducentis quinquaginta", (_DUCENTI, _DUCO), "ducenti"),
+    ("quinto decimo", (_QUINTO, _QUINTUS, _QUINTUS_THE_NAME), "quintus1"),
+    ("quartam decimam", (_QUARTA, _QUARTUS), "quartus"),
+    ("decies centena milia", (_DECIES,), "decies"),
+], ids=["not a verb's participle", "not a name or an adverb spelled like the ordinal", "not a noun, a fourth",
+        "a number's adverb"])
+def test_a_numeral_of_several_words_keeps_only_the_entry_of_its_number_word(numeral, entries, number_word):
+    details, inflections = MorphologicalAnalyzer.process_analysis(numeral, _entries(*entries))
+
+    assert _items(details) == [(numeral, 0, number_word, "")]
+    assert [i["item"] for i in inflections] == [0]
+
+
 def test_an_adjectives_entry_keeps_its_preposition_and_its_true_adverb():
     _, inflections = MorphologicalAnalyzer.process_analysis("citra", _entries(("citer", "adjective", [
         _inflection("preposition", "ci^tra_", None, "prep", morph="indeclform"),

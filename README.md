@@ -86,6 +86,8 @@ It has no display: pass the aggregate script its directory, and run `compare_csv
 - Drops the inflections spelled with v where the form has u, j where it has i, or the reverse,
   such as volvo's `volv-it` for `voluit`,
   and drops an analysis left without inflections
+- Keeps only the analyses of a number word for a numeral of several words.
+  Morpheus reads its first word alone, so `ducentis quinquaginta` would be duco's too
 - **Deleting** the output files is necessary if full reprocessing is needed
 - Refuses to run if `morphological_details.csv` has forms that `work_contents.csv` doesn't have anymore
   (`iam` after the text changed it to `jam`).

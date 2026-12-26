@@ -4,13 +4,17 @@ import logging
 import os
 import re
 import shutil
+import string
 import sys
 import tempfile
+from functools import cache
 from itertools import product
 from pathlib import Path
-from typing import Dict, List, NamedTuple, Set, Any, Tuple, Callable, cast
+from typing import Dict, FrozenSet, List, NamedTuple, Set, Any, Tuple, Callable, cast
 
 import requests
+from latin_numerals import Kind, forms_of
+
 from scripts.common.macrons import strip_macrons
 from scripts.common.publishing import publish, raise_for_publication_leftovers
 from scripts.common.services import MORPHEUS_URL
@@ -74,6 +78,26 @@ def _merge_bodies(analysis_lower: Dict, analysis_title: Dict) -> List[Dict]:
         merged.append(body)
         known.update((lemma, reading_of(inflection)) for inflection in inflections_of(body))
     return merged
+
+
+_KINDS_OF_NUMBER_WORDS_BY_PART_OF_SPEECH: Dict[str, Tuple[Kind, ...]] = {
+    "numeral": tuple(Kind),
+    "adjective": tuple(Kind),
+    # Without the adverb quinto, which is spelled like a form of the ordinal
+    "adverb": (Kind.ADVERB,),
+}
+
+
+@cache
+def _number_words_without_macrons(*kinds: Kind) -> FrozenSet[str]:
+    return frozenset(strip_macrons(form) for value in range(1, 1001) for kind in kinds
+                     for form in forms_of(value, kind) if " " not in form)
+
+
+def _is_the_entry_of_a_number_word(headword: str, part_of_speech_of_the_entry: str) -> bool:
+    headword_without_homograph_number = headword.rstrip(string.digits)
+    kinds = _KINDS_OF_NUMBER_WORDS_BY_PART_OF_SPEECH.get(part_of_speech_of_the_entry, ())
+    return headword_without_homograph_number in _number_words_without_macrons(*kinds)
 
 
 class ValidationFailed(ValueError):
@@ -306,6 +330,13 @@ class MorphologicalAnalyzer:
                 headword = dict_info["hdwd"]["$"].replace("^", "")
                 headword = DICT_REF_REPLACEMENTS.get(headword, headword)
                 sublemma = dict_info.get("sublemma", {}).get("$", "")
+                pos_dict = dict_info.get("pofs", {}).get("$")
+
+                is_a_numeral_of_several_words = " " in word
+                # Morpheus reads the first word alone, such as ducentis, which is duco's participle too
+                if is_a_numeral_of_several_words and not _is_the_entry_of_a_number_word(headword, pos_dict):
+                    logging.info(f"Ignoring '{headword}' for '{word}': it's the entry of no number word")
+                    continue
 
                 infl_list = entry.get("infl", [])
                 if not isinstance(infl_list, list):
@@ -320,8 +351,6 @@ class MorphologicalAnalyzer:
                 if infl_list and not any(kept is not False for kept in spelled_like.values()):
                     logging.info(f"Ignoring '{headword}' for '{word}': every inflection is spelled with other letters")
                     continue
-
-                pos_dict = dict_info.get("pofs", {}).get("$")
 
                 # Strip a stripped enclitic before using the word for pos-of-speech heuristics
                 if stripped_enclitic and len(word) > len(stripped_enclitic) and word.lower().endswith(stripped_enclitic):
