@@ -4,7 +4,6 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
-import requests
 
 from scripts.common import publishing
 from scripts.common.publishing import UNFINISHED_PUBLICATION, publish
@@ -38,34 +37,28 @@ class _Response:
         return self.analysis
 
 
-# est is analyzed, fictum is unknown to Morpheus, ferunt's analysis has no person, and the others get no analysis
-# written
+# est is analyzed, ferunt's analysis has no person, sunt and voluit get no analysis written, and Morpheus knows no
+# other word
 _MORPHEUS = {
-    "est": _Response(201, _answer(_body("sum1", _verb("es", "t")))),
-    "fictum": _Response(201, _answer()),
-    "et": _Response(500, {}),
-    "jam": requests.exceptions.ConnectionError("No answer for 'jam'"),
-    "sunt": _Response(201, _answer(_body("sum1", _verb("s", "unt")), {"about": "urn:uuid:idm0"})),
-    "voluit": _Response(201, _answer(_body("volvo", _verb("volv", "it")))),
-    "fuit": _Response(201, {"error": {"$": "Morpheus crashed"}}),
-    "ferunt": _Response(201, _answer(_body("fero", _verb("fer", "unt", person="")))),
+    "est": _answer(_body("sum1", _verb("es", "t"))),
+    "sunt": _answer(_body("sum1", _verb("s", "unt")), {"about": "urn:uuid:idm0"}),
+    "voluit": _answer(_body("volvo", _verb("volv", "it"))),
+    "ferunt": _answer(_body("fero", _verb("fer", "unt", person=""))),
 }
 
 
 @pytest.fixture
 def morpheus(monkeypatch):
-    """Returns the words that Morpheus is asked for, in order."""
-    asked = []
+    """Returns the spellings of each request to Morpheus, in order. A request with et gets a 500."""
+    requested = []
 
-    def get(url, params, timeout):
-        asked.append(params["word"])
-        answer = _MORPHEUS.get(params["word"], _Response(201, _answer()))
-        if isinstance(answer, Exception):
-            raise answer
-        return answer
+    def post(url, params, json, timeout):
+        requested.append(json)
+        return _Response(500, None) if "et" in json else _Response(201, [_MORPHEUS.get(word, _answer())
+                                                                         for word in json])
 
-    monkeypatch.setattr(process_morpheus_perseids_api.requests, "get", get)
-    return asked
+    monkeypatch.setattr(process_morpheus_perseids_api.requests, "post", post)
+    return requested
 
 
 def _library(project_root, words):
@@ -76,7 +69,7 @@ def _library(project_root, words):
 
 @pytest.fixture
 def analyzer(morpheus, tmp_path):
-    _library(tmp_path, ["est", "fictum", "et", "jam", "sunt", "voluit", "fuit"])
+    _library(tmp_path, ["est", "fictum", "sunt", "voluit"])
     return MorphologicalAnalyzer(str(tmp_path))
 
 
@@ -85,11 +78,8 @@ def test_the_words_without_an_analysis_written_fail_the_run_after_the_last_word(
         analyzer.process_words()
 
     assert raised.value.reasons_by_word == {
-        "et": "Morpheus answered 'et' with status 500",
-        "jam": "No answer for 'jam'",
         "sunt": "Analysis 1 of 'sunt' has no 'rest'",
         "voluit": "every analysis was dropped",
-        "fuit": "Morpheus's answer for 'fuit' has no annotation: {'error': {'$': 'Morpheus crashed'}}",
     }
     assert sorted(map(tuple, pd.read_csv(analyzer.details_file, dtype=str, keep_default_na=False).values)) == [
         ("est", "0", "sum1", ""), ("fictum", "0", "", "")]
@@ -121,18 +111,15 @@ def test_a_rule_for_a_word_whose_readings_are_its_hosts_without_the_enclitic_fin
         [("voluitque", "0", "volo1", "")], [("voluitque", "0", "verb")])
 
 
-def test_morpheus_is_given_10_seconds_to_answer(monkeypatch):
-    timeouts = []
+def test_the_words_are_divided_among_requests(monkeypatch, morpheus, tmp_path):
+    monkeypatch.setattr(MorphologicalAnalyzer, "WORDS_PER_REQUEST", 2)
+    _library(tmp_path, ["arma", "est", "fictum"])
 
-    def get(url, params, timeout):
-        timeouts.append(timeout)
-        return _Response(201, _answer())
+    analyzer = MorphologicalAnalyzer(str(tmp_path))
+    analyzer.process_words()
 
-    monkeypatch.setattr(process_morpheus_perseids_api.requests, "get", get)
-
-    MorphologicalAnalyzer.analyze_word("est")
-
-    assert timeouts == [10]
+    assert morpheus == [["arma", "Arma", "est", "Est"], ["fictum", "Fictum"]]
+    assert analyzer.processed_forms == {"arma", "est", "fictum"}
 
 
 def _outputs(project_root):
@@ -147,7 +134,7 @@ def test_a_run_adds_the_new_words_analyses_to_the_outputs(morpheus, tmp_path):
 
     process_morpheus_perseids_api.analyze(str(tmp_path))
 
-    assert morpheus == ["fictum", "Fictum"]
+    assert morpheus == [["fictum", "Fictum"]]
     assert sorted(_outputs(tmp_path)) == ["morphological_detail_inflections.csv", "morphological_details.csv"]
     assert sorted(map(tuple, pd.read_csv(tmp_path / "output" / "morphological_analysis" / "morphological_details.csv",
                                          dtype=str, keep_default_na=False).values)) == [
@@ -155,9 +142,10 @@ def test_a_run_adds_the_new_words_analyses_to_the_outputs(morpheus, tmp_path):
 
 
 @pytest.mark.parametrize("word, error, message", [
-    ("et", WordsWithoutAnalysis, "1 words have no analysis written"),
+    ("et", RuntimeError, "Morpheus answered the words from 'et' to 'fictum' with status 500"),
+    ("voluit", WordsWithoutAnalysis, "1 words have no analysis written"),
     ("ferunt", ValueError, "Found 1 issues"),
-], ids=["a word without an analysis", "an analysis that fails validation"])
+], ids=["a request that fails", "a word without an analysis", "an analysis that fails validation"])
 def test_a_run_that_fails_leaves_the_outputs_as_they_were(morpheus, tmp_path, word, error, message):
     _library(tmp_path, ["est"])
     process_morpheus_perseids_api.analyze(str(tmp_path))
@@ -220,12 +208,12 @@ _NOUN_HERCULES = {"dict": {"hdwd": {"$": "Hercules"}, "pofs": {"$": "noun"}, "de
 
 def _morpheus_answering(monkeypatch, entries_by_spelling):
     """Makes Morpheus answer each spelling with its entries, each body with an id of its own."""
-    def get(url, params, timeout):
-        entries = entries_by_spelling.get(params["word"], [])
-        return _Response(201, _answer(*({"about": f"urn:uuid:{params['word']}{i}", "rest": {"entry": entry}}
-                                        for i, entry in enumerate(entries))))
+    def answer_to(spelling):
+        return _answer(*({"about": f"urn:uuid:{spelling}{i}", "rest": {"entry": entry}}
+                         for i, entry in enumerate(entries_by_spelling.get(spelling, []))))
 
-    monkeypatch.setattr(process_morpheus_perseids_api.requests, "get", get)
+    monkeypatch.setattr(process_morpheus_perseids_api.requests, "post",
+                        lambda url, params, json, timeout: _Response(201, [answer_to(spelling) for spelling in json]))
 
 
 def _written(monkeypatch, tmp_path, word, entries_by_spelling):

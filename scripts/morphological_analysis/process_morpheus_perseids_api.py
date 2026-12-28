@@ -10,14 +10,14 @@ import tempfile
 from functools import cache
 from itertools import product
 from pathlib import Path
-from typing import Dict, FrozenSet, List, NamedTuple, Set, Any, Tuple, Callable, cast
+from typing import Dict, FrozenSet, Iterator, List, NamedTuple, Set, Any, Tuple, Callable, cast
 
 import requests
 from latin_numerals import Kind, forms_of
 
 from scripts.common.macrons import strip_macrons
 from scripts.common.publishing import publish, raise_for_publication_leftovers
-from scripts.common.services import ask_morpheus_up_to_three_times
+from scripts.common.services import MORPHEUS_WORDS_URL, ask_morpheus_up_to_three_times
 from scripts.library.util.casing import apply_contract_casing, is_proper_item
 from scripts.library.util.proper_noun import ProperNounState
 from scripts.library.util.token_classification import TokenType
@@ -139,6 +139,9 @@ class MorphologicalAnalyzer:
         "que", "ne", "ve", "ue", "vis", "piam", "dem", "dum",
     ], key=len, reverse=True)
 
+    # Morpheus has 10 seconds for a request, and answers this many in 1 to 2
+    WORDS_PER_REQUEST = 500
+
     # Endings that an analysis can leave out of the form, such as que in jubetque or cumque in qualecumque
     OMITTED_TAILS = (*ENCLITICS, "cumque")
 
@@ -247,22 +250,30 @@ class MorphologicalAnalyzer:
             raise
 
     @staticmethod
-    def analyze_word(word: str) -> Dict:
-        """Query the local API for word analysis. Raises when the request fails, or when the status isn't 201 or the
-        answer has no annotation (Morpheus answers every word with 201 and an annotation, known or not)."""
-        try:
-            params = {"lang": "lat", "engine": "morpheuslat", "word": word}
-            response = ask_morpheus_up_to_three_times(params=params)
-            if response.status_code == 201:
-                answer = response.json()
-                if "Annotation" not in answer.get("RDF", {}):
-                    raise ValueError(f"Morpheus's answer for '{word}' has no annotation: {answer}")
-                return answer
-            else:
-                raise RuntimeError(f"Morpheus answered '{word}' with status {response.status_code}")
-        except requests.RequestException as e:
-            logging.error(f"API request error for word '{word}': {str(e)}")
-            raise e
+    def _hosts_by_enclitic(word: str) -> Dict[str, str]:
+        return {enclitic: word[:-len(enclitic)] for enclitic in MorphologicalAnalyzer.ENCLITICS
+                if word.endswith(enclitic) and len(word) > len(enclitic)}
+
+    @staticmethod
+    def _analyses_by_spelling(words: List[str]) -> Dict[str, Dict]:
+        """Returns Morpheus's analyses of the words and of their hosts, each in lowercase and capitalized."""
+        analyzed_words = [ANALYSIS_ALIASES.get(word, word) for word in words if word not in FULL_OVERRIDES]
+        forms = [form for word in analyzed_words
+                 for form in [word] + list(MorphologicalAnalyzer._hosts_by_enclitic(word).values())]
+        spellings = [spelling for form in forms for spelling in (form.lower(), form.lower().capitalize())]
+        response = ask_morpheus_up_to_three_times(requests.post, MORPHEUS_WORDS_URL, json=spellings,
+                                                  params={"lang": "lat", "engine": "morpheuslat"})
+        if response.status_code != 201:
+            raise RuntimeError(f"Morpheus answered the words from '{words[0]}' to '{words[-1]}' with status "
+                               f"{response.status_code}")
+        return dict(zip(spellings, response.json(), strict=True))
+
+    def _each_with_analyses_by_spelling(self, words: List[str]) -> Iterator[Tuple[str, Dict[str, Dict]]]:
+        for start in range(0, len(words), self.WORDS_PER_REQUEST):
+            words_of_the_request = words[start:start + self.WORDS_PER_REQUEST]
+            analyses_by_spelling = self._analyses_by_spelling(words_of_the_request)
+            for word in words_of_the_request:
+                yield word, analyses_by_spelling
 
     @staticmethod
     def _spelling_of(infl: Dict) -> str:
@@ -658,9 +669,8 @@ class MorphologicalAnalyzer:
             raise
 
     def process_words(self):
-        """Process all words from the input file, with retries for enclitics. After the last word, raises when a word
-        has no analysis written: when Morpheus couldn't be asked or its answer couldn't be read, or when every analysis
-        was dropped."""
+        """Process all words from the input file, with retries for enclitics. Raises at the first failed request, and
+        after the last word for the words with no analysis written."""
         details: list[dict]
         inflections: list[dict]
         reasons_by_word_without_analysis: Dict[str, str] = {}
@@ -668,7 +678,7 @@ class MorphologicalAnalyzer:
         sorted_words_to_process = sorted(list(words_to_process))
         logging.info(f"Starting to process {len( sorted_words_to_process )} new words")
 
-        for word in sorted_words_to_process:
+        for word, analyses_by_spelling in self._each_with_analyses_by_spelling(sorted_words_to_process):
             logging.debug(f"Processing word: {word}")
 
             if word in FULL_OVERRIDES: # Some words might not be found or be complete wack, these are overridden
@@ -683,7 +693,7 @@ class MorphologicalAnalyzer:
                 if word_for_analysis != word:
                     logging.info(f"'{word}' analyzed as '{word_for_analysis }'")
 
-                analysis = self._query_merged(word_for_analysis)
+                analysis = self._merged_analysis(word_for_analysis, analyses_by_spelling)
                 details, inflections = self.process_analysis(word, analysis, analyzed_as=word_for_analysis)
 
                 # If the initial analysis found no inflections, try stripping enclitics.
@@ -692,20 +702,18 @@ class MorphologicalAnalyzer:
                         logging.debug(f"Initial analysis for '{word}' failed, checking for enclitics.")
                     else:
                         logging.debug(f"Initial analysis for '{word}' (as '{word_for_analysis}') failed, checking for enclitics.")
-                    for enclitic in self.ENCLITICS:
-                        if word_for_analysis.endswith(enclitic) and len(word_for_analysis) > len(enclitic):
-                            base_word = word_for_analysis[:-len(enclitic)]
-                            logging.info(f"Retrying '{word}' as base '{base_word}' (enclitic '{enclitic}').")
+                    for enclitic, host in self._hosts_by_enclitic(word_for_analysis).items():
+                        logging.info(f"Retrying '{word}' as base '{host}' (enclitic '{enclitic}').")
 
-                            retry_analysis = self._query_merged(base_word)
-                            # Pass the original `word` to keep it as the `form` in the output.
-                            retry_details, retry_inflections = self.process_analysis(word, retry_analysis, stripped_enclitic=enclitic,
-                                                                                     analyzed_as=word_for_analysis)
+                        retry_analysis = self._merged_analysis(host, analyses_by_spelling)
+                        # Pass the original `word` to keep it as the `form` in the output.
+                        retry_details, retry_inflections = self.process_analysis(word, retry_analysis, stripped_enclitic=enclitic,
+                                                                                 analyzed_as=word_for_analysis)
 
-                            if retry_inflections:
-                                details = retry_details
-                                inflections = retry_inflections
-                                break  # Success, exit enclitic loop
+                        if retry_inflections:
+                            details = retry_details
+                            inflections = retry_inflections
+                            break  # Success, exit enclitic loop
 
                 rules_that_change_nothing = [(rule, RulesThatChangeNothing.NO_READING) for rule in FORMS
                                              if word in rule.words]
@@ -723,10 +731,6 @@ class MorphologicalAnalyzer:
                     logging.warning(f"No analysis results for word: {word}")
                     reasons_by_word_without_analysis[word] = "every analysis was dropped"
 
-            except requests.RequestException as e:
-                logging.error(f"API request error for word '{word}': {str(e)}. Will retry next run.")
-                reasons_by_word_without_analysis[word] = str(e)
-                continue
             except Exception as e:
                 logging.error(f"Error processing word '{word}': {str( e )}")
                 reasons_by_word_without_analysis[word] = str(e)
@@ -738,11 +742,12 @@ class MorphologicalAnalyzer:
         if reasons_by_word_without_analysis:
             raise WordsWithoutAnalysis(reasons_by_word_without_analysis)
 
-    def _query_merged(self, word: str) -> Dict:
+    @staticmethod
+    def _merged_analysis(word: str, analyses_by_spelling: Dict[str, Dict]) -> Dict:
         lower_form = word.lower()
         title_form = lower_form.capitalize()
-        analysis_lower = self.analyze_word(lower_form)
-        analysis_title = self.analyze_word(title_form) if title_form != lower_form else {}
+        analysis_lower = analyses_by_spelling[lower_form]
+        analysis_title = analyses_by_spelling[title_form] if title_form != lower_form else {}
         merged_bodies = _merge_bodies(analysis_lower, analysis_title)
         return {"RDF": {"Annotation": {"Body": merged_bodies}}} if merged_bodies else {}
 

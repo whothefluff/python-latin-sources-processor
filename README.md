@@ -92,10 +92,11 @@ It has no display: pass the aggregate script its directory, and run `compare_csv
 - Refuses to run if `morphological_details.csv` has forms that `work_contents.csv` doesn't have anymore
   (`iam` after the text changed it to `jam`).
   It means the output files were made from an older text: delete them and run again
-- Fails after the last word when a word got no analysis written:
-  Morpheus couldn't be asked, or took over 10 seconds three times,
-  its answer has no annotation or an analysis without a headword,
-  or every analysis was dropped.
+- Asks Morpheus for many words in each request, through the API's `/analysis/words`
+- Fails at the first request without an answer:
+  Morpheus couldn't be asked, took over 10 seconds three times, or answered with an error
+- Fails after the last word when some word has no written analysis:
+  one without a headword, or every one dropped by the rules above.
   A word that Morpheus doesn't know is written as unknown
 - Adds to a copy of the output files, validates it and moves it to `output/morphological_analysis/`
   only when every word got an analysis and validation finds no issue.
