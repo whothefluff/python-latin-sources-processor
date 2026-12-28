@@ -589,22 +589,6 @@ class MorphologicalAnalyzer:
                 f"Duplicate details were generated before writing: {detail_keys}"
             )
 
-        # Re-read the actual file immediately before appending.
-        # Catches stale in-memory state or another writer modifying the file.
-        if os.path.exists(self.details_file):
-            with open(self.details_file, "r", encoding="utf-8") as f:
-                reader = csv.DictReader(f)
-
-                if any(
-                        (row.get("form") or "").casefold() == source_key
-                        for row in reader
-                ):
-                    raise RuntimeError(
-                        f"Refusing to append '{source_word}': it is already "
-                        f"present on disk in {os.path.abspath(self.details_file)}"
-                    )
-
-
         logging.info(
             "Writing '%s': %d details, %d inflections",
             source_word,
