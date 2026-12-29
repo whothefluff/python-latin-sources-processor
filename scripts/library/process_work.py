@@ -1423,7 +1423,7 @@ class _Numbering:
                                else "")
                 self.configuration_problems.append(
                     f"{place} is two words run together{expanded_as}, so each needs its whole word in the "
-                    f"configuration's expansions, as locūtus and es for locutu's")
+                    f"configuration's expansions: locūtus and es for locutu's")
             elif edition_expansion is None and not (
                     has_the_letters_of(word[2], word_expansion[:len(word[2])], convention)
                     and strip_macrons(s_expansion).lower() == 'es'):
@@ -1447,7 +1447,7 @@ class _Numbering:
             if expansion is None:
                 self.configuration_problems.append(
                     f"{place} starts with a numeral that the edition tags, so it needs its whole word in the "
-                    f"configuration's expansions, as centumvirālī for cvirali")
+                    f"configuration's expansions: centumvirālī for cvirali")
             elif not has_the_letters_of(
                     letters_after_the_numeral, expansion[len(expansion) - len(letters_after_the_numeral):], convention):
                 self.configuration_problems.append(

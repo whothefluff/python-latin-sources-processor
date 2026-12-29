@@ -420,12 +420,12 @@ def test_a_note_in_another_language_is_read_in_a_verse_and_outside_any_block():
     (_poem('1', '<l n="1">Roma <foreign xml:lang="lat">est</foreign></l>'),
      "the edition > poem 1 > l 1 holds <foreign>, which isn't read there."),
     (_poem('1', '<l n="1" xml:lang="eng">Rome is</l>'),
-     'the edition > poem 1 holds <l xml:lang="eng">, but besides Latin only grc, greek and latpunic are read.'),
+     'the edition > poem 1 holds <l xml:lang="eng">, but besides Latin only grc, greek and latpunic are read there.'),
     (_poem('1', '<l n="1">Roma <quote xml:lang="eng">is</quote></l>'),
      'the edition > poem 1 > l 1 holds <quote xml:lang="eng">, but besides Latin only grc, greek and latpunic are '
-     'read.'),
+     'read there.'),
     (_poem('1', '<lg xml:lang="eng"><l n="1">Rome is</l></lg>'),
-     'the edition > poem 1 holds <lg xml:lang="eng">, but besides Latin only grc, greek and latpunic are read.'),
+     'the edition > poem 1 holds <lg xml:lang="eng">, but besides Latin only grc, greek and latpunic are read there.'),
 ], ids=["a foreign in Latin", "a verse in English", "a quote in English", "a line group in English"])
 def test_an_element_in_a_language_that_isn_t_read_raises_outside_a_note_and_a_heading(body, error):
     with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
@@ -664,7 +664,7 @@ def test_the_books_of_a_printed_volume_are_the_edition_s_cited_straight_through_
      'the edition holds <div type="textpart" subtype="index">, but only books, poems, chapters, sections, acts, '
      'letters and orations are read there.'),
     (_printed_volume('1', 'Titus Livius' + _book('1', '<p>facturusne</p>')),
-     "the edition > part 1 has text outside its parts, which isn't read."),
+     "the edition > part 1 has text outside its parts, which isn't read there."),
     (_book('1', _printed_volume('1', _chapter('1', '<p>facturusne</p>'))),
      'the edition > book 1 holds <div type="textpart" subtype="part">, but only poems, chapters, sections and '
      'letters are read there.'),
@@ -1702,7 +1702,7 @@ def test_typography_of_another_rend_raises(typography, opening_tag):
     (_section('1', '<p>Roma est.</p><p> </p>'), _SECTIONS, "the edition > section 1 > p has no text."),
     (_poem('1', '<note>Desunt cetera.</note>'), _POEMS, "the edition > poem 1 has no text."),
     (_section('praef', '<head>Ausonius Gregorio filio sal.</head><p n="pr">En umquam vidisti</p>'), _LINES_ONLY,
-     "the edition > section praef > p would have no reference: no division above it is cited."),
+     "the edition > section praef > p would have no reference, with no cited division above it."),
     (_book('1', '<head>Praefatio</head>'), _LINES_ONLY, "the edition > book 1 has no text."),
     ('', _POEMS, "the edition has no text."),
     (_book('1', _poem('1', '<l n="1">Roma</l>') + _chapter('1', _section('1', '<p>est</p>'))), _POEMS,
@@ -1724,9 +1724,9 @@ def test_typography_of_another_rend_raises(typography, opening_tag):
     (_poem('1', '<l n="1"><abbr>L.</abbr> Sulla</l>'), _POEMS,
      "the edition > poem 1 > l 1 holds an <abbr> without an <expan>, which isn't read there."),
     (_poem('1', '<l n="1">Roma<note><app><lem>Roma</lem></app> <w type="lemma">Roma</w> A</note></l>'), _POEMS,
-     "the edition > poem 1 > l 1 holds a note with 2 lemmas, but only one is read."),
+     "the edition > poem 1 > l 1 holds a note with 2 lemmas, but only one is read there."),
     (_poem('1', '<l n="1">Roma</l><note><app><lem>Roma</lem></app> A</note>'), _POEMS,
-     "the edition > poem 1 holds a note with a lemma outside a verse, title or paragraph, which isn't read."),
+     "the edition > poem 1 holds a note with a lemma outside a verse, title or paragraph, which isn't read there."),
     (_poem('1', '<l n="1"><persName>BYRRHIA, <roleName>servus.</roleName></persName></l>'), _POEMS,
      "the edition > poem 1 > l 1 holds <roleName>, which isn't read there."),
     (_poem('1', '<l n="245">ubí fuisti? ubí <choice><expan><abbr>lustratu\'s</abbr><ex>lustratus es</ex></expan>'
@@ -1741,7 +1741,7 @@ def test_typography_of_another_rend_raises(typography, opening_tag):
     (_poem('1', '<l n="1"><choice><abbr>locutu\'s<expan>locutus es</expan></abbr><expan>locutus es</expan>'
                 '</choice></l>'), _POEMS, "the edition > poem 1 > l 1 holds <expan>, which isn't read there."),
     (_poem('1', '<l n="1"><choice>locutu\'s <abbr>locutu\'s</abbr><expan>locutus es</expan></choice></l>'), _POEMS,
-     "the edition > poem 1 > l 1 has text outside its parts, which isn't read."),
+     "the edition > poem 1 > l 1 has text outside its parts, which isn't read there."),
     (_poem('1', '<l n="1">Roma</l>') + '<head>Quae Divinatio Dicitur</head>' + _poem('2', '<l n="1">est</l>'), _POEMS,
      "the edition holds <head>, which isn't read in the edition."),
     (_poem('1', '<l n="1">Roma</l>') + '<docAuthor>Flavius Vopiscus Syracusius</docAuthor>'
@@ -2173,7 +2173,7 @@ def test_a_lost_passage_at_the_edge_of_a_verse_inside_a_paragraph_is_the_verse_s
 @pytest.mark.parametrize("body, cited, error", [
     (_section('1', '<p>Roma <quote><l/></quote> est.</p>'), _SECTIONS, "the edition > section 1 > p > l has no text."),
     (_section('1', '<p>Roma <lg>est <l>levis</l></lg></p>'), _SECTIONS,
-     "the edition > section 1 > p > lg has text outside its parts, which isn't read."),
+     "the edition > section 1 > p > lg has text outside its parts, which isn't read there."),
     (_poem('1', '<l n="1">Roma <q><l>est</l></q></l>'), _POEMS,
      "the edition > poem 1 > l 1 holds <l>, which isn't read there."),
     (_section('1', '<p>Roma <quote><l>est <q><l>levis</l></q></l></quote></p>'), _SECTIONS,
@@ -2409,7 +2409,7 @@ def test_a_quote_of_text_straight_in_a_section_is_a_paragraph_with_its_rendition
      "where the work's configuration types the division as a poem."),
     (_book('1', '<p>Roma</p> <l>est</l>'), _BOOKS, "A line in the edition > book 1 has no n."),
     (_section('1', '<quote>Roma <l>est</l></quote>'), _SECTIONS,
-     "the edition > section 1 > quote has text outside its parts, which isn't read."),
+     "the edition > section 1 > quote has text outside its parts, which isn't read there."),
     (_section('1', '<quote><head>Roma</head> <l>est</l></quote>'), _SECTIONS,
      "the edition > section 1 > quote holds <head>, which isn't read there."),
     (_section('1', '<cit><bibl>Non. 262M</bibl> <p>Roma est.</p></cit>'), _SECTIONS,
@@ -2566,7 +2566,7 @@ def test_an_opener_inside_a_paragraph_is_its_text_with_its_greeting_and_the_plac
      "the edition > letter 1 > label holds <emph>, which isn't read there."),
     (_letter('1', '<label rend="opener">Scr. Romae. <seg rend="salute">Cicero Attico salutem</seg></label>'
                   + _section('1', '<p>Ego.</p>')), _LETTERS,
-     "the edition > letter 1 > label has text outside its parts, which isn't read."),
+     "the edition > letter 1 > label has text outside its parts, which isn't read there."),
     (_letter('31', '<l n="18">ut fecere</l><label>Ausonio Paulinus</label><l n="19">Quid abdicatas</l>'), _LETTERS,
      "the edition > letter 31 holds a <label> without a type, which the edition should give one, or the element that "
      "it stands for."),
@@ -2697,16 +2697,16 @@ def test_a_book_s_paragraphs_of_section_segs_are_its_sections_after_its_title():
 
 @pytest.mark.parametrize("body, cited, error", [
     (_chapter('1', '<p>Ita <seg type="section" n="1">Miltiades.</seg></p>'), _CHAPTERS,
-     "the edition > chapter 1 > p has text outside its parts, which isn't read."),
+     "the edition > chapter 1 > p has text outside its parts, which isn't read there."),
     (_chapter('1', '<p>Ita.</p><p><seg type="section" n="1">Miltiades.</seg></p>'), _CHAPTERS,
-     "the edition > chapter 1 > p has text outside its parts, which isn't read."),
+     "the edition > chapter 1 > p has text outside its parts, which isn't read there."),
     (_chapter('1', '<p><seg type="section" n="1">Miltiades.</seg><pb n="p.2"/></p>'), _CHAPTERS,
      "the edition > chapter 1 > p holds <pb>, which isn't read there."),
     (_chapter('1', '<p><seg type="section">Miltiades.</seg></p>'), _CHAPTERS,
      "A section in the edition > chapter 1 has no n."),
     (_chapter('1', '<p><seg type="section" n="1" xml:lang="eng">Miltiades.</seg></p>'), _CHAPTERS,
      'the edition > chapter 1 > p holds <seg xml:lang="eng">, but besides Latin only grc, greek and latpunic are '
-     'read.'),
+     'read there.'),
     (_chapter('1', '<p><seg type="section" n="1">Milti4ades.</seg></p>'), _CHAPTERS,
      "the edition > chapter 1 > section 1 > seg has a digit in its text, in 'Milti4ades.', which can only be the "
      "edition's mistake."),

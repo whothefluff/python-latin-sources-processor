@@ -1439,7 +1439,7 @@ def test_a_word_that_starts_with_a_tagged_numeral_takes_a_cardinal_of_its_numera
 @pytest.mark.parametrize("changes, problem", [
     ({"expansions": {4: 'duumvirīs'}},
      " 1.1.1: cvirali (idx 2) starts with a numeral that the edition tags, so it needs its whole word in the "
-     "configuration's expansions, as centumvirālī for cvirali"),
+     "configuration's expansions: centumvirālī for cvirali"),
     ({"expansions": {2: 'centumvirī', 4: 'duumvirīs'}},
      " 1.1.1: cvirali (idx 2) has the expansion 'centumvirī', but it must end with the letters after its numeral, "
      "'virali'"),
@@ -1662,8 +1662,8 @@ def test_a_contraction_without_its_expansions_is_one_problem_that_gives_the_edit
                            _CONTRACTA_WORK._replace(expansions={4: 'jam', 6: 'es', 9: 'vāniloquus', 11: 'es'}))
     assert str(raised.value).splitlines()[1:] == [
         "    urn:cts:latinLit:fict001.fict001.fict-lat1 1.1.1: Levi's (idx 0) is two words run together, which the "
-        "edition expands as 'levis es', so each needs its whole word in the configuration's expansions, as locūtus "
-        "and es for locutu's"]
+        "edition expands as 'levis es', so each needs its whole word in the configuration's expansions: locūtus and "
+        "es for locutu's"]
 
 
 @pytest.mark.parametrize("expansions, problem", [

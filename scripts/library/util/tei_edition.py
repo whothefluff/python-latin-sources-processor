@@ -639,7 +639,7 @@ def _children(element: ET.Element, where: str) -> List[ET.Element]:
 
 def _raise_on_text_outside_the_parts_of(element: ET.Element, where: str):
     if (element.text or '').strip() or any((child.tail or '').strip() for child in element):
-        raise ValueError(f"{where} has text outside its parts, which isn't read.")
+        raise ValueError(f"{where} has text outside its parts, which isn't read there.")
 
 
 def _raise_on_parts_not_read(children: List[ET.Element], holder: str, where: str):
@@ -756,7 +756,7 @@ def _elements_outside_notes(element: ET.Element) -> Iterator[ET.Element]:
 def _in_a_language_not_read(element: ET.Element, where: str) -> ValueError:
     *codes, last = _LANGUAGE_CODES_BY_XML_LANG
     return ValueError(f"{where} holds <{_tag(element)} xml:lang=\"{element.get(_XML_LANG)}\">, but besides Latin only "
-                      f"{', '.join(codes)} and {last} are read.")
+                      f"{', '.join(codes)} and {last} are read there.")
 
 
 def _is_in_a_language_not_read(element: ET.Element) -> bool:
@@ -818,7 +818,7 @@ def _parts_and_notes(children: List[ET.Element], holder: str, where: str, cited:
         elif tag == 'note':
             if _lemma(child, where) is not None:
                 raise ValueError(f"{where} holds a note with a lemma outside a verse, title or paragraph, which isn't "
-                                 "read.")
+                                 "read there.")
             text = _note_text(child, where)
             notes.append(text)
             notes_to_check_against_the_page.append(
@@ -1096,7 +1096,7 @@ def _pieces_of_a_block(elements: Sequence[ET.Element], typ: str, where: str, cit
     where = f"{where} > {tag}" + (f" {n}" if n else '')
     reference = reference or '.'.join(cited + ((n,) if n else ()))
     if not reference:
-        raise ValueError(f"{where} would have no reference: no division above it is cited.")
+        raise ValueError(f"{where} would have no reference, with no cited division above it.")
     deletions = [_whole_deletion(each) for each in elements]
     is_deleted = all(deletion is not None for deletion in deletions)
     tags = _INLINE_TAGS_OF_A_PARAGRAPH if typ == 'PARA' else _INLINE_TAGS
@@ -1828,7 +1828,7 @@ def _quoted(element: ET.Element, where: str, tags: Tuple[str, ...], chains: _Quo
     Raises on a merge with no chain to continue, and on a said with no label first of another speaker than the last"""
     if id(element) in chains.continuing_nothing:
         raise ValueError(f"{where} holds a <{_tag(element)} rend=\"{element.get('rend')}\"> that continues no "
-                         f"quotation before it, which isn't read.")
+                         f"quotation before it, which isn't read there.")
     # Read first: a label after a milestone or text raises as itself, not as a said with no label first
     text = _inline(element, where, tags, chains, in_a_code_switch)
     if _is_a_said_that_names_the_speaker(element) and not _starts_with_a_speaker_s_label(element):
@@ -2041,7 +2041,7 @@ def _lemma(note: ET.Element, where: str) -> str | None:
     note with more than one"""
     lemmas = [*note.iterfind(f'.//{_TEI}app/{_TEI}lem'), *note.iterfind(f'.//{_TEI}w[@type="lemma"]')]
     if len(lemmas) > 1:
-        raise ValueError(f"{where} holds a note with {len(lemmas)} lemmas, but only one is read.")
+        raise ValueError(f"{where} holds a note with {len(lemmas)} lemmas, but only one is read there.")
     return ''.join(_texts_in_greek_script(lemmas[0], where)) if lemmas else None
 
 
