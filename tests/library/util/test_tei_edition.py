@@ -1603,6 +1603,16 @@ def test_a_citation_is_read_as_its_quotations_with_its_source_and_a_source_in_an
                        sources_of_the_words_after=(SourceOfTheWordsAfter('Matth. VI. 21.', 0, 18),))), ()),)
 
 
+def test_a_citation_s_bibl_with_text_and_an_n_gives_its_source_once():
+    edition = _edition(_section('5', '<p>Et rursus: <cit><quote>Pura nec obtunsis per caelum cornibus ibit.</quote> '
+                                     '<bibl n="Verg. G. 432">Verg. G. 432</bibl></cit> Solebat autem.</p>'))
+
+    assert read_edition(edition, _SECTIONS, {}, {}) == (
+        Division('SECT', '5', (_paragraph(
+            '5', 'Et rursus: Pura nec obtunsis per caelum cornibus ibit.  Solebat autem.',
+            citations=(Citation('Verg. G. 432', 0, 11, 0, 55),)),), ()),)
+
+
 def test_an_empty_bibl_straight_in_a_chapter_is_left_out():
     edition = _edition(_chapter('4', '<p>deo materia</p><bibl n="Cap. V."/><p>Sed deus deus est</p>'))
 
@@ -1649,6 +1659,15 @@ def test_two_elements_of_two_renditions_that_touch_inside_a_word_are_read():
     assert read_edition(edition, _BOOKS, {}, {}) == (
         Division('BOOK', '1', (_paragraph('1', 'lacte et Fdhav late', renditions=(
             Rendition('bold', 0, 9, 13), Rendition('italic', 0, 13, 14))),), ()),)
+
+
+def test_two_elements_of_one_rendition_that_end_and_start_at_the_same_place_of_two_pieces_are_read():
+    edition = _edition(_book('1', '<p><hi rend="italics">adque</hi><gap reason="lost"/>ille <hi rend="italics">facit'
+                                  '</hi></p>'))
+
+    assert read_edition(edition, _BOOKS, {}, {}) == (
+        Division('BOOK', '1', (_paragraph('1', 'adque', LostPassage('lost'), 'ille facit', renditions=(
+            Rendition('italic', 0, 0, 5), Rendition('italic', 2, 5, 10))),), ()),)
 
 
 @pytest.mark.parametrize("paragraph, text, renditions", [
@@ -2361,6 +2380,16 @@ def test_an_indented_quote_outside_a_paragraph_s_text_or_with_no_text_raises(bod
         read_edition(_edition(body), cited, {}, {})
 
 
+def test_an_indented_quote_inside_another_keeps_its_own_end():
+    edition = _edition(_section('1', '<p>Ait: <quote rend="blockquote">Roma est: <quote rend="blockquote">levis.'
+                                     '</quote> Et iam.</quote></p>'))
+
+    assert read_edition(edition, _SECTIONS, {}, {}) == (
+        Division('SECT', '1', (_paragraph('1', 'Ait: Roma est: levis. Et iam.',
+                                          nested_blocks=(NestedBlock('PARA', 0, 15, 0, 21),),
+                                          indents=(Indent(0, 5, 0, 29), Indent(0, 15, 0, 21))),), ()),)
+
+
 def test_verses_without_an_n_and_line_groups_straight_in_a_section_or_a_chapter_are_read_beside_its_paragraphs():
     edition = _edition(_chapter('1', '<p>Ait:</p> <l>Roma est,</l> <l>levis est.</l> <p>Et.</p>')
                        + _chapter('2', '<lg><l>Roma</l> <l>est</l></lg>'))
@@ -2448,12 +2477,15 @@ def test_a_quote_of_text_straight_in_a_section_is_a_paragraph_with_its_rendition
      "the edition > section 1 > cit holds <pb>, which isn't read there."),
     (_chapter('1', '<p>Ait:</p> <cit><quote>Roma est.</quote></cit>'), _CHAPTERS,
      "the edition > chapter 1 holds <cit>, which isn't read in a chapter."),
+    (_section('1', '<p>Ait:</p> <quote><l xml:lang="eng">Rome is</l></quote>'), _SECTIONS,
+     "the edition > section 1 > quote holds <l xml:lang=\"eng\">, but besides Latin only grc, greek and latpunic are "
+     "read there."),
 ], ids=["a numbered verse in a quote", "a numbered verse in a line group", "a verse without an n in a book",
         "a quote of text and verses", "a heading in a quote", "a paragraph straight in a citation",
         "a quote in Greek of verses in Latin letters", "a quote beside sections", "a lost passage in a quote",
         "a note in a quote", "a note in a citation", "a paragraph in a quote", "a milestone in a quote",
         "a line break in a quote", "a milestone in a citation", "a line break in a citation",
-        "a page break in a citation", "a citation straight in a chapter"])
+        "a page break in a citation", "a citation straight in a chapter", "a verse in English in a quote"])
 def test_a_quotation_straight_in_a_section_or_a_chapter_that_isn_t_read_through_raises(body, cited, error):
     with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
         read_edition(_edition(body), cited, {}, {})
