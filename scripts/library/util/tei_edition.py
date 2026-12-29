@@ -1226,10 +1226,9 @@ def _text_block(typ: str, block: _PiecesOfABlock, lost_passages_before: Tuple[Lo
     rendition_against_its_kind = _first_rendition_against_another_of_its_kind_inside_a_word(
         joined.pieces, renditions + capitals_and_small_capitals)
     if rendition_against_its_kind is not None:
-        first_letter = _CharacterOfAText(joined.pieces[rendition_against_its_kind.piece],
-                                         rendition_against_its_kind.start)
         raise ValueError(f"{where} has two {rendition_against_its_kind.kind} elements that touch inside a word, in "
-                         f"{_words_around(first_letter)!r}, which can only be the edition's mistake.")
+                         f"{_words_around(rendition_against_its_kind.first_letter)!r}, which can only be the "
+                         f"edition's mistake.")
     work_titles = tuple(WorkTitle(piece, start, end)
                         for marking, piece, start, end in joined.marked_ranges if _tag(marking) in _WORK_TITLE_TAGS)
     ranges_of_dates = (each for each in joined.marked_ranges if _tag(each.marking) in _DATE_TAGS)
@@ -1564,14 +1563,22 @@ def _first_closing_sign_before_a_letter(pieces: Tuple[Union[str, LostPassage], .
                  for sign in _CLOSING_SIGN_BEFORE_A_LETTER.finditer(piece)), None)
 
 
-def _first_rendition_against_another_of_its_kind_inside_a_word(pieces: Tuple[Union[str, LostPassage], ...],
-                                                               renditions: Tuple[Rendition, ...]) -> Rendition | None:
+class _RenditionAgainstItsKind(NamedTuple):
+    kind: str
+    first_letter: _CharacterOfAText
+
+
+def _first_rendition_against_another_of_its_kind_inside_a_word(
+        pieces: Tuple[Union[str, LostPassage], ...],
+        renditions: Tuple[Rendition, ...]) -> _RenditionAgainstItsKind | None:
     """Returns the first rendition whose first letter follows the last letter of another rendition of its kind, with
     nothing between them"""
-    return next((rendition for rendition in renditions for other in renditions
-                 if (other.kind, other.piece, other.end) == (rendition.kind, rendition.piece, rendition.start)
-                 and pieces[other.piece][other.end - 1].isalpha()
-                 and pieces[rendition.piece][rendition.start].isalpha()), None)
+    return next((_RenditionAgainstItsKind(rendition.kind, _CharacterOfAText(piece, rendition.start))
+                 for index, piece in enumerate(pieces) if isinstance(piece, str)
+                 for rendition in renditions if rendition.piece == index
+                 and any((other.kind, other.piece, other.end) == (rendition.kind, index, rendition.start)
+                         for other in renditions)
+                 and piece[rendition.start - 1].isalpha() and piece[rendition.start].isalpha()), None)
 
 
 def _first_roman_numeral_character(pieces: Tuple[Union[str, LostPassage], ...]) -> _CharacterOfAText | None:

@@ -1662,12 +1662,12 @@ def test_two_elements_of_two_renditions_that_touch_inside_a_word_are_read():
 
 
 def test_two_elements_of_one_rendition_that_end_and_start_at_the_same_place_of_two_pieces_are_read():
-    edition = _edition(_book('1', '<p><hi rend="italics">adque</hi><gap reason="lost"/>ille <hi rend="italics">facit'
+    edition = _edition(_book('1', '<p><hi rend="italics">adque</hi><gap reason="lost"/>pater<hi rend="italics">no'
                                   '</hi></p>'))
 
     assert read_edition(edition, _BOOKS, {}, {}) == (
-        Division('BOOK', '1', (_paragraph('1', 'adque', LostPassage('lost'), 'ille facit', renditions=(
-            Rendition('italic', 0, 0, 5), Rendition('italic', 2, 5, 10))),), ()),)
+        Division('BOOK', '1', (_paragraph('1', 'adque', LostPassage('lost'), 'paterno', renditions=(
+            Rendition('italic', 0, 0, 5), Rendition('italic', 2, 5, 7))),), ()),)
 
 
 @pytest.mark.parametrize("paragraph, text, renditions", [
