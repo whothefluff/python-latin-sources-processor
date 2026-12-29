@@ -23,6 +23,8 @@ so a reader that guesses the type of its `val` column takes `-0065` for a number
 The verse is certain of `illi` as illī,
 and its numeral `XXXX` has four masks of four values, italic 1, bold 3, overline 7 and box 15,
 so that a swap of two of their columns changes the row.
+A box multiplies a numeral by a hundred thousand, and an overline on the same letters is only the box's top,
+so `XXXX` is 4,000,000, and its expansion is `quadrāgiēs`.
 Poem 10a's third verse, `Auamma illi.`, is Punic under a `LANG` row of `xpu-Latn`,
 so its `illi` is a token of type 6, with none of the Latin `illi`'s macrons.
 
