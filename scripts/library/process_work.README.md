@@ -201,6 +201,9 @@ The script performs the following key functions:
     or over the one before it at its block's end,
     and one straight in a chapter gives no row.
     A `<bibl>` with text outside a `<cit>` raises, since nothing ties its source to its words.
+    A correction whose first or last letter touches a letter outside its `<choice>` raises,
+    through a note, a page break or a milestone too
+    (`<choice><sic>[rem</sic> <corr>rem</corr></choice>intermissam`): it can only be the edition's mistake.
     A correction that only takes a square bracket out of its misprint raises, unless a deletion holds it:
     the bracket is the print's sign of a deletion, and the edition has no `<del>` for it.
     A `<choice>` whose `<sic>` and `<corr>` hold the same text raises, inside a deletion or not:
@@ -746,6 +749,7 @@ and the shape's row leaves the table with that commit.
 | A capital on a common word right after the rest of a divided word: `<l n="1">horribile ulti-</l> <l n="2">mosque Levis est.</l>`                                                                                                                                      | State 0, like a verse's first word, where `Levis` gets 2 after a whole `ultimosque`                                                                                | None (PerseusDL's canonical-latinLit `ef6463e8`)                |
 | A divided word whose rest has its start's letters, with other macrons: `<l n="1">de-</l> <l n="2">de</l>` for `dēde`                                                                                                                                                  | The start's macrons for the rest too, `dē`                                                                                                                         | None (PerseusDL's canonical-latinLit `ef6463e8`)                |
 | A date inside a Greek or Punic element: `<foreign xml:lang="grc">ναὶ <date when="-0065">τότε</date></foreign>`                                                                                                                                                        | No `DATE` row, and no error from the checks                                                                                                                        | None (2026-12-11)                                               |
+| An indented quote inside another one: `<p>Ait: <quote rend="blockquote">Roma est: <quote rend="blockquote">levis.</quote> Et iam.</quote></p>`                                                                                                                        | Two `REND` rows, the inner quote's tokens inside the outer one's, and no error                                                                                     | None (2026-12-11)                                               |
 
 ## Prerequisites
 
