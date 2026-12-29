@@ -27,7 +27,7 @@ _PARTS_BY_DIVISION_KIND: Dict[str, Tuple[str, ...]] = {
     'edition': ('div', 'l', 'sp', 'stage', 'gap', 'milestone', 'lb', 'pb'),
     'book': ('head', 'div', 'l', 'lg', 'p', 'gap', 'note', 'milestone', 'lb', 'pb'),
     'poem': ('head', 'div', 'l', 'lg', 'sp', 'p', 'gap', 'note', 'milestone', 'lb', 'pb'),
-    'chapter': ('head', 'div', 'l', 'lg', 'p', 'quote', 'cit', 'gap', 'note', 'milestone', 'lb', 'pb', 'bibl'),
+    'chapter': ('head', 'div', 'l', 'lg', 'p', 'quote', 'gap', 'note', 'milestone', 'lb', 'pb', 'bibl'),
     'section': ('head', 'l', 'lg', 'p', 'quote', 'cit', 'gap', 'note', 'milestone', 'lb', 'pb'),
     'act': ('head', 'div'),
     'scene': ('head', 'stage', 'sp', 'l', 'gap', 'note', 'milestone', 'lb', 'pb'),
@@ -73,10 +73,8 @@ _TITLE_PAGE_TAGS = ('head', 'docAuthor')
 _QUOTATIONS_READ_THROUGH_TAGS = ('quote', 'cit')
 _TAGS_OF_A_DIVISION_S_OWN_TEXT = ('l', 'lg', 'sp', 'p', *_QUOTATIONS_READ_THROUGH_TAGS)
 _PROSE_DIVISION_KINDS = ('chapter', 'section')
-#: No edition has a lost passage or a note straight in a quotation that a division reads through, so neither has a
-#: reading there
-_PARTS_READ_THROUGH_BY_TAG = {'quote': ('l', 'lg', 'p', 'milestone', 'lb', 'pb'),
-                              'cit': ('quote', 'bibl', 'milestone', 'lb', 'pb')}
+#: No edition has any other element straight in a quotation that a division reads through, so none has a reading there
+_PARTS_READ_THROUGH_BY_TAG = {'quote': ('l', 'lg', 'pb'), 'cit': ('quote', 'bibl')}
 _NAME_TAGS = ('persName', 'placeName', 'name', 'forename', 'surname', 'addName', 'genName')
 #: A <quote> isn't always a quotation, so it gets no marks yet. A <reg> outside a <choice> has no other spelling
 #: beside it to keep
@@ -98,8 +96,8 @@ _EDITORIAL_MARKS_BY_TAG = {'add': 'addition', 'del': 'deletion', 'corr': 'correc
 _WORK_TITLE_TAGS = ('title',)
 _DATE_TAGS = ('date',)
 _READ_AS_MARKED_TEXT_TAGS = (*_EDITORIAL_MARKS_BY_TAG, 'num', *_WORK_TITLE_TAGS, *_DATE_TAGS)
-#: Without <num>, since a numeral follows Latin's rules
-_READ_AS_MARKED_TEXT_IN_A_CODE_SWITCH_TAGS = (*_EDITORIAL_MARKS_BY_TAG, *_WORK_TITLE_TAGS, *_DATE_TAGS)
+#: Without <num>, since a numeral follows Latin's rules, and without <date>, since no edition has one there
+_READ_AS_MARKED_TEXT_IN_A_CODE_SWITCH_TAGS = (*_EDITORIAL_MARKS_BY_TAG, *_WORK_TITLE_TAGS)
 _READ_AS_TEXT_TAGS = (*_READ_AS_PLAIN_TEXT_TAGS, *_CODE_SWITCH_FOREIGN_TAGS, *_TYPOGRAPHY_TAGS,
                       *_READ_AS_MARKED_TEXT_TAGS)
 _QUOTATION_TAGS = ('q', 'said')
@@ -115,7 +113,7 @@ _SEGMENT_TAGS = ('seg',)
 _INLINE_TAGS = (*_READ_AS_TEXT_TAGS, *_QUOTATION_TAGS, *_READ_EACH_IN_ITS_OWN_WAY_TAGS, *_LEFT_OUT_TAGS, *_LABEL_TAGS)
 _INLINE_TAGS_OF_A_PARAGRAPH = (*_INLINE_TAGS, *_BLOCK_INSIDE_A_PARAGRAPH_TYPES_BY_TAG)
 _INLINE_TAGS_BY_TYPE_OF_A_BLOCK_INSIDE_A_PARAGRAPH = {'VERS': _INLINE_TAGS,
-                                                      'LGRP': ('l', 'lg', *_LEFT_OUT_TAGS, 'lb', 'milestone', 'note'),
+                                                      'LGRP': ('l', 'lg', 'note'),
                                                       'PARA': _INLINE_TAGS_OF_A_PARAGRAPH}
 _HOLDERS_OF_A_VERSE_INSIDE_A_PARAGRAPH_TAGS = ('p', *_QUOTATION_TAGS, 'quote', 'lg')
 _HOLDERS_OF_A_PARAGRAPH_INSIDE_A_PARAGRAPH_TAGS = (*_QUOTATION_TAGS, 'quote')

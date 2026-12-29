@@ -2192,6 +2192,14 @@ def test_a_verse_or_a_line_group_that_is_no_block_inside_a_paragraph_raises(body
         read_edition(_edition(body), cited, {}, {})
 
 
+@pytest.mark.parametrize("tag", ['milestone', 'lb', 'pb', 'space'])
+def test_a_milestone_a_break_or_a_blank_space_straight_in_a_line_group_inside_a_paragraph_raises(tag):
+    with pytest.raises(ValueError, match="^" + re.escape(
+            f"the edition > section 1 > p > lg holds <{tag}>, which isn't read there.") + "$"):
+        read_edition(_edition(_section('1', f'<p>Roma <lg><l>est</l> <{tag}/> <l>levis</l></lg></p>')), _SECTIONS,
+                     {}, {})
+
+
 def test_a_hyphen_at_the_end_of_a_verse_inside_a_paragraph_is_read():
     edition = _edition(_section('1', '<p>Roma <quote><l>horribile ulti-</l> <l>mosque Britannos</l></quote> est.</p>'))
 
@@ -2426,10 +2434,26 @@ def test_a_quote_of_text_straight_in_a_section_is_a_paragraph_with_its_rendition
      "the edition > section 1 > quote holds <note>, which isn't read there."),
     (_section('1', '<p>Ait:</p> <cit><quote><l>Roma</l></quote> <note>Enn.</note></cit>'), _SECTIONS,
      "the edition > section 1 > cit holds <note>, which isn't read there."),
+    (_section('1', '<p>Ait:</p> <quote><p>Roma est.</p></quote>'), _SECTIONS,
+     "the edition > section 1 > quote holds <p>, which isn't read there."),
+    (_section('1', '<p>Ait:</p> <quote><milestone unit="card" n="2"/> <l>Roma</l></quote>'), _SECTIONS,
+     "the edition > section 1 > quote holds <milestone>, which isn't read there."),
+    (_section('1', '<p>Ait:</p> <quote><l>Roma</l> <lb/> <l>est</l></quote>'), _SECTIONS,
+     "the edition > section 1 > quote holds <lb>, which isn't read there."),
+    (_section('1', '<p>Ait:</p> <cit><milestone unit="card" n="2"/> <quote>Roma est.</quote></cit>'), _SECTIONS,
+     "the edition > section 1 > cit holds <milestone>, which isn't read there."),
+    (_section('1', '<p>Ait:</p> <cit><lb/> <quote>Roma est.</quote></cit>'), _SECTIONS,
+     "the edition > section 1 > cit holds <lb>, which isn't read there."),
+    (_section('1', '<p>Ait:</p> <cit><pb n="2"/> <quote>Roma est.</quote></cit>'), _SECTIONS,
+     "the edition > section 1 > cit holds <pb>, which isn't read there."),
+    (_chapter('1', '<p>Ait:</p> <cit><quote>Roma est.</quote></cit>'), _CHAPTERS,
+     "the edition > chapter 1 holds <cit>, which isn't read in a chapter."),
 ], ids=["a numbered verse in a quote", "a numbered verse in a line group", "a verse without an n in a book",
         "a quote of text and verses", "a heading in a quote", "a paragraph straight in a citation",
         "a quote in Greek of verses in Latin letters", "a quote beside sections", "a lost passage in a quote",
-        "a note in a quote", "a note in a citation"])
+        "a note in a quote", "a note in a citation", "a paragraph in a quote", "a milestone in a quote",
+        "a line break in a quote", "a milestone in a citation", "a line break in a citation",
+        "a page break in a citation", "a citation straight in a chapter"])
 def test_a_quotation_straight_in_a_section_or_a_chapter_that_isn_t_read_through_raises(body, cited, error):
     with pytest.raises(ValueError, match="^" + re.escape(error) + "$"):
         read_edition(_edition(body), cited, {}, {})

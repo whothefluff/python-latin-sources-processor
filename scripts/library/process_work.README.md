@@ -111,13 +111,15 @@ The script performs the following key functions:
     TEI gives the white space between two verses no meaning, so an edition can write none.
     Straight in a section or a chapter, a verse without an `n` and a line group of them
     are read beside the paragraphs, each verse with no edition label and the division's reference,
-    and a quote or a citation (`<cit>`) there is read through: its verses and paragraphs are the division's,
+    and a quote there, or a citation (`<cit>`) in a section, is read through: its verses are the division's,
     and a quote with text of its own and no verse, line group or paragraph is a paragraph.
     A quote in Greek or in Punic there gets a `LANG` row across its parts, with its verses in its code-switch.
     A citation gets a `BIBL` row across the words of its quotes.
     A numbered verse there raises, since the work's configuration says whether the division is a poem,
     and so do a quote with text of its own beside its verses, a quote in Greek in Latin letters,
-    and a lost passage or a note straight in a quotation that it reads through.
+    a citation straight in a chapter,
+    a paragraph, a lost passage, a note, a milestone or a line break straight in a quotation that it reads through,
+    and a page break straight in such a citation.
     A quote that the edition indents, with `blockquote` or `align(blockquote)` in its rend,
     gets a supplementary `REND` row of `blockquote` over its tokens, lost passages included, across its parts too,
     and over the marks and signs that touch the blocks at its edges,
@@ -134,6 +136,7 @@ The script performs the following key functions:
     A word outside its list raises, with the list in the message.
     A verse, a line group or a paragraph inside a verse or a title raises,
     and so do an empty one inside a paragraph, a line group with text of its own there,
+    a milestone, a line break, a page break or a blank space straight in a line group there,
     a verse or a line group in any other element of a paragraph's text, and a paragraph anywhere else in a paragraph.
     A digit raises in the text of a verse, of a paragraph or of a letter's title:
     no edition prints one there, so it can only be the edition's mistake.
@@ -185,9 +188,11 @@ The script performs the following key functions:
     the URN of the cited work's edition, from the work's `cited_edition_urns_by_idx_of_the_title_s_first_token`,
     or the title's words where it has `None`, for a work outside the corpus.
     A title without its entry fails the work, before any call to the macronizer.
-    A date with a `when`, `<date when="-0065">L. Iulio Caesare, C. Marcio Figulo consulibus</date>`,
+    A date with a `when` outside a code-switch,
+    `<date when="-0065">L. Iulio Caesare, C. Marcio Figulo consulibus</date>`,
     gets a supplementary `DATE` row over its tokens, with the `when` character for character.
-    Every `<date>`, with a `when` or without one, also keeps its place in the text for "Reads Roman Days", below,
+    Every `<date>` outside a code-switch, with a `when` or without one,
+    also keeps its place in the text for "Reads Roman Days", below,
     where it settles a lone form of the Nones, and stops the work if it contradicts its day.
     A quotation with its source, `<cit><bibl>Diom. GL I, p. 365 Keil</bibl> <quote>Nullum est…</quote></cit>`,
     is read as its quotations, and gets a supplementary `BIBL` row with its `<bibl>`'s text over their words,
@@ -740,6 +745,7 @@ and the shape's row leaves the table with that commit.
 | A word divided at the end of the edition's last verse: `<l n="2">horribile ulti-</l>` with nothing after it                                                                                                                                                           | With its expansion, a bare `IndexError` that names no place in the edition                                                                                         | None (PerseusDL's canonical-latinLit `ef6463e8`)                |
 | A capital on a common word right after the rest of a divided word: `<l n="1">horribile ulti-</l> <l n="2">mosque Levis est.</l>`                                                                                                                                      | State 0, like a verse's first word, where `Levis` gets 2 after a whole `ultimosque`                                                                                | None (PerseusDL's canonical-latinLit `ef6463e8`)                |
 | A divided word whose rest has its start's letters, with other macrons: `<l n="1">de-</l> <l n="2">de</l>` for `dēde`                                                                                                                                                  | The start's macrons for the rest too, `dē`                                                                                                                         | None (PerseusDL's canonical-latinLit `ef6463e8`)                |
+| A date inside a Greek or Punic element: `<foreign xml:lang="grc">ναὶ <date when="-0065">τότε</date></foreign>`                                                                                                                                                        | No `DATE` row, and no error from the checks                                                                                                                        | None (2026-12-11)                                               |
 
 ## Prerequisites
 
