@@ -1656,6 +1656,23 @@ def test_a_configuration_without_the_whole_words_of_a_contraction_or_their_macro
     assert asked == []
 
 
+def test_an_expansion_for_a_token_that_is_no_latin_word_abbreviation_or_numeral_is_a_problem_of_the_configuration(
+        monkeypatch, tmp_path):
+    idx_of_a_sign, idx_of_a_greek_word, idx_of_a_lost_passage, idx_after_the_last_token = 7, 8, 42, 47
+    expansions = {idx_of_a_sign: 'virgula', idx_of_a_greek_word: 'nae', idx_of_a_lost_passage: 'et',
+                  idx_after_the_last_token: 'et'}
+    _morpheus(monkeypatch, {})
+    asked = _macronizer_echoes(monkeypatch)
+    with pytest.raises(ValueError) as raised:
+        process_work.process_verse(_GRAECA, tmp_path, _GRAECA_WORK._replace(expansions=expansions))
+
+    assert str(raised.value).splitlines()[1:] == [
+        f"    {_GRAECA_WORK.edition_urn}: the configuration's expansions has idx {idx}, which isn't a Latin "
+        f"word, an abbreviation or a numeral"
+        for idx in (idx_of_a_sign, idx_of_a_greek_word, idx_of_a_lost_passage, idx_after_the_last_token)]
+    assert asked == []
+
+
 def test_a_contraction_without_its_expansions_is_one_problem_that_gives_the_edition_s_expansion(monkeypatch, tmp_path):
     with pytest.raises(ValueError) as raised:
         _process_contracta(monkeypatch, tmp_path,
@@ -2168,6 +2185,25 @@ def test_a_title_in_a_sentence_without_its_configured_edition_urn_raises(monkeyp
             f"corpus lacks the work") + "$"):
         process_work.process_verse(_TITULI, tmp_path, _COMMENTARIUS_WORK._replace(
             cited_edition_urns_by_idx_of_the_title_s_first_token={3: _ORATOR}))
+
+
+def test_a_cited_edition_urn_for_a_token_that_starts_no_title_is_a_problem_of_the_configuration(monkeypatch, tmp_path):
+    tituli_with_an_addition = _TITULI.replace('abstuli', '<add>abstuli</add>')
+    idx_after_a_title, idx_inside_a_title, idx_of_the_addition, idx_after_the_last_token = 4, 8, 10, 12
+    cited_edition_urns = {3: _ORATOR, idx_after_a_title: _ORATOR, 7: None, idx_inside_a_title: None,
+                          idx_of_the_addition: None, idx_after_the_last_token: None}
+    _morpheus(monkeypatch, {})
+    asked = _macronizer_echoes(monkeypatch)
+    with pytest.raises(ValueError) as raised:
+        process_work.process_verse(tituli_with_an_addition, tmp_path, _COMMENTARIUS_WORK._replace(
+            cited_edition_urns_by_idx_of_the_title_s_first_token=cited_edition_urns))
+
+    assert str(raised.value).splitlines()[1:] == [
+        f"    {_COMMENTARIUS_WORK.edition_urn}: the configuration's "
+        f"cited_edition_urns_by_idx_of_the_title_s_first_token has idx {idx}, which isn't the first token of a work's "
+        f"title"
+        for idx in (idx_after_a_title, idx_inside_a_title, idx_of_the_addition, idx_after_the_last_token)]
+    assert asked == []
 
 
 _DIES = re.sub(r'<p>.*</p>', '<p>Filiolo me auctum scito <date when="-0065">L. Iulio Caesare, C. Marcio Figulo '

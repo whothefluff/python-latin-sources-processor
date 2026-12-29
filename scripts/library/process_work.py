@@ -1999,6 +1999,15 @@ def process_verse(xml_string, output_dir, work: WorkConfiguration):
         f"in the edition's letters"
         for idx, word in sorted({(idx, word) for idx, (word, _) in work.proper_noun_overrides.items()}
                                 - {(token[1], token[2]) for token in numbering.contents}))
+    problems.extend(
+        f"{work.edition_urn}: the configuration's expansions has idx {idx}, which isn't a Latin word, an abbreviation "
+        f"or a numeral"
+        for idx in sorted(set(work.expansions) - {token[1] for token in numbering.contents if token[9] is not None}))
+    problems.extend(
+        f"{work.edition_urn}: the configuration's cited_edition_urns_by_idx_of_the_title_s_first_token has idx {idx}, "
+        f"which isn't the first token of a work's title"
+        for idx in sorted(set(work.cited_edition_urns_by_idx_of_the_title_s_first_token)
+                          - {row[3] for row in numbering.supplementary if row[1] == 'WORK'}))
     problems.extend(_problems_of_notes_checked_against_the_page(parts, work))
     # An unsettled token class can make a correct <date> look like an error in the edition
     _raise_for_problems(problems)

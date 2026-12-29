@@ -187,7 +187,8 @@ The script performs the following key functions:
     A work's title in the text, `qui in <title>Oratore</title> tuo`, gets a supplementary `WORK` row over its tokens:
     the URN of the cited work's edition, from the work's `cited_edition_urns_by_idx_of_the_title_s_first_token`,
     or the title's words where it has `None`, for a work outside the corpus.
-    A title without its entry fails the work, before any call to the macronizer.
+    A title without its entry fails the work, before any call to the macronizer,
+    and so does an entry for a token that starts no title.
     A date with a `when` outside a code-switch,
     `<date when="-0065">L. Iulio Caesare, C. Marcio Figulo consulibus</date>`,
     gets a supplementary `DATE` row over its tokens, with the `when` character for character.
@@ -414,6 +415,8 @@ The script performs the following key functions:
     when it doesn't (Catullus's `beatu's`),
     and the first one's expansion doesn't start with the letters that it prints, or the s's isn't es;
     and when any other word has an expansion.
+    An entry for a token that is no Latin word, abbreviation or numeral, or for an idx past the last token,
+    fails the work at the same point.
     The work fails too when the words that the edition expands,
     each with its expansion or a word without one as printed, have other letters than the edition's,
     and so does a speaker's label whose words have other letters than the name in its `n`:
