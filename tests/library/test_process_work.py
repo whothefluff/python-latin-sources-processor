@@ -2035,8 +2035,8 @@ def test_each_character_that_the_edition_prints_in_italics_or_in_bold_has_its_bi
     process_work.process_verse(_TYPOGRAPHIA, tmp_path, _CARMEN_WORK)
     process_work.validate_csv_files(_TYPOGRAPHIA, tmp_path, _CARMEN_WORK)
 
-    assert list(pd.read_csv(tmp_path / "work_contents.csv").columns)[-5:] == [
-        "ictusBitMask", "italicBitMask", "boldBitMask", "overlineBitMask", "boxBitMask"]
+    assert list(pd.read_csv(tmp_path / "work_contents.csv").columns)[-6:] == [
+        "ictusBitMask", "italicBitMask", "boldBitMask", "overlineBitMask", "boxBitMask", "numeralValue"]
     assert _masks(tmp_path) == [
         ("ardentes", 0, 0, 0, 0), ("dare", 0, 0, 0, 0), ("visa", 0, 0, 0, 0), ("faces", 0, 0, 0, 0), (":", 0, 0, 0, 0),
         ("“", 1, 0, 0, 0), ("Hic", 0b111, 0, 0, 0), ("quaerite", 0b11111111, 0, 0, 0), ("Troiam", 0b111111, 0, 0, 0),
@@ -2070,6 +2070,40 @@ def test_each_letter_of_a_numeral_that_the_edition_overlines_or_puts_in_a_box_ha
         (",", 0, 0, 0, 0), ("domum", 0, 0, 0, 0), ("xxxv", 0, 0, 0b1111, 0), ("et", 0, 0, 0, 0),
         ("cxxxiiii", 0, 0, 0, 0b11111111), (",", 0, 0, 0, 0), ("equites", 0, 0, 0, 0), ("ccc", 0, 0, 0, 0),
         ("vi", 0, 0, 0b11, 0), (".", 0, 0, 0, 0)]
+
+
+def _words_and_values(output_dir) -> list:
+    contents = pd.read_csv(output_dir / "work_contents.csv", dtype=str, keep_default_na=False)
+    return list(zip(contents["word"], contents["numeralValue"]))
+
+
+def test_each_numeral_has_the_value_of_its_letters_with_their_overline_or_their_box_and_no_other_token_has_one(
+        monkeypatch, tmp_path):
+    _morpheus(monkeypatch, {"vi": _entry("vis", "vi")})
+    _macronizer_echoes(monkeypatch)
+
+    process_work.process_verse(_NUMERI_NOTATI, tmp_path, _NUMERI_NOTATI_WORK)
+
+    assert _words_and_values(tmp_path)[1:] == [
+        ("tradit", ""), ("CCCCL", "450000"), (",", ""), ("de", ""), ("HS", ""), ("dc", "600000"), (",", ""),
+        ("eique", ""), ("cccc", "40000000"), (",", ""), ("domum", ""), ("xxxv", "35000"), ("et", ""),
+        ("cxxxiiii", "13400000"), (",", ""), ("equites", ""), ("ccc", "300"), ("vi", "6000"), (".", "")]
+
+
+@pytest.mark.parametrize("expansion, period_classes, value", [
+    ("centum", {2: True}, "100"), ("Gāium", {}, ""),
+], ids=["a numeral", "an abbreviation"])
+def test_a_known_abbreviation_that_spells_a_numeral_has_a_value_only_where_its_expansion_makes_it_a_numeral(
+        monkeypatch, tmp_path, expansion, period_classes, value):
+    _morpheus(monkeypatch, _CARMEN_ANALYSES)
+    _macronizer_echoes(monkeypatch)
+    numeri = re.sub(r'<p>.*</p>', '<p>Dat C. Deinde abit.</p>', _NUMERI)
+
+    process_work.process_verse(numeri, tmp_path, _COMMENTARIUS_WORK._replace(
+        period_ends_the_sentence_by_idx_of_the_numeral_before_it=period_classes, expansions={2: expansion}))
+
+    assert _words_and_values(tmp_path)[1:] == [
+        ("Dat", ""), ("C", value), (".", ""), ("Deinde", ""), ("abit", ""), (".", "")]
 
 
 @pytest.mark.parametrize("rendered, expansion", [

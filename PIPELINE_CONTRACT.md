@@ -90,6 +90,10 @@ In `work_contents.csv`:
   the number's cardinal, ordinal, distributive or adverb, in the case and the gender of its sentence
   (`tertiam decimam` for the `XIII` of `legionem XIII`).
   The form is written by hand for each occurrence, and no work is exported with a numeral whose expansion is none.
+* **Values of Numerals:** `work_contents.csv` ends with `numeralValue`:
+  the Arabic value of a numeral (`tokenType = 3`), by the same package, and empty for every other token.
+  It's the value of the print, an overline and a box included, whatever the form of the expansion:
+  the `XIII` of `legionem XIII` has 13 beside `tertiam decimam`, and both `XXIIII` and `XXIV` have 24.
 * **Mutual Exclusivity:** A single token will *never* have both an `expansion` and an `enclitic`.
 * **Which Enclitics:** Only the endings listed in [`ENCLITICS.md`](ENCLITICS.md) are split off.
 

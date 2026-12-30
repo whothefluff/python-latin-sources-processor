@@ -2063,11 +2063,12 @@ def process_verse(xml_string, output_dir, work: WorkConfiguration):
 
     works_df = pd.DataFrame(works_data, columns=['id', 'name', 'about', 'uvLowercase', 'uvCapitals', 'ijLowercase',
                                                  'ijCapitals'])
-    work_contents_df = pd.DataFrame(work_contents_data,
-                                    columns=['workId', 'idx', 'word', 'sourceReference', 'properNounState', 'tokenType',
-                                             'sentenceIdx', 'wordIdx', 'enclitic', 'expansion', 'ictusBitMask',
-                                             'italicBitMask', 'boldBitMask', 'overlineBitMask', 'boxBitMask']).astype(
-        {'properNounState': 'Int64', 'wordIdx': 'Int64'})
+    work_contents_df = pd.DataFrame(
+        [[*token, numbering.values_of_the_numerals_by_idx.get(token[1])] for token in work_contents_data],
+        columns=['workId', 'idx', 'word', 'sourceReference', 'properNounState', 'tokenType', 'sentenceIdx', 'wordIdx',
+                 'enclitic', 'expansion', 'ictusBitMask', 'italicBitMask', 'boldBitMask', 'overlineBitMask',
+                 'boxBitMask', 'numeralValue']).astype(
+        {'properNounState': 'Int64', 'wordIdx': 'Int64', 'numeralValue': 'Int64'})
     work_content_subdivisions_df = pd.DataFrame(work_content_subdivisions_data,
                                                 columns=['workId', 'node', 'typ', 'cnt', 'name', 'parent', 'fromIndex',
                                                          'toIndex', 'editionLabel'])

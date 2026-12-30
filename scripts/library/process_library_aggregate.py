@@ -19,7 +19,7 @@ COLUMNS_BY_LIBRARY_FILE: Dict[str, List[str]] = {
     'works.csv': ['id', 'name', 'about', 'uvLowercase', 'uvCapitals', 'ijLowercase', 'ijCapitals'],
     'work_contents.csv': ['workId', 'idx', 'word', 'sourceReference', 'properNounState', 'tokenType', 'sentenceIdx',
                           'wordIdx', 'enclitic', 'expansion', 'ictusBitMask', 'italicBitMask', 'boldBitMask',
-                          'overlineBitMask', 'boxBitMask'],
+                          'overlineBitMask', 'boxBitMask', 'numeralValue'],
     'work_content_subdivisions.csv': ['workId', 'node', 'typ', 'cnt', 'name', 'parent', 'fromIndex', 'toIndex',
                                       'editionLabel'],
     'work_content_supplementary.csv': ['workId', 'typ', 'cnt', 'fromIndex', 'toIndex', 'val'],
@@ -40,7 +40,8 @@ TYPE_BY_FILE_AND_COLUMN: Dict[str, Mapping[Hashable, str]] = {
     'work_contents.csv': {
         'sourceReference': 'str',
         'properNounState': 'Int64',
-        'wordIdx': 'Int64'
+        'wordIdx': 'Int64',
+        'numeralValue': 'Int64'
     },
     'work_content_subdivisions.csv': {
         'editionLabel': 'str'

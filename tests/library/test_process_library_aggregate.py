@@ -213,11 +213,11 @@ def test_a_word_that_the_reader_would_look_up_under_a_numeral_gets_its_own_macro
     # before i. Carmina Altera has the numeral I, unambiguous as I.
     works = _copy_of_both_works(tmp_path)
     _add_rows(works / 'carmina_prima' / 'work_contents.csv', [
-        (CARMINA_PRIMA_ID, 16, 'et', '1.1.3', 0, 1, 4, 0, None, None, 0, 0, 0, 0, 0),
-        (CARMINA_PRIMA_ID, 17, 'I', '1.1.3', None, 1, 4, 1, None, None, 0, 0, 0, 0, 0)])
+        (CARMINA_PRIMA_ID, 16, 'et', '1.1.3', 0, 1, 4, 0, None, None, 0, 0, 0, 0, 0, None),
+        (CARMINA_PRIMA_ID, 17, 'I', '1.1.3', None, 1, 4, 1, None, None, 0, 0, 0, 0, 0, None)])
     _add_rows(works / 'carmina_prima' / 'unambiguous_macronizations.csv', [('i', 'ī')])
     _add_rows(works / 'carmina_altera' / 'work_contents.csv', [
-        (CARMINA_ALTERA_ID, 27, 'I', '1.1.3', 0, 3, 7, 0, None, 'ūnus', 0, 0, 0, 0, 0)])
+        (CARMINA_ALTERA_ID, 27, 'I', '1.1.3', 0, 3, 7, 0, None, 'ūnus', 0, 0, 0, 0, 0, 1)])
     _add_rows(works / 'carmina_altera' / 'unambiguous_macronizations.csv', [('I', 'I')])
 
     _aggregate_in_turn(works, runs, tmp_path / 'aggregate')
@@ -231,12 +231,12 @@ def test_a_word_that_the_reader_would_look_up_under_a_numeral_gets_its_own_macro
 def test_a_word_that_pandas_takes_for_a_missing_value_is_aggregated_as_a_word(tmp_path, runs):
     works = _copy_of_both_works(tmp_path)
     _add_rows(works / 'carmina_prima' / 'work_contents.csv', [
-        (CARMINA_PRIMA_ID, 16, 'nan', '1.1.3', 0, 1, 4, 0, None, None, 0, 0, 0, 0, 0)])
+        (CARMINA_PRIMA_ID, 16, 'nan', '1.1.3', 0, 1, 4, 0, None, None, 0, 0, 0, 0, 0, None)])
     _add_rows(works / 'carmina_prima' / 'unambiguous_macronizations.csv', [('nan', 'nan')])
 
     _aggregate_in_turn(works, runs, tmp_path / 'aggregate')
 
-    assert (CARMINA_PRIMA_ID, '16', 'nan', '1.1.3', '0', '1', '4', '0', '', '', '0', '0', '0', '0', '0') in _rows(
+    assert (CARMINA_PRIMA_ID, '16', 'nan', '1.1.3', '0', '1', '4', '0', '', '', '0', '0', '0', '0', '0', '') in _rows(
         _read(tmp_path / 'aggregate', 'work_contents.csv'))
     assert ('nan', 'nan') in _rows(_read(tmp_path / 'aggregate', 'unambiguous_macronizations.csv'))
 
@@ -253,7 +253,7 @@ def test_a_token_in_another_language_gets_no_macronization_of_a_latin_word_that_
     # Carmina Altera's illi is Punic, and Carmina Prima is certain of a Latin illi as illī
     works = _copy_of_both_works(tmp_path)
     _add_rows(works / 'carmina_altera' / 'work_contents.csv', [
-        (CARMINA_ALTERA_ID, 27, 'illi', '1.10a.4', 0, 1, 7, 0, None, None, 0, 0, 0, 0, 0)])
+        (CARMINA_ALTERA_ID, 27, 'illi', '1.10a.4', 0, 1, 7, 0, None, None, 0, 0, 0, 0, 0, None)])
     _add_rows(works / 'carmina_altera' / 'unambiguous_macronizations.csv', [('illi', 'illi')])
 
     _aggregate_in_turn(works, runs, tmp_path / 'aggregate')
