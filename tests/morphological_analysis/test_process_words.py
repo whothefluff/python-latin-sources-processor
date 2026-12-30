@@ -361,6 +361,69 @@ def test_a_detached_enclitic_is_no_number_word(morpheus, tmp_path):
     assert dict(zip(details["form"], details["isNumberWord"])) == {"-que": "False", "estque": "False"}
 
 
+_FEMININE_NOMINATIVE = {"case": {"$": "nominative"}, "gend": {"$": "feminine"}, "num": {"$": "singular"}}
+_DUCENTI = {"dict": {"hdwd": {"$": "ducenti"}, "pofs": {"$": "adjective"}},
+            "infl": {"term": {"stem": {"$": "du^cent"}, "suff": {"$": "a"}}, "pofs": {"$": "adjective"},
+                     "decl": {"$": "1st & 2nd"}, "stemtype": {"$": "us_a_um"}, **_FEMININE_NOMINATIVE}}
+_QUADRAGINTA = {"dict": {"hdwd": {"$": "quadraginta"}, "pofs": {"$": "numeral"}},
+                "infl": {"term": {"stem": {"$": "quadra_ginta_"}}, "pofs": {"$": "numeral"},
+                         "stemtype": {"$": "indecl"}}}
+_ET = {"dict": {"hdwd": {"$": "et"}, "pofs": {"$": "conjunction"}},
+       "infl": {"term": {"stem": {"$": "et"}}, "pofs": {"$": "conjunction"}, "stemtype": {"$": "conj"}}}
+_DECIMA = {"dict": {"hdwd": {"$": "decima"}, "pofs": {"$": "noun"}},
+           "infl": {"term": {"stem": {"$": "de^cim"}, "suff": {"$": "a"}}, "pofs": {"$": "noun"},
+                    "decl": {"$": "1st"}, "stemtype": {"$": "a_ae"}, **_FEMININE_NOMINATIVE}}
+
+
+def _library_with_a_numeral(project_root, words, expansion):
+    """Writes a library with the words, and with the numeral I under an expansion of any value."""
+    _library(project_root, [*words, "I"], tokenType=[1] * len(words) + [3], expansion=[""] * len(words) + [expansion])
+
+
+@pytest.fixture
+def outputs_of_a_first_run(monkeypatch, tmp_path):
+    """Returns the output files of a run over a text with the words ducenta, et and decima, and with no numeral."""
+    _morpheus_answering(monkeypatch, {"ducenta": [_DUCENTI], "ducenta quadraginta": [_DUCENTI],
+                                      "quadraginta": [_QUADRAGINTA], "et": [_ET], "decima": [_DECIMA]})
+    _library(tmp_path, ["ducenta", "et", "decima"])
+    process_morpheus_perseids_api.analyze(str(tmp_path))
+    return _outputs(tmp_path)
+
+
+def test_a_word_of_the_text_can_be_in_a_later_numeral_as_a_number_word(outputs_of_a_first_run, tmp_path):
+    _library_with_a_numeral(tmp_path, ["ducenta", "et", "decima"], "ducenta quadrāgintā")
+
+    process_morpheus_perseids_api.analyze(str(tmp_path))
+
+    details = pd.read_csv(tmp_path / "output" / "morphological_analysis" / "morphological_details.csv", dtype=str,
+                          keep_default_na=False)
+    assert dict(zip(details["form"], details["isNumberWord"])) == {
+        "ducenta": "True", "et": "False", "decima": "False", "i": "False", "ducenta quadraginta": "True",
+        "quadraginta": "True"}
+
+
+@pytest.mark.parametrize("expansion, word", [("ducenta et quadrāgintā", "et"), ("decima", "decima")],
+                         ids=["in a numeral of several words", "in a numeral of one word"])
+def test_a_word_of_the_text_that_is_no_number_word_stops_the_run_of_a_later_numeral(outputs_of_a_first_run, tmp_path,
+                                                                                    caplog, expansion, word):
+    _library_with_a_numeral(tmp_path, ["ducenta", "et", "decima"], expansion)
+
+    with pytest.raises(ValidationFailed, match="Found 1 issues"):
+        process_morpheus_perseids_api.analyze(str(tmp_path))
+
+    assert f"WORD-OF-A-NUMERAL '{word}'" in caplog.text
+    assert _outputs(tmp_path) == outputs_of_a_first_run
+
+
+def test_a_word_of_a_numeral_that_morpheus_doesnt_know_is_written_as_unknown(outputs_of_a_first_run, tmp_path):
+    _library_with_a_numeral(tmp_path, ["ducenta", "et", "decima"], "ducenta octō")
+
+    process_morpheus_perseids_api.analyze(str(tmp_path))
+
+    assert ("octo", "0", "", "") in _items_written(
+        tmp_path / "output" / "morphological_analysis" / "morphological_details.csv")
+
+
 #: The case and number of each reading in ae of a feminine of the 1st declension
 _READINGS_IN_AE = [("genitive", "singular"), ("dative", "singular"), ("nominative", "plural"), ("vocative", "plural")]
 

@@ -42,8 +42,14 @@ def _write_work_contents(tmp_path, columns, rows):
             [["populusque", "que"], ["Tune", "ne"], ["ne", ""], ["agedum", "dum"]],
             {"populusque", "-que", "tune", "-ne", "ne", "agedum", "-dum"},
         ),
+        (
+            ["word", "expansion"],
+            [["CCXL", "ducenta quadrāgintā"]],
+            {"ccxl", "ducenta quadraginta", "ducenta", "quadraginta"},
+        ),
     ],
-    ids=["expansions", "deduplication", "empty-fields", "no-expansion-column", "enclitics"],
+    ids=["expansions", "deduplication", "empty-fields", "no-expansion-column", "enclitics",
+         "an-expansion-of-several-words"],
 )
 def test_collect_unique_words(tmp_path, columns, rows, expected):
     _write_work_contents(tmp_path, columns, rows)
@@ -51,6 +57,15 @@ def test_collect_unique_words(tmp_path, columns, rows, expected):
     analyzer = MorphologicalAnalyzer(str(tmp_path))
 
     assert analyzer.unique_words == expected
+
+
+def test_the_words_of_numerals_are_those_of_their_expansions_alone(tmp_path):
+    _write_work_contents(tmp_path, ["word", "tokenType", "expansion"],
+                         [["legio", 1, ""], ["M", 2, "Mārcus"], ["XIII", 3, "tertiam decimam"], ["X", 3, "decimae"]])
+
+    analyzer = MorphologicalAnalyzer(str(tmp_path))
+
+    assert analyzer.words_of_numerals == {"tertiam", "decimam", "decimae"}
 
 
 def test_a_detached_enclitic_needs_a_full_override(tmp_path):

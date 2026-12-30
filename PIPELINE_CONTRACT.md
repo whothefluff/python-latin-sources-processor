@@ -53,6 +53,11 @@ and `False` for every other item and for an unknown word.
 The form `decimam` has an item of each kind:
 the ordinal `decimus1` with `True`, and the noun `decima` with `False`.
 
+**Numerals of Several Words:** The whole `form` of such a numeral (`ducenta quadraginta`)
+has only the analyses of its first word as a number word,
+and each of its words has a `form` of its own beside it (`ducenta`, `quadraginta`), with every analysis.
+A word of any numeral has an item whose `isNumberWord` is `True`, unless Morpheus doesn't know the word.
+
 **Uniqueness Guarantee:** The morphological pipeline analyzes unique word formations based on this canonical casing.
 It will *never* export separate duplicate rows for surface casing variations (e.g., `fabula` vs `FABULA`).
 The downstream reader handles surface-casing searches dynamically,

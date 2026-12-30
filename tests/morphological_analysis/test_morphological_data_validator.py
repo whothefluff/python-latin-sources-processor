@@ -12,7 +12,7 @@ def test_validation_fails_without_both_files(tmp_path, existing):
 
     with pytest.raises(FileNotFoundError):
         MorphologicalDataValidator(str(tmp_path / "morphological_detail_inflections.csv"),
-                                   str(tmp_path / "morphological_details.csv")).validate()
+                                   str(tmp_path / "morphological_details.csv"), words_of_numerals=set()).validate()
 
 
 _FIELDS = ["form", "item", "cnt", "partOfSpeech", "stem", "suffix", "segmentsInfo", "gender", "number", "declension",
@@ -34,7 +34,7 @@ def _validator(tmp_path, *items):
         writer.writeheader()
         writer.writerows({"form": form, "item": 0, "cnt": 0, "partOfSpeech": pos, "stem": form} | fields
                          for form, _, _, pos, fields in items)
-    return MorphologicalDataValidator(str(inflections_path), str(details_path))
+    return MorphologicalDataValidator(str(inflections_path), str(details_path), words_of_numerals=set())
 
 
 def test_forms_cased_as_their_items_pass(tmp_path):

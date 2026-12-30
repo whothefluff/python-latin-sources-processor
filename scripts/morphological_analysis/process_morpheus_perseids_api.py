@@ -163,6 +163,7 @@ class MorphologicalAnalyzer:
         )
         self.processed_forms: Set[str] = set()
         self.unique_words: Set[str] = set()
+        self.words_of_numerals: Set[str] = set()
 
         # Setup logging
         logging.basicConfig(
@@ -231,7 +232,7 @@ class MorphologicalAnalyzer:
                 raise
 
     def collect_unique_words(self):
-        """Collect unique lowercase words, macron-stripped expansions and detached enclitics.
+        """Collect unique lowercase words, macron-stripped expansions with each of their words, and detached enclitics.
         A detached enclitic gets a hyphen in front: the *ne* of *tune* is '-ne', apart from the word 'ne'."""
         try:
             with open(self.input_file, "r", encoding="utf-8") as f:
@@ -243,7 +244,11 @@ class MorphologicalAnalyzer:
                         words.add(word.lower())
                     expansion = row.get("expansion")
                     if expansion:
-                        words.add(strip_macrons(expansion).lower())
+                        expansion_form = strip_macrons(expansion).lower()
+                        words_of_the_expansion = expansion_form.split(" ")
+                        words.update([expansion_form, *words_of_the_expansion])
+                        if row.get("tokenType") == str(TokenType.NUMERAL.value):
+                            self.words_of_numerals.update(words_of_the_expansion)
                     enclitic = row.get("enclitic")
                     if enclitic:
                         enclitic_form = f"-{enclitic.lower()}"
@@ -1105,9 +1110,10 @@ class MorphologicalDataValidator:
         ('participle', 'perfect', 'passive'),
     }
 
-    def __init__(self, inflections_file_path: str, details_file_path: str):
+    def __init__(self, inflections_file_path: str, details_file_path: str, words_of_numerals: Set[str]):
         self.file_path = inflections_file_path
         self.details_path = details_file_path
+        self.words_of_numerals = words_of_numerals
         self.warning_count = 0
 
     @staticmethod
@@ -1132,6 +1138,7 @@ class MorphologicalDataValidator:
         self._validate_no_duplicate_details()
         self._validate_no_duplicate_inflections()
         self._validate_dictionary_ref_consistency()
+        self._validate_words_of_numerals()
 
         with open(self.file_path, 'r', encoding='utf-8') as f:
             reader = csv.DictReader(f)
@@ -1391,6 +1398,22 @@ class MorphologicalDataValidator:
                 self._log_warning(0, 'ref-consistency', form,
                                   f"item {item}: dictionaryRef is null but has inflections.")
 
+    def _validate_words_of_numerals(self):
+        """A word of a numeral must have the entry of a number word, unless Morpheus doesn't know the word."""
+        known_forms: Set[str] = set()
+        forms_of_number_words: Set[str] = set()
+        with open(self.details_path, 'r', encoding='utf-8') as f:
+            reader = csv.DictReader(f)
+            for row in reader:
+                form = row['form'].lower()
+                if not self._is_empty(row.get('dictionaryRef')):
+                    known_forms.add(form)
+                if row.get('isNumberWord') == 'True':
+                    forms_of_number_words.add(form)
+
+        for word in sorted((self.words_of_numerals & known_forms) - forms_of_number_words):
+            self._log_warning(0, 'word-of-a-numeral', word, "none of its entries is a number word's.")
+
 _LONG_VOWELS = frozenset("āēīōūȳĀĒĪŌŪȲ")
 _VOWELS = _LONG_VOWELS | frozenset("aeiouyAEIOUY")
 
@@ -1500,7 +1523,8 @@ def analyze(project_root: str):
             shutil.copyfile(path, Path(working_dir) / path.name)
         analyzer = MorphologicalAnalyzer(project_root, working_dir)
         analyzer.process_words()
-        MorphologicalDataValidator(analyzer.inflections_file, analyzer.details_file).validate()
+        MorphologicalDataValidator(analyzer.inflections_file, analyzer.details_file,
+                                   analyzer.words_of_numerals).validate()
         publish(Path(working_dir), output_dir)
 
     library_dir = Path(project_root) / "output" / "library"

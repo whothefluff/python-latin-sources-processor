@@ -87,7 +87,8 @@ It has no display: pass the aggregate script its directory, and run `compare_csv
   such as volvo's `volv-it` for `voluit`,
   and drops an analysis left without inflections
 - Keeps only the analyses of a number word for a numeral of several words.
-  Morpheus reads its first word alone, so `ducentis quinquaginta` would be duco's too
+  Morpheus reads its first word alone, so `ducentis quinquaginta` would be duco's too.
+  Each of its words is analyzed by itself too, and keeps every analysis: `ducentis` has ducenti's and duco's
 - **Deleting** the output files is necessary if full reprocessing is needed
 - Refuses to run if `morphological_details.csv` has forms that `work_contents.csv` doesn't have anymore
   (`iam` after the text changed it to `jam`).
@@ -100,6 +101,7 @@ It has no display: pass the aggregate script its directory, and run `compare_csv
 - Fails after the last word when some word has no written analysis:
   one without a headword, or every one dropped by the rules above.
   A word that Morpheus doesn't know is written as unknown
+- Fails when Morpheus knows a word of a numeral, but as no number word, such as the `et` of `viginti et unus`
 - Adds to a copy of the output files, validates it and moves it to `output/morphological_analysis/`
   only when every word got an analysis and validation finds no issue.
   Otherwise it raises and leaves the output files as they were, so the next run analyzes all the new words again
