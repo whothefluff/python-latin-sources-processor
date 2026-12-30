@@ -112,7 +112,7 @@ def characters(marks: Sequence[Mark], unsettled_printed_marks: Dict[int, Unsettl
         else:
             found[mark.idx] = _PAIRS[open_chain_pairs.pop()][1]
     problems.extend(f"{urn}: quotations_inside_printed_marks_by_idx_of_the_opening_mark has idx {idx}, which opens no "
-                    f"quotation after a printed mark that code can't follow"
+                    f"quotation after a printed mark that code can't follow by itself"
                     for idx in sorted(set(quotations_inside_printed_marks_by_idx_of_the_opening_mark) - asked))
     if open_printed_double_marks:
         raise ValueError('\n'.join(f"{urn} {mark.reference}: the “ at idx {mark.idx}, in {mark.words_around!r}, is "
@@ -178,7 +178,8 @@ def _reading(mark: PrintedMark, answer: UnsettledMark | None, urn: str, problems
         reading = _QuotationMarkReading(_PAIR_BY_MARK_OF_SEVERAL_READINGS[mark.character], opens)
     elif answer is None or answer == UnsettledMark.APOSTROPHE and mark.character == '"':
         problems.append(f"{urn} {mark.reference}: unsettled_printed_marks must say whether the {mark.character} at "
-                        f"idx {mark.idx}, in {mark.words_around!r}, {choices}: the characters around it don't")
+                        f"idx {mark.idx}, in {mark.words_around!r}, {choices}: the characters around it don't "
+                        f"settle it")
         reading = _ApostropheReading()
     elif answer == UnsettledMark.APOSTROPHE:
         reading = _ApostropheReading()

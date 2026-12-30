@@ -913,7 +913,7 @@ def _parts_and_notes(children: List[ET.Element], holder: str, where: str, cited:
             for part in quotation:
                 if _tag(part) not in _PARTS_READ_THROUGH_BY_TAG[tag]:
                     raise _not_read(part, quotation_s_where, 'there')
-                if _is_in_a_language_not_read(part) and _tag(part) not in _READ_IN_ANY_LANGUAGE_TAGS:
+                if _is_in_a_language_not_read(part):
                     raise _in_a_language_not_read(part, quotation_s_where)
                 read(part, quotation_in_a_code_switch or language is not None,
                      quotation_in_greek or language == 'grc')

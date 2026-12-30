@@ -807,9 +807,9 @@ def _text_and_masks(segment: _Segment, piece: str, renditions: Sequence[Renditio
 
 def _places_of_the_characters_of_the_token(segment: _Segment, piece: str) -> List[int]:
     """Returns the place in the piece of each character of the segment's token, where a ligature's two letters share
-    one in Latin, and so does each run of white space between the printed groups of a tagged numeral"""
+    one in Latin, and so does each run of white space"""
     places = [place for place in range(segment.start, segment.end)
-              if not piece[place].isspace() or segment.is_tagged_as_a_numeral and not piece[place - 1].isspace()]
+              if not piece[place].isspace() or not piece[place - 1].isspace()]
     return places if segment.is_in_another_language \
         else [place for place in places for _ in cast(str, normalize_digraphs(piece[place]))]
 
@@ -865,7 +865,7 @@ _CONTRACTION_APOSTROPHES = ("'", "’")
 
 
 def _positions_of_contractions(segments: List[_Segment], first_position: int) -> List[int]:
-    """A contraction is a word, an apostrophe and an s with nothing between them, as locutu's"""
+    """A contraction is a word, an apostrophe and an s with nothing between them: locutu's"""
     return [first_position + position
             for position, (word, apostrophe, s) in enumerate(zip(segments, segments[1:], segments[2:]))
             if word.text.isalpha() and apostrophe.text in _CONTRACTION_APOSTROPHES and s.text == 's'

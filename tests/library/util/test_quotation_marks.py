@@ -95,10 +95,10 @@ def test_a_contraction_s_apostrophe_is_one_without_an_answer():
      f"unsettled"),
     ({5: UnsettledMark.CLOSES}, {3: True},
      f"{_URN}: quotations_inside_printed_marks_by_idx_of_the_opening_mark has idx 3, which opens no quotation after a "
-     f"printed mark that code can't follow"),
+     f"printed mark that code can't follow by itself"),
     ({5: UnsettledMark.APOSTROPHE}, {},
      f"{_URN} 1.1: unsettled_printed_marks must say whether the \" at idx 5, in ' \" ', opens or closes: the "
-     f"characters around it don't"),
+     f"characters around it don't settle it"),
 ], ids=["an answer where the characters around the mark settle it", "an answer for a quotation after no such mark",
         'an apostrophe for a "'])
 def test_an_answer_that_nothing_reads_or_that_cant_be_is_a_problem(unsettled_printed_marks, inside, problem):
