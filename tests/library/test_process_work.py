@@ -191,7 +191,7 @@ def test_an_answer_that_is_an_error_or_isnt_xml_raises(monkeypatch, word, answer
         process_work.find_enclitic(word, _CARMEN_LETTERS)
 
 
-# Morpheus splits iove as io and ve, and knows Iove whole, as Juppiter
+# Morpheus splits iove as io and ve, and knows Iove whole, under Juppiter
 _IO = _entry("io", _Inflection("i^o", pofs="exclamation"))
 _IOVE = {"iove": _IO, "io": _IO, "Iove": _entry("Juppiter", ("Jov", "e"))}
 
@@ -219,7 +219,7 @@ def test_an_adjective_from_a_name_that_the_edition_prints_lowercase_is_common(mo
 
 
 def test_a_common_word_with_a_capital_inside_a_sentence_is_a_proper_use_of_it(monkeypatch):
-    # A personification, as Phaedrus's Religio at 4.11.4
+    # A personification: Phaedrus's Religio at 4.11.4
     _morpheus(monkeypatch, {"religio": _entry("religio", ("re^li^gi^", "o_"))})
 
     assert process_work.determine_proper_noun_state("Religio", False, False, _CARMEN_LETTERS) == (

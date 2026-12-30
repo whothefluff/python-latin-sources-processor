@@ -8,7 +8,7 @@ _URN = 'urn:cts:latinLit:fict001.fict001.fict-lat1'
 
 
 def _printed(text: str, first_idx: int = 0, textpart_id: str = 'poem', in_another_language: bool = False) -> list:
-    """Returns the printed marks of a block's text, each with the place of its character, from first_idx, as its
+    """Returns the printed marks of a block's text, each with its character's place, counted from first_idx, for its
     token's index"""
     return [PrintedMark(idx=first_idx + position, character=character,
                         character_before=text[position - 1:position],

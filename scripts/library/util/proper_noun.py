@@ -28,7 +28,7 @@ def compute_context_aware_state(
         word_is_capitalized: bool,
         is_forgivable_context: bool,
 ) -> ProperNounState:
-    """Refines the inherent state with the word's case and position, as editions use them.
+    """Refines the inherent state with the word's case and position, by the editions' use of capitals.
 
     A lowercase word is common, whatever Morpheus has for it. A capital inside a sentence makes a word proper; when
     Morpheus has only a common word for it, the capital is a proper use of that word, such as a personification. Where

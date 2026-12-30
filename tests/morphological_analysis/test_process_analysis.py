@@ -300,7 +300,7 @@ def test_a_rule_that_sets_a_field_to_the_value_it_has_already_raises(monkeypatch
 
 
 def test_a_rule_whose_readings_are_the_ones_the_word_has_already_raises(monkeypatch):
-    # The masculine dative made masculine and feminine, as the feminine one is already
+    # The feminine dative is there already, so the masculine one made masculine and feminine adds nothing
     monkeypatch.setattr(process_morpheus_perseids_api, "FORMS", (ReadingRule(
         headword="tu", match={"gend": "masculine"}, changes={"gender": ["masculine", "feminine"]},
         words=frozenset({"tibi"})),))

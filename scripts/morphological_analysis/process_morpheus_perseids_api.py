@@ -31,10 +31,10 @@ def _merge_bodies(analysis_lower: Dict, analysis_title: Dict) -> List[Dict]:
     """Merge Body entries from lowercase + Title-case queries. Morpheus answers a lowercase query with its lowercase
     analyses only, so proper-noun-only entries (e.g. 'Athena') never surface there. A capitalized query it answers with
     those analyses too, grouped with the capitalized ones under their lemma: 'Hercules' gives one entry with the noun
-    and the exclamation that 'hercules' gives. An entry's lemma is its headword, with the sublemma that Morpheus gives a
+    and with the exclamation of 'hercules'. An entry's lemma is its headword, with the sublemma that Morpheus gives a
     lemma that L&S lists inside the headword's entry (Horae in hora1's). So an entry of the capitalized answer is kept
-    whole under a lemma that the lowercase answer doesn't have, as Horae is. Under one it has, the entry keeps the
-    inflections that are new when the lemma is capitalized (Hercules's noun), and is dropped when it isn't: a lowercase
+    whole under a lemma that the lowercase answer doesn't have, such as Horae. Under one it has, the entry keeps the
+    inflections that are new when the lemma is capitalized (Hercules's noun), and is dropped when it's lowercase: such a
     lemma's readings are the lowercase answer's. A lemma is capitalized when its sublemma is, or its headword when it
     has none. An inflection is new when its lemma doesn't have it yet, a stem that differs only in case aside: Hymenaeus
     has the god's stem and the song's, Hymenae and hymenae, and the capitalized answer gives both, which read the same.
@@ -190,8 +190,8 @@ class MorphologicalAnalyzer:
     def spellings(text: str) -> List[str]:
         """Returns the spellings that a stem or suffix in Morpheus's notation stands for, long vowels with macrons. A
         common vowel can be either, so it gives two spellings, the short one first: tibi_^ is tibi and tibī. Unless a
-        mute and a liquid follow it: then the mark is the syllable's, which they can lengthen, and the vowel is short,
-        as in pa_^tr for patrem. No ending starts with them. The diaeresis (+) is dropped."""
+        mute and a liquid follow it: then the mark is the syllable's, which they can lengthen, and the vowel is short
+        (pa_^tr for patrem). No ending starts with them. The spellings are without the diaeresis (+)."""
         letters: List[List[str]] = []
         position = 0
         while position < len(text):
@@ -1401,7 +1401,7 @@ class Reading(NamedTuple):
 
 class RuledOutReadings(NamedTuple):
     """The readings that the macronizer's certain vowels rule out, in the library's word tokens. A reading is ruled out
-    when its spelling has the other length at one of them, as tibī is for the text's tibi."""
+    when its spelling has the other length at one of them: tibī for the text's tibi."""
     #: The tokens whose every reading is ruled out, by their macronization in lowercase
     every_reading: Dict[str, List[str]]
     #: The tokens that rule out a reading, by the reading
@@ -1474,7 +1474,7 @@ def readings_ruled_out_by_certain_vowels(library_dir: Path, details_path: Path,
 
 
 def _name_of(reading: Reading) -> str:
-    """Returns a reading's spelling and its lemma, as the log names them: Dardaniae (Dardanius under Dardanus1), and
+    """Returns a reading's name in the log, its spelling and its lemma: Dardaniae (Dardanius under Dardanus1), and
     est (sum1) for an entry's own lemma."""
     return (f"{reading.spelling} ({reading.sublemma} under {reading.dictionary_ref})" if reading.sublemma
             else f"{reading.spelling} ({reading.dictionary_ref})")

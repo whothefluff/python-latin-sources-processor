@@ -1897,7 +1897,7 @@ def _macronization_of_word_printed_short(idx: int, spelling: str, expansion: str
 
 
 def _macronization_of_a_token_that_is_no_word(printed: str, token_type: int, answered_by_the_macronizer: str) -> str:
-    # The macronizer reads an abbreviation's letters, and those of a numeral that could be a word, as a word's, and
+    # The macronizer takes the letters of an abbreviation, or of a numeral that could be a word, for a word's, and
     # guesses their macrons (Ā for A)
     return printed if token_type in (TokenType.NUMERAL, TokenType.ABBREVIATION) else answered_by_the_macronizer
 
@@ -2340,7 +2340,7 @@ SUBDIVISION_TYPES_WITH_EDITION_LABELS = ('BOOK', 'POEM', 'PROL', 'EPIL', 'CHAP',
 
 def check_subdivision_numbers(errors, work_content_subdivisions_df):
     """Checks that each subdivision's cnt counts its siblings of the same type from 0 up, whatever the edition numbers
-    them, and that a subdivision has one title at most, numbered 0, as the reader's unique index requires."""
+    them, and that a subdivision has one title at most, numbered 0, for the reader's unique index."""
     subdivisions = work_content_subdivisions_df
     titles = subdivisions[subdivisions['typ'] == 'TITL']
     for node in titles[titles['cnt'] != 0]['node']:
@@ -3062,7 +3062,7 @@ def _mark_token_idxs(contents: List[dict]) -> List[int]:
             and len(token['word']) == 1 and token['word'] in _MARK_CHARACTERS]
 
 
-# Written again here, as the walker has it, because the checks read the edition by their own code
+# The walker's own, written again here because the checks read the edition by their own code
 _EXPECTED_LOST_PASSAGE_IN_A_NAME = '[...]'
 
 
@@ -3323,8 +3323,8 @@ def check_proper_noun_states(errors, work_contents_df):
 def check_macronization_coverage(errors, work_contents_df, work_macronizations_df, unambiguous_macronizations_df):
     """
     Checks that every word has a valid macronization source.
-    - A word in both tables isn't an error: an occurrence's own macronization comes before the stable one, as in the
-      reader, such as a capitalized I's before a numeral I's.
+    - A word in both tables isn't an error: like in the reader, an occurrence's own macronization comes before the
+      stable one, such as a capitalized I's before a numeral I's.
     - Cross-case overlaps (e.g. 'aliis' stable vs 'Aliis' work-specific) are
       expected for state-2 words and logged as warnings, not errors.
     - Every word token must have its own macronization, or a stable one under the key that the reader looks it up by,
@@ -3470,7 +3470,8 @@ def check_letters_against_morpheus(errors, work_contents_df, convention: LetterC
                       f"prints one for two. Examples: {', '.join(not_respelled[:50])}")
     if told_apart:
         logging.warning("Found %s words that Morpheus also spells with the other letter of a pair the edition tells "
-                        "apart, as expected where the edition printed that letter: %s", len(told_apart), ', '.join(told_apart))
+                        "apart, which is expected where the edition printed that letter: %s", len(told_apart),
+                        ', '.join(told_apart))
     if unresolved:
         logging.warning("Found %s words that keep the edition's letters because no analysis spells them with their "
                         "other letters, or analyses spell them in more than one way: %s",

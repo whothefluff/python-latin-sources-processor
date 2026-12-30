@@ -1,5 +1,5 @@
-"""Reads the text of a TEI edition, as Perseus encodes its poetry, prose and plays, into divisions and blocks of text.
-Raises on any structure that it doesn't read, rather than guessing what the structure means."""
+"""Reads the text of a TEI edition, in Perseus's encoding of poetry, prose and plays, into divisions and blocks of text.
+Raises on any structure that it doesn't read, with no guess at its meaning."""
 import itertools
 import re
 import unicodedata
@@ -2042,8 +2042,8 @@ def _text_joined_after(inline_pieces: _InlinePieces, position: int) -> str:
 
 
 def _lemma(note: ET.Element, where: str) -> str | None:
-    """Returns the words of the text that the note is about, as its <lem> or <w type="lemma"> repeats them. Raises on a
-    note with more than one"""
+    """Returns the words of the text that the note is about, from its <lem> or its <w type="lemma">. Raises on a note
+    with more than one"""
     lemmas = [*note.iterfind(f'.//{_TEI}app/{_TEI}lem'), *note.iterfind(f'.//{_TEI}w[@type="lemma"]')]
     if len(lemmas) > 1:
         raise ValueError(f"{where} holds a note with {len(lemmas)} lemmas, but only one is read there.")

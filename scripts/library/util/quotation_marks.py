@@ -6,7 +6,7 @@ from typing import Dict, List, NamedTuple, Sequence, Set, Tuple, Union
 
 
 class UnsettledMark(Enum):
-    """What a printed straight mark or ’ is, where the characters around it don't say"""
+    """The reading of a printed straight mark or ’ left open by the characters around it"""
     OPENS = auto()
     CLOSES = auto()
     APOSTROPHE = auto()

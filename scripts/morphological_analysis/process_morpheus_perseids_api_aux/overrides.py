@@ -40,10 +40,10 @@ FULL_OVERRIDES = {
 class ReadingRule(NamedTuple):
     """A fix for the inflections of Morpheus's answers that have every value in match."""
     headword: str  # as dictionaryRef has it
-    match: Mapping[str, str]  # the inflection's elements, as Morpheus names them
+    match: Mapping[str, str]  # the inflection's elements, by Morpheus's names
     changes: Mapping[str, object] | None  # output fields, a list giving one inflection per value; None drops it
     words: FrozenSet[str] = frozenset()  # the words it's for; none: every word with the reading
-    sublemma: str = ""  # the lemma in the headword's entry it's for, as sublemma has it; "": the entry's own lemma
+    sublemma: str = ""  # the lemma in the headword's entry it's for, in sublemma's spelling; "": the entry's own lemma
 
 
 # The elements of Morpheus's inflections that a rule can match, and the output fields that it can change

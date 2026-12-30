@@ -28,7 +28,7 @@ _VOWELS_BY_ICTUS_MARKED_VOWEL = {'á': 'a', 'é': 'e', 'í': 'i', 'ó': 'o', 'ú
 
 def without_ictus_marks(text: str) -> str:
     """Returns the text without the acutes that some editions put on vowels to mark the ictus, such as Plautus's
-    audácior. Required by the Pipeline Contract, as digraphs are"""
+    audácior. Required by the Pipeline Contract, like normalize_digraphs"""
     return text.translate(str.maketrans(_VOWELS_BY_ICTUS_MARKED_VOWEL))
 
 
