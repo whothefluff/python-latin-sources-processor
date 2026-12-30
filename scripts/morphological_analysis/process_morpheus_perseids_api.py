@@ -139,6 +139,8 @@ class MorphologicalAnalyzer:
         "que", "ne", "ve", "ue", "vis", "piam", "dem", "dum",
     ], key=len, reverse=True)
 
+    DETAILS_COLUMNS = ["form", "item", "dictionaryRef", "sublemma", "isNumberWord"]
+
     # Morpheus has 10 seconds for a request, and answers this many in 1 to 2
     WORDS_PER_REQUEST = 500
 
@@ -216,6 +218,11 @@ class MorphologicalAnalyzer:
             try:
                 with open(self.details_file, "r", encoding="utf-8") as f:
                     reader = csv.DictReader(f)
+                    if reader.fieldnames != self.DETAILS_COLUMNS:
+                        raise ValueError(
+                            f"morphological_details.csv has the columns {reader.fieldnames}, and not "
+                            f"{self.DETAILS_COLUMNS}. Delete the CSVs in {self.output_dir} and run again"
+                        )
                     # Normalize to lowercase to match the lowercase keys in unique_words
                     self.processed_forms = {row["form"].casefold() for row in reader if row.get("form")}
                 logging.info(f"Loaded {len(self.processed_forms)} existing processed forms")
@@ -309,7 +316,7 @@ class MorphologicalAnalyzer:
             or "RDF" not in analysis
             or "Body" not in analysis["RDF"]["Annotation"]
         ):
-            details.append({"form": word, "item": 0, "dictionaryRef": None, "sublemma": None})
+            details.append({"form": word, "item": 0, "dictionaryRef": None, "sublemma": None, "isNumberWord": False})
             return details, inflections
 
         bodies = analysis["RDF"]["Annotation"]["Body"]
@@ -342,10 +349,11 @@ class MorphologicalAnalyzer:
                 headword = DICT_REF_REPLACEMENTS.get(headword, headword)
                 sublemma = dict_info.get("sublemma", {}).get("$", "")
                 pos_dict = dict_info.get("pofs", {}).get("$")
+                is_number_word = _is_the_entry_of_a_number_word(headword, pos_dict)
 
                 is_a_numeral_of_several_words = " " in word
                 # Morpheus reads the first word alone, such as ducentis, which is duco's participle too
-                if is_a_numeral_of_several_words and not _is_the_entry_of_a_number_word(headword, pos_dict):
+                if is_a_numeral_of_several_words and not is_number_word:
                     logging.info(f"Ignoring '{headword}' for '{word}': it's the entry of no number word")
                     continue
 
@@ -482,7 +490,8 @@ class MorphologicalAnalyzer:
                 contract_form = apply_contract_casing(
                     word, is_proper_item(sublemma or headword, (i["partOfSpeech"] for i in item_inflections)))
 
-                detail = {"form": contract_form, "item": item, "dictionaryRef": headword, "sublemma": sublemma}
+                detail = {"form": contract_form, "item": item, "dictionaryRef": headword, "sublemma": sublemma,
+                          "isNumberWord": is_number_word}
                 details.append(detail)
 
                 for inflection in item_inflections:
@@ -608,13 +617,6 @@ class MorphologicalAnalyzer:
         )
 
         try:
-            details_fieldnames = [
-                "form",
-                "item",
-                "dictionaryRef",
-                "sublemma",
-            ]
-
             inflections_fieldnames = [
                 "form",
                 "item",
@@ -642,7 +644,7 @@ class MorphologicalAnalyzer:
             details_exists = os.path.exists(self.details_file)
 
             with open(self.details_file, "a", newline="", encoding="utf-8") as f:
-                writer = csv.DictWriter(f, fieldnames=details_fieldnames, lineterminator="\n")
+                writer = csv.DictWriter(f, fieldnames=self.DETAILS_COLUMNS, lineterminator="\n")
                 if not details_exists:
                     writer.writeheader()
 

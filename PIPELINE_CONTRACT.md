@@ -40,12 +40,18 @@ it MUST follow a strict 2-shape casing rule:
 
 One word can therefore have items under both shapes (`hercules`, the interjection, and `Hercules`, the noun).
 
-**Sublemmas:** `morphological_details.csv` ends with `sublemma`:
-the lemma that an item belongs to when L&S gives it inside the entry of its headword,
+**Sublemmas:** `sublemma`, in `morphological_details.csv`,
+is the lemma that an item belongs to when L&S gives it inside the entry of its headword,
 and empty for the entry's own lemma.
 `dictionaryRef` and `sublemma` together are the lemma.
 The form `Dardaniae` belongs to three lemmas, with an item for each:
 Dardania under `Dardani`, and Dardania and Dardanius under `Dardanus1`.
+
+**Number Words:** `morphological_details.csv` ends with `isNumberWord`:
+`True` where the entry of an item is a number word's, a cardinal, an ordinal, a distributive or a number's adverb,
+and `False` for every other item and for an unknown word.
+The form `decimam` has an item of each kind:
+the ordinal `decimus1` with `True`, and the noun `decima` with `False`.
 
 **Uniqueness Guarantee:** The morphological pipeline analyzes unique word formations based on this canonical casing.
 It will *never* export separate duplicate rows for surface casing variations (e.g., `fabula` vs `FABULA`).

@@ -61,10 +61,10 @@ def morpheus(monkeypatch):
     return requested
 
 
-def _library(project_root, words):
+def _library(project_root, words, **other_columns):
     work_contents = project_root / "output" / "library" / "work_contents.csv"
     work_contents.parent.mkdir(parents=True, exist_ok=True)
-    pd.DataFrame({"word": words}).to_csv(work_contents, index=False)
+    pd.DataFrame({"word": words, **other_columns}).to_csv(work_contents, index=False)
 
 
 @pytest.fixture
@@ -82,7 +82,7 @@ def test_the_words_without_an_analysis_written_fail_the_run_after_the_last_word(
         "voluit": "every analysis was dropped",
     }
     assert sorted(map(tuple, pd.read_csv(analyzer.details_file, dtype=str, keep_default_na=False).values)) == [
-        ("est", "0", "sum1", ""), ("fictum", "0", "", "")]
+        ("est", "0", "sum1", "", "False"), ("fictum", "0", "", "", "False")]
 
 
 def test_a_word_that_a_rule_is_for_and_that_gets_no_reading_fails_the_run(monkeypatch, morpheus, tmp_path):
@@ -98,7 +98,7 @@ def test_a_word_that_a_rule_is_for_and_that_gets_no_reading_fails_the_run(monkey
         "fictum": "Rules in FORMS change nothing for 'fictum': fingo {'stemtype': 'pp4'}: none of the word's readings "
                   "has its values"}
     assert sorted(map(tuple, pd.read_csv(analyzer.details_file, dtype=str, keep_default_na=False).values)) == [
-        ("est", "0", "sum1", "")]
+        ("est", "0", "sum1", "", "False")]
 
 
 def test_a_rule_for_a_word_whose_readings_are_its_hosts_without_the_enclitic_finds_them_there(monkeypatch, tmp_path):
@@ -138,7 +138,7 @@ def test_a_run_adds_the_new_words_analyses_to_the_outputs(morpheus, tmp_path):
     assert sorted(_outputs(tmp_path)) == ["morphological_detail_inflections.csv", "morphological_details.csv"]
     assert sorted(map(tuple, pd.read_csv(tmp_path / "output" / "morphological_analysis" / "morphological_details.csv",
                                          dtype=str, keep_default_na=False).values)) == [
-        ("est", "0", "sum1", ""), ("fictum", "0", "", "")]
+        ("est", "0", "sum1", "", "False"), ("fictum", "0", "", "", "False")]
 
 
 @pytest.mark.parametrize("word, error, message", [
@@ -154,6 +154,23 @@ def test_a_run_that_fails_leaves_the_outputs_as_they_were(morpheus, tmp_path, wo
 
     with pytest.raises(error, match=message):
         process_morpheus_perseids_api.analyze(str(tmp_path))
+    assert _outputs(tmp_path) == before
+
+
+def test_outputs_with_other_columns_are_refused_before_any_request(morpheus, tmp_path):
+    _library(tmp_path, ["est"])
+    process_morpheus_perseids_api.analyze(str(tmp_path))
+    details_file = tmp_path / "output" / "morphological_analysis" / "morphological_details.csv"
+    pd.read_csv(details_file, dtype=str, keep_default_na=False).drop(columns="isNumberWord").to_csv(details_file,
+                                                                                                    index=False)
+    before = _outputs(tmp_path)
+    _library(tmp_path, ["est", "fictum"])
+    morpheus.clear()
+
+    with pytest.raises(ValueError, match="isNumberWord"):
+        process_morpheus_perseids_api.analyze(str(tmp_path))
+
+    assert morpheus == []
     assert _outputs(tmp_path) == before
 
 
@@ -216,6 +233,12 @@ def _morpheus_answering(monkeypatch, entries_by_spelling):
                         lambda url, params, json, timeout: _Response(201, [answer_to(spelling) for spelling in json]))
 
 
+def _items_written(details_file):
+    """Returns the form, item, headword and sublemma of each item in the details file."""
+    details = pd.read_csv(details_file, dtype=str, keep_default_na=False)
+    return sorted(zip(details["form"], details["item"], details["dictionaryRef"], details["sublemma"]))
+
+
 def _written(monkeypatch, tmp_path, word, entries_by_spelling):
     """Returns the items written for word, and each reading's form, item and part of speech, when Morpheus answers
     each spelling with its entries."""
@@ -224,7 +247,7 @@ def _written(monkeypatch, tmp_path, word, entries_by_spelling):
     analyzer = MorphologicalAnalyzer(str(tmp_path))
     analyzer.process_words()
     inflections = pd.read_csv(analyzer.inflections_file, dtype=str, keep_default_na=False)
-    return (sorted(map(tuple, pd.read_csv(analyzer.details_file, dtype=str, keep_default_na=False).values)),
+    return (_items_written(analyzer.details_file),
             sorted(zip(inflections["form"], inflections["item"], inflections["partOfSpeech"])))
 
 
@@ -328,6 +351,16 @@ def test_a_lowercase_headword_has_only_the_readings_of_the_lowercase_answer(monk
         ("novae", "0", "novus", "")]
 
 
+def test_a_detached_enclitic_is_no_number_word(morpheus, tmp_path):
+    _library(tmp_path, ["estque"], enclitic=["que"])
+
+    process_morpheus_perseids_api.analyze(str(tmp_path))
+
+    details = pd.read_csv(tmp_path / "output" / "morphological_analysis" / "morphological_details.csv", dtype=str,
+                          keep_default_na=False)
+    assert dict(zip(details["form"], details["isNumberWord"])) == {"-que": "False", "estque": "False"}
+
+
 #: The case and number of each reading in ae of a feminine of the 1st declension
 _READINGS_IN_AE = [("genitive", "singular"), ("dative", "singular"), ("nominative", "plural"), ("vocative", "plural")]
 
@@ -364,8 +397,7 @@ def test_a_capitalized_sublemma_that_only_the_capitalized_answer_has_is_kept_who
 
     process_morpheus_perseids_api.analyze(str(tmp_path))
 
-    assert sorted(map(tuple, pd.read_csv(tmp_path / "output" / "morphological_analysis" / "morphological_details.csv",
-                                         dtype=str, keep_default_na=False).values)) == [
+    assert _items_written(tmp_path / "output" / "morphological_analysis" / "morphological_details.csv") == [
         ("Horae", "1", "Hora2", ""), ("Horae", "2", "Ora2", ""), ("Horae", "3", "hora1", "Horae"),
         ("horae", "0", "hora1", "")]
     assert [reading for reading in _inflections_written(tmp_path) if reading[1] in ("0", "3")] == [

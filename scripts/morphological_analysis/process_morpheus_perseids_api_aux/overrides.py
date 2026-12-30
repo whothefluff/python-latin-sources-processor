@@ -15,19 +15,19 @@ ANALYSIS_ALIASES = {
 #: Detached enclitics: the ne of tune is -ne, apart from the word ne
 DETACHED_ENCLITICS = {
     "-que": (
-        [{"form": "-que", "item": 0, "dictionaryRef": "que", "sublemma": ""}],
+        [{"form": "-que", "item": 0, "dictionaryRef": "que", "sublemma": "", "isNumberWord": False}],
         [{"form": "-que", "item": 0, "cnt": 0, "partOfSpeech": "conjunction", "stem": "que"}],
     ),
     "-ne": (
-        [{"form": "-ne", "item": 0, "dictionaryRef": "ne2", "sublemma": ""}],
+        [{"form": "-ne", "item": 0, "dictionaryRef": "ne2", "sublemma": "", "isNumberWord": False}],
         [{"form": "-ne", "item": 0, "cnt": 0, "partOfSpeech": "adverb", "stem": "ne"}],
     ),
     "-ve": (
-        [{"form": "-ve", "item": 0, "dictionaryRef": "ve1", "sublemma": ""}],
+        [{"form": "-ve", "item": 0, "dictionaryRef": "ve1", "sublemma": "", "isNumberWord": False}],
         [{"form": "-ve", "item": 0, "cnt": 0, "partOfSpeech": "conjunction", "stem": "ve"}],
     ),
     "-dum": (
-        [{"form": "-dum", "item": 0, "dictionaryRef": "dum", "sublemma": ""}],
+        [{"form": "-dum", "item": 0, "dictionaryRef": "dum", "sublemma": "", "isNumberWord": False}],
         [{"form": "-dum", "item": 0, "cnt": 0, "partOfSpeech": "adverb", "stem": "dum"}],
     ),
 }

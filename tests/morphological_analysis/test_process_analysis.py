@@ -359,6 +359,21 @@ def test_a_numeral_of_several_words_keeps_only_the_entry_of_its_number_word(nume
     assert [i["item"] for i in inflections] == [0]
 
 
+_DECIMUS = ("decimus1", "adjective", [_inflection("adjective", "de^cim", "am", "us_a_um", decl="1st & 2nd",
+                                                  **_FEMININE_ACCUSATIVE)])
+_DECIMA = ("decima", "noun", [_inflection("noun", "de^cim", "am", "a_ae", decl="1st", **_FEMININE_ACCUSATIVE)])
+
+
+@pytest.mark.parametrize("word, entries, marks", [
+    ("ducentis", (_DUCENTI, _DUCO), [("ducenti", True), ("duco", False)]),
+    ("decimam", (_DECIMA, _DECIMUS), [("decima", False), ("decimus1", True)]),
+], ids=["not a verb's participle", "not a noun, a tenth"])
+def test_only_the_entries_of_number_words_have_their_mark(word, entries, marks):
+    details, _ = MorphologicalAnalyzer.process_analysis(word, _entries(*entries))
+
+    assert [(detail["dictionaryRef"], detail["isNumberWord"]) for detail in details] == marks
+
+
 def test_an_adjectives_entry_keeps_its_preposition_and_its_true_adverb():
     _, inflections = MorphologicalAnalyzer.process_analysis("citra", _entries(("citer", "adjective", [
         _inflection("preposition", "ci^tra_", None, "prep", morph="indeclform"),

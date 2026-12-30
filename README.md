@@ -92,6 +92,8 @@ It has no display: pass the aggregate script its directory, and run `compare_csv
 - Refuses to run if `morphological_details.csv` has forms that `work_contents.csv` doesn't have anymore
   (`iam` after the text changed it to `jam`).
   It means the output files were made from an older text: delete them and run again
+- Refuses to run if the columns of `morphological_details.csv` are those of an older version of the script.
+  Delete the output files then, and run again
 - Asks Morpheus for many words in each request, through the API's `/analysis/words`
 - Fails at the first request without an answer:
   Morpheus couldn't be asked, took over 10 seconds three times, or answered with an error
