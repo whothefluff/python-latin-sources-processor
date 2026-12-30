@@ -134,6 +134,8 @@ The script performs the following key functions:
     and a `<q>`'s or a `<said>`'s from a list of its own:
     `single`, `double` and `merge` for its marks, the italics' three, and `smallcaps` and `spacing` for nothing.
     A word outside its list raises, with the list in the message.
+    A verse's `rend` isn't read (`<l n="2" rend="indent">`), so its edition's indent gets no `REND` row,
+    and the reader indents no verse but one quoted in prose.
     A verse, a line group or a paragraph inside a verse or a title raises,
     and so do an empty one inside a paragraph, a line group with text of its own there,
     a milestone, a line break, a page break or a blank space straight in a line group there,
@@ -170,6 +172,10 @@ The script performs the following key functions:
     A line break between the parts of the edition or of a division, outside the old count by act and scene,
     is left out too,
     and so is a commentary beside the edition (`<div type="commentary">`), which isn't the work's.
+    So are Seneca's five stage directions (`<stage>Andromacha Senex Astyanax</stage>`),
+    each at the head of a scene that is no division of its edition:
+    a title needs a division, and a scene's division needs an `n`, which the edition doesn't give there.
+    Each speech names its speaker anyway.
     The walker raises on a note, a milestone, a line break or a page break straight in an act or an oration,
     which hold a heading and their divisions alone.
     A printed volume straight in the edition (`<div subtype="part">`) is nothing of the work's,
@@ -184,6 +190,15 @@ The script performs the following key functions:
     A misprint with its correction beside it, `<choice><sic>Exempium</sic> <corr>exemplum</corr></choice>`,
     is read as corrected,
     and gets a supplementary `EDIT` row over its tokens with the printed spelling (`misprint Exempium`).
+    A sentence can start with a small letter by either tag, and keeps it:
+    `<reg>etsi</reg> vereor, iudices` starts with etsi,
+    and `<choice><sic>Nec</sic> <corr>nec</corr></choice> iam poterat` with nec, under the row `misprint Nec`.
+    The edition has no capital beside such a `<reg>`,
+    and a capital by code at these two tags alone would leave the corpus less consistent:
+    by a rough count at canonical-latinLit `ec4cd4e`,
+    76 prose editions start most of their sentences with a small letter, 42 of them without a single `<reg>`.
+    A fix of the editions, with an `<orig>` for the capital, would touch 60,120 `<reg>`s in 52 editions.
+    The reader can draw a sentence's capital from `sentenceIdx`, with no new data.
     A work's title in the text, `qui in <title>Oratore</title> tuo`, gets a supplementary `WORK` row over its tokens:
     the URN of the cited work's edition, from the work's `cited_edition_urns_by_idx_of_the_title_s_first_token`,
     or the title's words where it has `None`, for a work outside the corpus.
@@ -592,6 +607,10 @@ The script performs the following key functions:
     -   **Work-Specific Macronizations**: Words whose macronization is uncertain (nonzero uncertainty mask), unknown,
         context-dependent (different macrons depending on proper noun status), or morphologically unanalyzable
         are stored in a work-specific CSV.
+        An uncertain word has the spelling that the macronizer ranks first, and nothing corrects it for one token.
+        For example, the Titan's name has his adjective's spelling, `Promēthēus` and not `Promētheus`,
+        in Phaedrus's appendix.4.14 and in Catullus's 64.294.
+        The mask marks its second e, and both spellings have one headword, so its lemma's counts are right.
     -   **Certain Macronizations That Differ**: When the macronizer is certain of a word
         but macronizes it differently in different places, the word stays out of the global CSV,
         and every certain occurrence that the reader would look up under it
@@ -603,6 +622,8 @@ The script performs the following key functions:
         So is an abbreviation (`A`, where the macronizer guesses `Ā`), whose macrons are its expansion's alone.
         So is a sign in a code-switch, but a token of type 6 isn't stored at all, since it's no Latin word,
         but for the rest of a word divided between two verses ("Words Printed Short", below).
+        The list of abbreviations is the producer's alone:
+        an abbreviation's row is right with none in the macronizer, and nothing measures its gain from one.
     -   **Words Printed Short**: A word with an expansion gets its macronization in the work-specific CSV,
         certain (mask 0), and not from the macronizer, which reads only the letters that it prints:
         its expansion's macrons on those letters where they start or end the expansion,
