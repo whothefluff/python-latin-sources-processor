@@ -9,6 +9,7 @@ import pytest
 import requests
 from latin_numerals import Kind, Token, forms_of, value_of
 
+from scripts.common.services import MACRONIZER_URL
 from scripts.library import process_work
 from scripts.library.util.abbreviations import starts_with_a_stem_of
 from scripts.library.util.proper_noun import ProperNounState
@@ -40,17 +41,19 @@ _CARMEN_WORK = process_work.WorkConfiguration(
 
 @pytest.fixture(autouse=True)
 def _forget_morpheus_answers():
-    for cached in (process_work._lookup, process_work._morpheus_reading,
-                   process_work.determine_proper_noun_state):
+    process_work._answers_by_spelling.clear()
+    for cached in (process_work._morpheus_reading, process_work.determine_proper_noun_state):
         cached.cache_clear()
 
 
 class _Response:
-    def __init__(self, text):
-        self.text = text
+    status_code = 201
 
-    def raise_for_status(self):
-        pass
+    def __init__(self, analyses):
+        self.analyses = analyses
+
+    def json(self):
+        return self.analyses
 
 
 class _Inflection(NamedTuple):
@@ -78,27 +81,37 @@ def _inflection(surface) -> _Inflection:
     return _Inflection(surface) if isinstance(surface, str) else _Inflection(*surface)
 
 
-def _morpheus_xml(answer):
-    """Returns Morpheus's answer for an _Entry, or for a list of surfaces with the headword x"""
+def _inflection_in_json(inflection: _Inflection) -> dict:
+    suffix = {"suff": {"$": inflection.suffix}} if inflection.suffix else {}
+    return {"term": {"stem": {"$": inflection.stem}, **suffix},
+            **({"pofs": {"$": inflection.pofs}} if inflection.pofs else {}),
+            **({"mood": {"$": inflection.mood}} if inflection.mood else {})}
+
+
+def _one_or_a_list(items: list):
+    """Returns a single item without a list around, like the API"""
+    return items[0] if len(items) == 1 else items
+
+
+def _analysis(answer) -> dict:
+    """Returns Morpheus's analysis for an _Entry, or for a list of surfaces with the headword x"""
     entry = answer if isinstance(answer, _Entry) else _Entry("x", tuple(answer))
-    infls = ''.join(f'<infl><term><stem>{i.stem}</stem>{f"<suff>{i.suffix}</suff>" if i.suffix else ""}</term>'
-                    f'{f"<pofs>{i.pofs}</pofs>" if i.pofs else ""}{f"<mood>{i.mood}</mood>" if i.mood else ""}</infl>'
-                    for i in map(_inflection, entry.inflections))
-    return f'<words><word><entry><dict><hdwd>{entry.headword}</hdwd></dict>{infls}</entry></word></words>' if infls \
-        else '<words/>'
+    inflections = [_inflection_in_json(_inflection(surface)) for surface in entry.inflections]
+    body = {"rest": {"entry": {"dict": {"hdwd": {"$": entry.headword}}, "infl": _one_or_a_list(inflections)}}}
+    return {"RDF": {"Annotation": {"Body": body} if inflections else {}}}
 
 
-def _morpheus(monkeypatch, answers):
+def _morpheus(monkeypatch, answers) -> list:
     """Makes Morpheus give each word in answers that answer, and any other word no analysis.
-    Returns the words asked for, in order."""
-    asked = []
+    Returns the words of each request, in order."""
+    words_by_request = []
 
-    def get(url, params, headers, timeout):
-        asked.append(params['word'])
-        return _Response(_morpheus_xml(answers.get(params['word'], [])))
+    def post(url, json, params, timeout):
+        words_by_request.append(json)
+        return _Response([_analysis(answers.get(word, [])) for word in json])
 
-    monkeypatch.setattr(process_work.requests, "get", get)
-    return asked
+    monkeypatch.setattr(requests, "post", post)
+    return words_by_request
 
 
 @pytest.mark.parametrize("word", ["seque", "Seque", "SEQUE"])
@@ -140,8 +153,9 @@ def test_a_word_gets_what_the_letters_of_its_work_give_it_whatever_another_work_
 
 
 @pytest.mark.parametrize("stem, suffix, expected", [("ob:jurg", "a_bat", "objurgabat"), ("vi^r", "*", "vir")])
-def test_surface_forms_leave_out_the_prefix_and_empty_suffix_marks(stem, suffix, expected):
-    assert process_work._lowercase_surface_forms_without_morpheus_marks(_morpheus_xml([(stem, suffix)])) == {expected}
+def test_a_surface_form_leaves_out_the_prefix_and_empty_suffix_marks(stem, suffix, expected):
+    assert process_work._lowercase_surface_form_without_morpheus_marks(
+        _inflection_in_json(_Inflection(stem, suffix))) == expected
 
 
 @pytest.mark.parametrize("word, expected", [("obiurgabat", "objurgabat"), ("Obiurgabat", "Objurgabat")])
@@ -163,32 +177,52 @@ def test_a_compound_host_or_a_host_without_a_suffix_gets_its_enclitic(monkeypatc
 @pytest.mark.parametrize("unreachable", ["musaque", "musa"], ids=["the word", "its host"])
 def test_a_request_to_morpheus_that_fails_raises_and_leaves_nothing_cached(monkeypatch, unreachable):
     _morpheus(monkeypatch, {"musa": _entry("musa", ("mu^s", "a"))})
-    answer = process_work.requests.get
+    answer = requests.post
 
-    def get(url, params, headers, timeout):
-        if params['word'] == unreachable:
+    def post(url, json, params, timeout):
+        if unreachable in json:
             raise requests.exceptions.ConnectionError(f"No answer for '{unreachable}'")
-        return answer(url, params=params, headers=headers, timeout=timeout)
+        return answer(url, json=json, params=params, timeout=timeout)
 
-    monkeypatch.setattr(process_work.requests, "get", get)
+    monkeypatch.setattr(requests, "post", post)
     with pytest.raises(requests.exceptions.ConnectionError):
         process_work.find_enclitic("musaque", _CARMEN_LETTERS)
-    monkeypatch.setattr(process_work.requests, "get", answer)
+    monkeypatch.setattr(requests, "post", answer)
 
     assert process_work.find_enclitic("musaque", _CARMEN_LETTERS) == "que"
 
 
-@pytest.mark.parametrize("word, answers, error", [
-    ("levis", {"levis": "<words><word>"}, process_work.ET.ParseError),
-    ("levis", {"levis": "<error>unknown engine</error>"}, ValueError),
-    ("agedum", {"age": "<words><word>"}, process_work.ET.ParseError),
-], ids=["not XML", "an error", "not XML for a host that dum may follow"])
-def test_an_answer_that_is_an_error_or_isnt_xml_raises(monkeypatch, word, answers, error):
-    monkeypatch.setattr(process_work.requests, "get",
-                        lambda url, params, headers, timeout: _Response(answers.get(params['word'], '<words/>')))
+def test_the_spellings_are_divided_among_requests(monkeypatch):
+    monkeypatch.setattr(process_work, "_SPELLINGS_PER_REQUEST", 3)
+    asked = _morpheus(monkeypatch, {})
 
-    with pytest.raises(error):
-        process_work.find_enclitic(word, _CARMEN_LETTERS)
+    process_work._ask_morpheus_at_once_for_the_readings_of(["musa", "arma", "Musa"])
+
+    assert asked == [["musa", "Musa", "arma"], ["Arma"]]
+
+
+def test_a_word_is_asked_for_with_each_host_that_a_reading_can_need(monkeypatch):
+    asked = _morpheus(monkeypatch, {"musa": _entry("musa", ("mu^s", "a"))})
+
+    process_work._ask_morpheus_at_once_for_the_readings_of(["Musaque", "ne", "agedum"])
+
+    assert [process_work.find_enclitic(word, _CARMEN_LETTERS) for word in ("Musaque", "ne", "agedum")] == [
+        "que", None, None]
+    assert asked == [["musaque", "Musaque", "musa", "Musa", "musaq", "Musaq", "ne", "Ne", "agedum", "Agedum", "age",
+                      "Age"]]
+
+
+def test_a_capitalized_word_is_asked_for_apart_from_the_lowercase_forms(monkeypatch):
+    requested_params = []
+
+    def post(url, json, params, timeout):
+        requested_params.append(params)
+        return _Response([_analysis([]) for _ in json])
+
+    monkeypatch.setattr(requests, "post", post)
+    process_work.find_enclitic("Seque", _CARMEN_LETTERS)
+
+    assert {params["strictCase"] for params in requested_params} == {"1"}
 
 
 # Morpheus splits iove as io and ve, and knows Iove whole, under Juppiter
@@ -226,21 +260,21 @@ def test_a_common_word_with_a_capital_inside_a_sentence_is_a_proper_use_of_it(mo
         ProperNounState.NO, ProperNounState.EITHER)
 
 
-def test_a_word_that_morpheus_knows_whole_in_one_case_is_never_asked_for_without_an_ending(monkeypatch):
+def test_a_word_that_morpheus_knows_whole_in_one_case_is_read_without_an_answer_for_a_host(monkeypatch):
     asked = _morpheus(monkeypatch, _IOVE)
 
     process_work.find_enclitic("Iove", _CARMEN_LETTERS)
     process_work.morpheus_surfaces("iove", _CARMEN_LETTERS)
     process_work.determine_proper_noun_state("Iove", True, False, _CARMEN_LETTERS)
 
-    assert asked == ["iove", "Iove"]
+    assert asked == [["iove"], ["Iove"]]
 
 
 def test_a_split_in_one_case_still_asks_for_the_host_in_the_other(monkeypatch):
     asked = _morpheus(monkeypatch, {"jubetque": _entry("jubeo", ("jub", "et"))})
 
     assert process_work.find_enclitic("Jubetque", _CARMEN_LETTERS) == "que"
-    assert asked == ["jubetque", "Jubetque", "Jubet"]
+    assert asked == [["jubetque"], ["Jubetque"], ["Jubet"]]
 
 
 def test_a_name_that_only_the_capitalized_host_has_counts(monkeypatch):
@@ -256,7 +290,7 @@ def test_a_word_that_neither_case_knows_gets_the_enclitic_of_a_host_that_answers
 
     assert process_work.find_enclitic("Musaque", _CARMEN_LETTERS) == "que"
     assert process_work.morpheus_surfaces("Musaque", _CARMEN_LETTERS) == {"musa"}
-    assert asked == ["musaque", "Musaque", "musa", "Musa"]
+    assert asked == [["musaque"], ["Musaque"], ["musa"], ["Musa"]]
 
 
 _AGE = _Inflection("ag", "e", mood="imperative")
@@ -339,10 +373,14 @@ def test_a_request_to_the_macronizer_that_fails_raises_and_writes_nothing(monkey
     _morpheus(monkeypatch, _CARMEN_ANALYSES)
     process_work.determine_proper_noun_state.cache_clear()
 
-    def post(url, data, headers, timeout):
-        raise requests.exceptions.ConnectionError("No answer from the macronizer")
+    answer_of_morpheus = requests.post
 
-    monkeypatch.setattr(process_work.requests, "post", post)
+    def post(url, **request):
+        if url == MACRONIZER_URL:
+            raise requests.exceptions.ConnectionError("No answer from the macronizer")
+        return answer_of_morpheus(url, **request)
+
+    monkeypatch.setattr(requests, "post", post)
 
     with pytest.raises(requests.exceptions.ConnectionError):
         process_work.process_verse(_CARMEN, tmp_path, _CARMEN_WORK)
@@ -357,6 +395,18 @@ def test_macronizer_results_that_dont_match_the_text_raise_and_write_nothing(mon
     with pytest.raises(RuntimeError, match=error):
         _process_carmen(monkeypatch, tmp_path, macronized=macronized)
     assert list(tmp_path.iterdir()) == []
+
+
+def test_a_work_and_the_validation_each_ask_morpheus_once_for_all_new_words(monkeypatch, tmp_path):
+    asked = _morpheus(monkeypatch, _CARMEN_ANALYSES)
+    _macronizer_answers(monkeypatch, _CARMEN_MACRONIZED)
+
+    process_work.process_verse(_CARMEN, tmp_path, _CARMEN_WORK)
+    process_work.validate_csv_files(_CARMEN, tmp_path, _CARMEN_WORK)
+
+    # Validation reads the words with Morpheus's letters
+    assert asked == [["levis", "Levis", "et", "Et", "est", "Est", "iacere", "Iacere", "iam", "Iam"],
+                     ["jacere", "Jacere", "jam", "Jam"]]
 
 
 def test_a_problem_of_the_configuration_stops_the_work_before_any_request_to_morpheus(monkeypatch, tmp_path):
@@ -569,16 +619,16 @@ _GRAECA_WORK = _CARMEN_WORK._replace(cited_division_subtypes=('book', 'chapter')
 
 class _Graeca(NamedTuple):
     output_dir: Path
-    words_asked_of_morpheus: list
+    requests_to_morpheus: list
     texts_asked_of_the_macronizer: list
 
 
 @pytest.fixture
 def graeca(monkeypatch, tmp_path) -> _Graeca:
-    words_asked_of_morpheus = _morpheus(monkeypatch, {})
+    requests_to_morpheus = _morpheus(monkeypatch, {})
     texts_asked_of_the_macronizer = _macronizer_echoes(monkeypatch)
     process_work.process_verse(_GRAECA, tmp_path, _GRAECA_WORK)
-    return _Graeca(tmp_path, words_asked_of_morpheus, texts_asked_of_the_macronizer)
+    return _Graeca(tmp_path, requests_to_morpheus, texts_asked_of_the_macronizer)
 
 
 def _tokens(output_dir) -> list:
@@ -621,8 +671,8 @@ def test_each_code_switch_and_each_division_in_another_language_has_one_lang_row
 
 
 def test_another_language_is_kept_away_from_morpheus_and_from_the_macronizer(graeca):
-    assert graeca.words_asked_of_morpheus == ["liber", "Liber", "ille", "Ille", "ait", "Ait", "et", "Et", "dixit",
-                                              "Dixit", "scribit", "Scribit", "mihi", "Mihi"]
+    assert graeca.requests_to_morpheus == [["liber", "Liber", "ille", "Ille", "ait", "Ait", "et", "Et", "dixit",
+                                            "Dixit", "scribit", "Scribit", "mihi", "Mihi"]]
     assert graeca.texts_asked_of_the_macronizer == ["Liber\nIlle ait : Et dixit .\nScribit et mihi .\nLiber 2\n\n\n"
                                                     "Dixit ."]
 
@@ -3453,7 +3503,7 @@ def test_morpheus_is_asked_about_the_words_and_neither_an_abbreviation_s_nor_a_n
     process_work.process_verse(xml, tmp_path, _CARMEN_WORK._replace(
         period_ends_the_sentence_by_idx_of_the_numeral_before_it={4: True}))
 
-    assert asked == ["dat", "Dat", "pisoni", "Pisoni"]
+    assert asked == [["dat", "Dat", "pisoni", "Pisoni"]]
 
 
 def test_tr_and_pl_with_a_capital_first_letter_are_a_word_and_a_period(monkeypatch, tmp_path):
@@ -3804,10 +3854,10 @@ def test_verses_that_the_edition_numbers_with_a_gap_and_a_word_that_morpheus_doe
 
 
 def test_a_word_that_morpheus_cant_be_asked_about_raises_instead_of_getting_no_state(monkeypatch, tmp_path):
-    def get(url, params, headers, timeout):
+    def post(url, json, params, timeout):
         raise requests.exceptions.ConnectionError("No answer from Morpheus")
 
-    monkeypatch.setattr(process_work.requests, "get", get)
+    monkeypatch.setattr(requests, "post", post)
     _macronizer_answers(monkeypatch, _CARMEN_MACRONIZED)
 
     with pytest.raises(requests.exceptions.ConnectionError):

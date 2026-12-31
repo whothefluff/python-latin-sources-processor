@@ -15,7 +15,7 @@ An entry that only points elsewhere ("ĕgŏmet, v. … met") counts as none.
 
 - `que`, `ne` and `ve` attach to any word, and each has its own L&S entry.
   `ue` is `ve` in editions without v.
-- `dum` only after an imperative, interjection or adverb (`_has_an_imperative_interjection_or_adverb`):
+- `dum` only after an imperative, interjection or adverb (`_is_an_imperative_interjection_or_adverb`):
   `agedum` has no entry, while `age` and `dum` do.
   Adverbs that have their own entry (`nondum`, `interdum`, `vixdum`) are whole words in Morpheus,
   which analyzes them without stripping anything.
@@ -74,9 +74,11 @@ Don't sync the two.
   The surface-form check finds which ending it stripped.
   The list became `SPLIT_ENCLITICS` on 2026-10-10.
 - **The fallback stays** in case a build stops stripping enclitics again.
-  It runs only when neither the lowercase nor the capitalized word is analyzed whole,
-  so `Iove` (Juppiter) is never asked for as `io`.
-  It takes the ending that Morpheus split off in the other case, or else the first that matches (`que` before `ue`),
+  The fallback counts only when neither the lowercase nor the capitalized word is analyzed whole,
+  so `Iove` (Juppiter) is never read as `io` and `ve`.
+  `io` is in a work's requests to Morpheus all the same, among the hosts of every word.
+  The fallback takes the ending that Morpheus split off in the other case,
+  or else the first that matches (`que` before `ue`),
   which is harmless for these five: no Latin stem ends in q.
 - **The morphology script's `ENCLITICS`** is a different list, for analysis retries and part-of-speech heuristics.
   It has nothing to do with splitting; don't merge the two.

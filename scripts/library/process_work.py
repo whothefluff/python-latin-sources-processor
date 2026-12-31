@@ -16,7 +16,8 @@ from dataclasses import dataclass, field
 from enum import Enum, auto
 from functools import cache
 from pathlib import Path
-from typing import Collection, Dict, FrozenSet, Iterator, List, NamedTuple, Sequence, Set, Tuple, TypedDict, Union, cast
+from typing import Collection, Dict, FrozenSet, Iterable, Iterator, List, NamedTuple, Sequence, Set, Tuple, TypedDict, \
+    Union, cast
 
 import pandas as pd
 from latin_numerals import Kind, Recognition, Token, forms_of, is_a_form_of, recognize, value_of
@@ -24,7 +25,7 @@ from latin_numerals import Kind, Recognition, Token, forms_of, is_a_form_of, rec
 import requests
 from scripts.common.macrons import strip_macrons
 from scripts.common.publishing import publish
-from scripts.common.services import MACRONIZER_URL, MORPHEUS_WORD_URL, ask_morpheus_up_to_three_times
+from scripts.common.services import MACRONIZER_URL, morpheus_analyses_by_spelling
 from scripts.library.util.abbreviations import KNOWN_ABBREVIATIONS, KNOWN_ABBREVIATIONS_THAT_SPELL_A_WORD, \
     STEMS_BY_ABBREVIATION, starts_with_a_stem_of
 from scripts.library.util.beta_code import in_greek_script
@@ -136,49 +137,25 @@ class WorkConfiguration(NamedTuple):
 logging.basicConfig(level=logging.INFO)
 
 
-def _parsed_morpheus_answer(xml_string: str) -> ET.Element:
-    """Returns Morpheus's answer as XML. Raises when it isn't XML, or when it's an error, which the API only sends for
-    an unknown engine or language. A word that Morpheus doesn't know gets an answer without analyses."""
-    root = ET.fromstring(xml_string)
-    if root.tag == 'error':
-        raise ValueError(f"Morpheus answered with an error: '{root.text if root.text is not None else 'None'}'")
-    return root
+def _as_a_list(one_or_several: Dict | List[Dict]) -> List[Dict]:
+    return one_or_several if isinstance(one_or_several, list) else [one_or_several]
 
 
-def _extract_lemmas_from_morpheus_xml(xml_string: str) -> List[str]:
-    """Parses the XML output from the morpheus endpoint to extract lemmas."""
-    lemmas = []
-    root = _parsed_morpheus_answer(xml_string)
-    # Find all headwords (hdwd), which contain the lemma
-    for hdwd_element in root.findall('.//hdwd'):
-        if hdwd_element.text:
-            lemmas.append(hdwd_element.text.strip())
-    return list(set(lemmas)) # Return unique lemmas
+def _entries_of(analysis: Dict) -> List[Dict]:
+    # Morpheus's answer to an unknown word has no Body
+    return [body["rest"]["entry"] for body in _as_a_list(analysis["RDF"]["Annotation"].get("Body", []))]
 
 
-def _has_an_imperative_interjection_or_adverb(xml_string: str) -> bool:
-    root = _parsed_morpheus_answer(xml_string)
-    for infl_element in root.findall('.//infl'):
-        mood = infl_element.find('mood')
-        if mood is not None and mood.text == 'imperative':
-            return True
-        pofs = infl_element.find('pofs')
-        if pofs is not None and pofs.text in ['exclamation', 'adverb']:
-            return True
-    return False
+def _is_an_imperative_interjection_or_adverb(inflection: Dict) -> bool:
+    return (inflection.get("mood", {}).get("$") == "imperative"
+            or inflection.get("pofs", {}).get("$") in ("exclamation", "adverb"))
 
 
-def _lowercase_surface_forms_without_morpheus_marks(xml_string: str) -> Set[str]:
-    """Returns each inflection's stem and suffix as one spelling. Morpheus's marks are _ and ^ for vowel length, :
+def _lowercase_surface_form_without_morpheus_marks(inflection: Dict) -> str:
+    """Returns the inflection's stem and suffix as one spelling. Morpheus's marks are _ and ^ for vowel length, :
     after a compound's prefix (ob:jurg) and * for an empty suffix (vir)"""
-    surfaces = set()
-    for term in _parsed_morpheus_answer(xml_string).findall('.//term'):
-        stem = term.findtext('stem') or ''
-        suff = term.findtext('suff') or ''
-        surface = re.sub(r'[_^:*\-]', '', (stem + suff)).lower()
-        if surface:
-            surfaces.add(surface)
-    return surfaces
+    term = inflection["term"]
+    return re.sub(r'[_^:*\-]', '', term["stem"]["$"] + term.get("suff", {}).get("$", "")).lower()
 
 
 class MorpheusAnswer(NamedTuple):
@@ -196,28 +173,34 @@ def _any_surface_spells(word: str, surfaces: FrozenSet[str], convention: LetterC
     return bool(spellings_of(word, surfaces, convention))
 
 
-@cache
+def _answer_in(analysis: Dict) -> MorpheusAnswer:
+    entries = _entries_of(analysis)
+    inflections = [inflection for entry in entries for inflection in _as_a_list(entry["infl"])]
+    return MorpheusAnswer(frozenset(entry["dict"]["hdwd"]["$"] for entry in entries),
+                          frozenset(map(_lowercase_surface_form_without_morpheus_marks, inflections)),
+                          any(map(_is_an_imperative_interjection_or_adverb, inflections)))
+
+
+# Morpheus has 10 seconds for a request, and answers this many in 1 to 2
+_SPELLINGS_PER_REQUEST = 1000
+
+_answers_by_spelling: Dict[str, MorpheusAnswer] = {}
+
+
+def _ask_morpheus_for_each_without_an_answer(spellings: Iterable[str]):
+    """Asks with strictCase: a capitalized word gets no analysis when all its forms are lowercase, and the other way
+    round."""
+    unanswered = [spelling for spelling in dict.fromkeys(spellings) if spelling not in _answers_by_spelling]
+    for start in range(0, len(unanswered), _SPELLINGS_PER_REQUEST):
+        analyses = morpheus_analyses_by_spelling(unanswered[start:start + _SPELLINGS_PER_REQUEST], strictCase="1")
+        _answers_by_spelling.update((spelling, _answer_in(analysis)) for spelling, analysis in analyses.items())
+
+
 def _lookup(word: str) -> MorpheusAnswer:
-    """Asks Morpheus for the word once, with strictCase: a capitalized word gets no analysis when all its forms are
-    lowercase, and the other way round. Raises when the request fails, or when the answer is an error or isn't XML, so
-    that nothing is cached for the word"""
     if not word or not word.isalpha():
         return _NO_ANSWER
-
-    params = {"lang": "lat", "engine": "morpheuslat", "word": word, "strictCase": str(int(True))}
-    headers = {"Accept": "application/xml"}
-    try:
-        response = ask_morpheus_up_to_three_times(requests.get, MORPHEUS_WORD_URL, params=params, headers=headers)
-        response.raise_for_status()
-    except requests.exceptions.RequestException:
-        logging.error("Error calling morpheus API for word '%s'", word)
-        raise
-
-    lemmas = frozenset(_extract_lemmas_from_morpheus_xml(response.text))
-    if not lemmas:
-        return _NO_ANSWER
-    return MorpheusAnswer(lemmas, frozenset(_lowercase_surface_forms_without_morpheus_marks(response.text)),
-                          _has_an_imperative_interjection_or_adverb(response.text))
+    _ask_morpheus_for_each_without_an_answer([word])
+    return _answers_by_spelling[word]
 
 
 class _Analysis(Enum):
@@ -293,6 +276,16 @@ def _morpheus_reading(lower: str, convention: LetterConvention) -> MorpheusReadi
     if not any(answer.lemmas for answer in answers):
         return _NO_READING
     return MorpheusReading(enclitic, *answers)
+
+
+def _ask_morpheus_at_once_for_the_readings_of(words: Iterable[str]):
+    """Asks for each word, and each host without an ending of SPLIT_ENCLITICS, in lowercase and capitalized."""
+    lowercase_words = [word.lower() for word in words]
+    words_and_hosts = [form for word in lowercase_words
+                       for form in (word, *(word[:-len(ending)] for ending in SPLIT_ENCLITICS
+                                            if word.endswith(ending) and word != ending))]
+    _ask_morpheus_for_each_without_an_answer(
+        spelling for form in words_and_hosts for spelling in (form, form.capitalize()))
 
 
 def find_enclitic(word_to_analyze: str, convention: LetterConvention) -> str | None:
@@ -1564,6 +1557,7 @@ class _Numbering:
     def add_proper_noun_states_and_enclitics(self):
         """Adds each word's state and enclitic by Morpheus's answers, with the configuration's states on top"""
         convention = self.work.letter_convention
+        _ask_morpheus_at_once_for_the_readings_of(self.contents[word.idx][2] for word in self.words_in_context)
         for idx, is_capitalization_forgivable, follows_a_capitalized_word in self.words_in_context:
             row = self.contents[idx]
             spelling, expansion = row[2], row[9]
@@ -3465,6 +3459,7 @@ def check_letters_against_morpheus(errors, work_contents_df, convention: LetterC
     and the words that no analysis spells with the same letters.
     A word with a letter that the source didn't print, such as jam, is a new query to Morpheus."""
     words = work_contents_df[work_contents_df['tokenType'] == int(TokenType.WORD)]
+    _ask_morpheus_at_once_for_the_readings_of(words['word'])
     not_respelled, told_apart, unresolved = [], [], []
     for _, row in words.iterrows():
         word = row['word']
