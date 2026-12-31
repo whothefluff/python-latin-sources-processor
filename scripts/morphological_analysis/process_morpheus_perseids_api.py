@@ -12,12 +12,11 @@ from itertools import product
 from pathlib import Path
 from typing import Dict, FrozenSet, Iterator, List, NamedTuple, Set, Any, Tuple, Callable, cast
 
-import requests
 from latin_numerals import Kind, forms_of
 
 from scripts.common.macrons import strip_macrons
 from scripts.common.publishing import publish, raise_for_publication_leftovers
-from scripts.common.services import MORPHEUS_WORDS_URL, ask_morpheus_up_to_three_times
+from scripts.common.services import morpheus_analyses_by_spelling
 from scripts.library.util.casing import apply_contract_casing, is_proper_item
 from scripts.library.util.proper_noun import ProperNounState
 from scripts.library.util.token_classification import TokenType
@@ -273,12 +272,7 @@ class MorphologicalAnalyzer:
         forms = [form for word in analyzed_words
                  for form in [word] + list(MorphologicalAnalyzer._hosts_by_enclitic(word).values())]
         spellings = [spelling for form in forms for spelling in (form.lower(), form.lower().capitalize())]
-        response = ask_morpheus_up_to_three_times(requests.post, MORPHEUS_WORDS_URL, json=spellings,
-                                                  params={"lang": "lat", "engine": "morpheuslat"})
-        if response.status_code != 201:
-            raise RuntimeError(f"Morpheus answered the words from '{words[0]}' to '{words[-1]}' with status "
-                               f"{response.status_code}")
-        return dict(zip(spellings, response.json(), strict=True))
+        return morpheus_analyses_by_spelling(spellings)
 
     def _each_with_analyses_by_spelling(self, words: List[str]) -> Iterator[Tuple[str, Dict[str, Dict]]]:
         for start in range(0, len(words), self.WORDS_PER_REQUEST):

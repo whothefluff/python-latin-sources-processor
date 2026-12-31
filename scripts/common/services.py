@@ -1,6 +1,6 @@
 import logging
 import os
-from typing import Any, Callable
+from typing import Any, Callable, Dict, List
 
 import requests
 
@@ -21,3 +21,16 @@ def ask_morpheus_up_to_three_times(ask: Callable[..., requests.Response], url: s
             raise
         logging.warning(f"Asking Morpheus again: {timeout}")
         return ask_morpheus_up_to_three_times(ask, url, attempts_left - 1, **request)
+
+
+def morpheus_analyses_by_spelling(spellings: List[str], **options: str) -> Dict[str, Dict]:
+    """Returns Morpheus's analyses of each spelling, by a single request."""
+    if not spellings:
+        return {}
+
+    response = ask_morpheus_up_to_three_times(requests.post, MORPHEUS_WORDS_URL, json=spellings,
+                                              params={"lang": "lat", "engine": "morpheuslat", **options})
+    if response.status_code != 201:
+        raise RuntimeError(f"Morpheus answered the words from '{spellings[0]}' to '{spellings[-1]}' with status "
+                           f"{response.status_code}")
+    return dict(zip(spellings, response.json(), strict=True))
