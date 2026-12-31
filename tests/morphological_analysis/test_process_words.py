@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
+import requests
 
 from scripts.common import publishing
 from scripts.common.publishing import UNFINISHED_PUBLICATION, publish
@@ -57,7 +58,7 @@ def morpheus(monkeypatch):
         return _Response(500, None) if "et" in json else _Response(201, [_MORPHEUS.get(word, _answer())
                                                                          for word in json])
 
-    monkeypatch.setattr(process_morpheus_perseids_api.requests, "post", post)
+    monkeypatch.setattr(requests, "post", post)
     return requested
 
 
@@ -141,8 +142,21 @@ def test_a_run_adds_the_new_words_analyses_to_the_outputs(morpheus, tmp_path):
         ("est", "0", "sum1", "", "False"), ("fictum", "0", "", "", "False")]
 
 
+def test_a_run_with_no_new_form_but_an_enclitic_analyzed_by_hand_makes_no_request(morpheus, tmp_path):
+    _library(tmp_path, ["estque"])
+    process_morpheus_perseids_api.analyze(str(tmp_path))
+    _library(tmp_path, ["estque"], enclitic=["que"])
+    morpheus.clear()
+
+    process_morpheus_perseids_api.analyze(str(tmp_path))
+
+    assert morpheus == []
+    assert ("-que", "0", "que", "") in _items_written(
+        tmp_path / "output" / "morphological_analysis" / "morphological_details.csv")
+
+
 @pytest.mark.parametrize("word, error, message", [
-    ("et", RuntimeError, "Morpheus answered the words from 'et' to 'fictum' with status 500"),
+    ("et", RuntimeError, "Morpheus answered the words from 'et' to 'Fictum' with status 500"),
     ("voluit", WordsWithoutAnalysis, "1 words have no analysis written"),
     ("ferunt", ValueError, "Found 1 issues"),
 ], ids=["a request that fails", "a word without an analysis", "an analysis that fails validation"])
@@ -229,7 +243,7 @@ def _morpheus_answering(monkeypatch, entries_by_spelling):
         return _answer(*({"about": f"urn:uuid:{spelling}{i}", "rest": {"entry": entry}}
                          for i, entry in enumerate(entries_by_spelling.get(spelling, []))))
 
-    monkeypatch.setattr(process_morpheus_perseids_api.requests, "post",
+    monkeypatch.setattr(requests, "post",
                         lambda url, params, json, timeout: _Response(201, [answer_to(spelling) for spelling in json]))
 
 
