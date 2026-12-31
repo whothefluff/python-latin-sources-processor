@@ -389,6 +389,9 @@ The script performs the following key functions:
     to determine if the word is a common noun (0), a proper noun (1), or could be either (2),
     based on both its dictionary form and its context in the text.
     Morpheus never sees a word in a code-switch, which has no state.
+    The queries come after the configuration's checks,
+    except the checks of the Roman days and of the words printed short.
+    A problem in an earlier check fails the work with no query.
     An abbreviation gets the state of its expansion, which is written by hand:
     1 where it starts with a capital (`S.` for Spurius) and 0 where it starts with a small letter (`S.` for salutem),
     and none before the expansion is written, when the work's one error is the missing expansion.

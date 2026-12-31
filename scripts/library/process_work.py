@@ -440,6 +440,12 @@ class _CharacterMasks(NamedTuple):
     box: int
 
 
+class _WordInContext(NamedTuple):
+    idx: TokenIdx
+    is_capitalization_forgivable: bool
+    follows_a_capitalized_word: bool
+
+
 def _process_text_segments(
         segments: List[str],
         masks_of_the_tokens: List[_CharacterMasks],
@@ -451,7 +457,7 @@ def _process_text_segments(
         is_capitalization_forgivable: bool,
         starts_new_sentence: bool,
         work_contents_data: List,
-        inherent_states_map: Dict[str, ProperNounState | None],
+        words_in_context: List[_WordInContext],
         work: WorkConfiguration,
         idxs_of_the_numerals: Set[int],
         idxs_of_the_abbreviations: Set[int],
@@ -495,10 +501,6 @@ def _process_text_segments(
             else TokenType.NUMERAL if fragment_index in idxs_of_the_numerals \
             else TokenType.ABBREVIATION if fragment_index in idxs_of_the_abbreviations \
             else type_of_a_token_that_is_neither_a_numeral_nor_an_abbreviation(segment)
-        # An abbreviation's state is its expansion's, and a numeral's is 0, whatever Morpheus answers for the letters
-        inherent_state, context_dependent_state = determine_proper_noun_state(
-            segment, is_capitalization_forgivable, prev_word_was_capitalized, work.letter_convention
-        ) if t_type == TokenType.WORD else (None, None)
         if (masks.overline or masks.box) and t_type != TokenType.NUMERAL:
             rendition = 'overline' if masks.overline else 'box'
             raise ValueError(f"{work.edition_urn}: the {rendition} rendition at {source_ref} covers '{segment}' (idx "
@@ -506,32 +508,26 @@ def _process_text_segments(
                              f"or a box.")
         expansion = work.expansions.get(fragment_index) if t_type <= 3 else None
 
-        if t_type == TokenType.ABBREVIATION:
-            context_dependent_state = None if expansion is None \
-                else _proper_noun_state_by_the_expansion_s_first_letter(expansion)
+        state_without_morpheus = None
+        # An abbreviation's state is its expansion's, and a numeral's is 0, whatever Morpheus answers for the letters
+        if t_type == TokenType.ABBREVIATION and expansion is not None:
+            state_without_morpheus = _proper_noun_state_by_the_expansion_s_first_letter(expansion)
         elif t_type == TokenType.NUMERAL:
-            context_dependent_state = ProperNounState.NO
-
-        if fragment_index in work.proper_noun_overrides:
-            _, context_dependent_state = work.proper_noun_overrides[fragment_index]
+            state_without_morpheus = ProperNounState.NO
 
         current_word_idx = None
         if t_type <= 3:
             current_word_idx = word_idx
             word_idx += 1
 
-        # A word printed short has its whole word as its expansion, and so no enclitic of its own
-        enclitic = None
-        if t_type == TokenType.WORD and expansion is None:
-            enclitic = find_enclitic(segment, work.letter_convention)
-
         work_contents_data.append([
-            work_id, fragment_index, segment, source_ref, context_dependent_state,
-            int(t_type), sentence_idx, current_word_idx, enclitic, expansion, *masks,
+            work_id, fragment_index, segment, source_ref, state_without_morpheus,
+            int(t_type), sentence_idx, current_word_idx, None, expansion, *masks,
         ])
 
         if t_type == TokenType.WORD:
-            inherent_states_map[segment.lower()] = inherent_state
+            words_in_context.append(
+                _WordInContext(fragment_index, is_capitalization_forgivable, prev_word_was_capitalized))
         is_a_period_that_ends_no_sentence = fragment_index - 1 in idxs_of_the_abbreviations \
             or fragment_index - 1 in idxs_of_the_numerals_whose_period_ends_no_sentence
         if t_type <= 3:
@@ -546,7 +542,6 @@ def _process_text_segments(
             if segment in SENTENCE_TERMINATORS:
                 starts_new_sentence = True
 
-        logging.info("Segment: %s, %s, ProperNounState: %s", fragment_index, segment, context_dependent_state)
         fragment_index += 1
 
     return fragment_index, sentence_idx, word_idx, is_capitalization_forgivable, starts_new_sentence
@@ -926,6 +921,7 @@ class _Numbering:
     rows_named_by_title: Dict[int, list] = field(default_factory=dict)
     lengths_of_numerals_by_idx_of_the_word_that_each_starts: Dict[int, int] = field(default_factory=dict)
     enclosing_textpart_ids: List[str] = field(default_factory=list)
+    words_in_context: List[_WordInContext] = field(default_factory=list)
     inherent_states: Dict[str, ProperNounState | None] = field(default_factory=dict)
     next_index: int = 0
     sentence_idx: int = _SENTENCE_IDX_BEFORE_THE_FIRST_SENTENCE
@@ -1244,7 +1240,7 @@ class _Numbering:
             True,  # capitalization is forgivable at the start of a block
             starts_new_sentence,
             self.contents,
-            self.inherent_states,
+            self.words_in_context,
             self.work,
             {first + position for position in positions_of_the_numerals},
             {first + position for position in positions_of_the_abbreviations},
@@ -1564,6 +1560,22 @@ class _Numbering:
             self.contents[idx][2] = character
             for row, position in self.places_in_names_by_mark[idx]:
                 row[4] = row[4][:position] + character + row[4][position + 1:]
+
+    def add_proper_noun_states_and_enclitics(self):
+        """Adds each word's state and enclitic by Morpheus's answers, with the configuration's states on top"""
+        convention = self.work.letter_convention
+        for idx, is_capitalization_forgivable, follows_a_capitalized_word in self.words_in_context:
+            row = self.contents[idx]
+            spelling, expansion = row[2], row[9]
+            self.inherent_states[spelling.lower()], row[4] = determine_proper_noun_state(
+                spelling, is_capitalization_forgivable, follows_a_capitalized_word, convention)
+            # A word printed short has its whole word as its expansion, and so no enclitic of its own
+            if expansion is None:
+                row[8] = find_enclitic(spelling, convention)
+        for idx, (_, state) in self.work.proper_noun_overrides.items():
+            self.contents[idx][4] = state
+        for row in self.contents:
+            logging.info("Segment: %s, %s, ProperNounState: %s", row[1], row[2], row[4])
 
     def add_roman_days(self):
         """Adds the rows of the Roman days in the work's tokens, and the configuration's problems with them. Raises on a
@@ -2011,6 +2023,7 @@ def process_verse(xml_string, output_dir, work: WorkConfiguration):
     problems.extend(_problems_of_notes_checked_against_the_page(parts, work))
     # An unsettled token class can make a correct <date> look like an error in the edition
     _raise_for_problems(problems)
+    numbering.add_proper_noun_states_and_enclitics()
     numbering.add_roman_days()
     problems.extend(
         f"{work.edition_urn}: the configuration's is_a_day_by_idx_of_the_token_that_could_be_an_ordinal has idx {idx}, "
