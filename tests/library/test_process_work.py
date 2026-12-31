@@ -359,6 +359,15 @@ def test_macronizer_results_that_dont_match_the_text_raise_and_write_nothing(mon
     assert list(tmp_path.iterdir()) == []
 
 
+def test_a_problem_of_the_configuration_stops_the_work_before_any_request_to_morpheus(monkeypatch, tmp_path):
+    asked = _morpheus(monkeypatch, _CARMEN_ANALYSES)
+
+    with pytest.raises(ValueError, match="proper_noun_overrides has idx 0"):
+        process_work.process_verse(_CARMEN, tmp_path, _CARMEN_WORK._replace(
+            proper_noun_overrides={0: ("Fictor", ProperNounState.YES)}))
+    assert asked == []
+
+
 _CARMEN_WITH_GAPS = _CARMEN.replace('<l n="2">Est levis, levis.</l>', '<l n="2"><gap reason="lost"/></l>\n'
                                     '    <l n="3">Est levis, levis.</l>').replace(
     '<l n="3">iacere et iacere iam.</l>', '<l n="4">iacere et iacere iam.</l>\n    <l n="5"><gap reason="lost"/></l>')
