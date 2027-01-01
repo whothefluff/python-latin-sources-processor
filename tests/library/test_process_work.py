@@ -5213,10 +5213,13 @@ def _numbered(*rows):
       "For rows, column 'cnt' in group (workId=w, parent=nan) does not contain sequential integers starting from 0."]),
     (_numbered(("p1", 0), ("p1", None), ("p2", 1), ("p2", 0)),
      ["For rows, column 'cnt' in group (workId=w, parent=p1) contains duplicate values."]),
+    (_numbered(("p1", 0), ("p1", 1), ("p1", None)).astype({"cnt": "Int64"}),
+     ["For rows, column 'cnt' in group (workId=w, parent=p1) contains duplicate values."]),
     (_numbered(("p1", "0"), ("p1", "x"), ("p2", "1"), ("p2", "0")),
      ["For rows, column 'cnt' in group (workId=w, parent=p1) does not contain sequential integers starting from 0."]),
     (_numbered(), []),
-], ids=["three groups out of sequence around a right one", "a missing number", "a letter for a number", "no rows"])
+], ids=["three groups out of sequence around a right one", "a missing number",
+        "a missing number after the others, in a nullable column", "a letter for a number", "no rows"])
 def test_each_group_out_of_sequence_has_its_error_in_the_groups_order(numbered, errors):
     found = []
 

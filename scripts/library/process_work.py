@@ -2285,11 +2285,10 @@ def validate_csv_files(xml_string, output_dir, work: WorkConfiguration):
     check_no_two_language_rows_overlap(errors, work_content_supplementary_df)
     check_contents_not_empty_when_supp_not_empty(errors, work_contents_df, work_content_supplementary_df)
     check_subdivisions_not_empty_when_contents_not_empty(errors, work_content_subdivisions_df, work_contents_df)
-    validate_gap_tags(errors, xml_string, work_content_subdivisions_df.to_dict('records'),
-                      work_contents_df.to_dict('records'),
-                      work_content_supplementary_df.to_dict('records'))
-    validate_blocks(errors, xml_string, work_content_subdivisions_df.to_dict('records'),
-                    work_contents_df.to_dict('records'), work)
+    subdivisions = work_content_subdivisions_df.to_dict('records')
+    contents = work_contents_df.to_dict('records')
+    validate_gap_tags(errors, xml_string, subdivisions, contents, work_content_supplementary_df.to_dict('records'))
+    validate_blocks(errors, xml_string, subdivisions, contents, work)
     check_title_names_against_their_tokens(errors, work_content_subdivisions_df, work_contents_df,
                                            work_content_supplementary_df)
     check_verse_and_paragraph_names_against_the_number_and_the_lost_passages_of_their_tokens(
@@ -2324,7 +2323,8 @@ def check_seq_unique_ints_from_0(errors, df, f_name, column_name, group_columns=
         return is_sequential and is_unique
 
     if group_columns:
-        grouped = df.groupby(group_columns, dropna=False)
+        grouped = _rows_of_the_groups_that_look_out_of_sequence(df, column_name, group_columns).groupby(
+            group_columns, dropna=False)
         for name, group in grouped:
             sorted_values = group[column_name].sort_values().reset_index(drop=True)
             if not check_sequence_and_uniqueness(sorted_values):
@@ -2340,6 +2340,14 @@ def check_seq_unique_ints_from_0(errors, df, f_name, column_name, group_columns=
                 errors.append(f"Column '{column_name}' contains duplicate values.")
             else:
                 errors.append(f"Column '{column_name}' does not contain sequential integers starting from 0.")
+
+
+def _rows_of_the_groups_that_look_out_of_sequence(df, column_name, group_columns):
+    """A group with its rows in another order looks out of sequence too, and so does every group of a text column"""
+    groups = df.groupby(group_columns, dropna=False)
+    group_numbers = groups.ngroup()
+    is_missing_or_out_of_sequence = (df[column_name] != groups.cumcount()).fillna(True)
+    return df[group_numbers.isin(group_numbers[is_missing_or_out_of_sequence])]
 
 
 SUBDIVISION_TYPES_WITH_EDITION_LABELS = ('BOOK', 'POEM', 'PROL', 'EPIL', 'CHAP', 'SECT', 'ACT', 'SCEN', 'LETT',
@@ -2540,19 +2548,30 @@ def check_to_index_always_gt_from_index_in_supp(errors, work_content_supplementa
                           f'which is less than fromIndex {from_index}.')
 
 
-def check_children_within_parent_range(errors, work_content_subdivisions_df):
-    for _, parent_row in work_content_subdivisions_df.iterrows():
-        parent_node = parent_row['node']
-        parent_from = parent_row['fromIndex']
-        parent_to = parent_row['toIndex']
+class _SubdivisionOverTokens(NamedTuple):
+    node: str
+    from_index: int
+    to_index: int
 
-        child_rows = work_content_subdivisions_df[work_content_subdivisions_df['parent'] == parent_node]
-        for _, child_row in child_rows.iterrows():
-            child_from = child_row['fromIndex']
-            child_to = child_row['toIndex']
-            if not (parent_from <= child_from <= parent_to and parent_from <= child_to <= parent_to):
-                errors.append(f'Child node {child_row["node"]} indices [{child_from}, {child_to}] are out of range '
-                              f'of parent node {parent_node} indices [{parent_from}, {parent_to}].')
+
+def _subdivisions_over_tokens(work_content_subdivisions_df) -> List[_SubdivisionOverTokens]:
+    return [_SubdivisionOverTokens(node, from_index, to_index) for node, from_index, to_index in zip(
+        work_content_subdivisions_df['node'], work_content_subdivisions_df['fromIndex'],
+        work_content_subdivisions_df['toIndex'])]
+
+
+def check_children_within_parent_range(errors, work_content_subdivisions_df):
+    with_a_parent = work_content_subdivisions_df[work_content_subdivisions_df['parent'].notna()]
+    children_by_parent_node: Dict[str, List[_SubdivisionOverTokens]] = defaultdict(list)
+    for parent_node, child in zip(with_a_parent['parent'], _subdivisions_over_tokens(with_a_parent)):
+        children_by_parent_node[parent_node].append(child)
+
+    for parent in _subdivisions_over_tokens(work_content_subdivisions_df):
+        for child in children_by_parent_node[parent.node]:
+            if not (parent.from_index <= child.from_index <= parent.to_index
+                    and parent.from_index <= child.to_index <= parent.to_index):
+                errors.append(f'Child node {child.node} indices [{child.from_index}, {child.to_index}] are out of '
+                              f'range of parent node {parent.node} indices [{parent.from_index}, {parent.to_index}].')
 
 
 def check_consecutive_integers_by_typ_in_sub(errors, work_content_subdivisions_df):
@@ -3391,12 +3410,12 @@ def check_macronization_coverage(errors, work_contents_df, work_macronizations_d
         & (work_contents_df['word'].shift(1) == '-') & is_word.shift(2, fill_value=False) \
         & work_contents_df['expansion'].shift(2).notna()
 
-    for _, row in work_contents_df[is_word | is_the_rest_of_a_divided_word].iterrows():
-        word = row['word']
-        idx = row['idx']
-        proper_noun_state = None if pd.isna(row['properNounState']) else int(row['properNounState'])
+    words = work_contents_df[is_word | is_the_rest_of_a_divided_word]
+    for idx, word, token_type, state in zip(words['idx'], words['word'], words['tokenType'],
+                                            words['properNounState']):
+        proper_noun_state = None if pd.isna(state) else int(state)
 
-        is_in_stable_table = lookup_key(word, row['tokenType'], proper_noun_state, stable_word_forms) is not None
+        is_in_stable_table = lookup_key(word, token_type, proper_noun_state, stable_word_forms) is not None
         is_in_work_specific_table = idx in work_specific_indices
 
         if not is_in_stable_table and not is_in_work_specific_table:
@@ -3453,6 +3472,19 @@ def check_expansion_completeness(errors, work_contents_df):
         )
 
 
+class _SpellingsByMorpheus(NamedTuple):
+    spellings: Set[str]
+    has_the_other_letter_of_a_pair_told_apart: bool
+
+
+def _spellings_by_morpheus(word: str, enclitic: str | None, convention: LetterConvention) -> _SpellingsByMorpheus:
+    surfaces = morpheus_surfaces(word, convention)
+    hosts = [word] if enclitic is None else [word, word[:-len(enclitic)]]
+    return _SpellingsByMorpheus(
+        token_spellings_of(word, enclitic, surfaces, convention),
+        any(differs_in_told_apart_letters(host, surface, convention) for host in hosts for surface in surfaces))
+
+
 def check_letters_against_morpheus(errors, work_contents_df, convention: LetterConvention):
     """Checks that every word has Morpheus's letter where the edition prints one letter for two.
     Logs for review the words that Morpheus also spells with the other letter of a pair that the edition tells apart,
@@ -3460,19 +3492,22 @@ def check_letters_against_morpheus(errors, work_contents_df, convention: LetterC
     A word with a letter that the source didn't print, such as jam, is a new query to Morpheus."""
     words = work_contents_df[work_contents_df['tokenType'] == int(TokenType.WORD)]
     _ask_morpheus_at_once_for_the_readings_of(words['word'])
+    words_and_enclitics: List[Tuple[str, str | None]] = [
+        (word, enclitic if isinstance(enclitic, str) else None)
+        for word, enclitic in zip(words['word'], words['enclitic'])]
+    spellings_by_word_and_enclitic = {
+        (word, enclitic): _spellings_by_morpheus(word, enclitic, convention)
+        for word, enclitic in dict.fromkeys(words_and_enclitics)}
     not_respelled, told_apart, unresolved = [], [], []
-    for _, row in words.iterrows():
-        word = row['word']
-        enclitic: str | None = row['enclitic'] if isinstance(row['enclitic'], str) else None
-        surfaces = morpheus_surfaces(word, convention)
-        spellings = token_spellings_of(word, enclitic, surfaces, convention)
+    for idx, (word, enclitic) in zip(words['idx'], words_and_enclitics):
+        by_morpheus = spellings_by_word_and_enclitic[word, enclitic]
+        spellings = by_morpheus.spellings
         if len(spellings) == 1 and word not in spellings:
-            not_respelled.append(f"'{word}' (idx {row['idx']}) as '{next(iter(spellings))}'")
+            not_respelled.append(f"'{word}' (idx {idx}) as '{next(iter(spellings))}'")
         elif len(spellings) != 1:
-            unresolved.append(f"'{word}' (idx {row['idx']})" + (f" as {sorted(spellings)}" if spellings else ""))
-        hosts = [word] if enclitic is None else [word, word[:-len(enclitic)]]
-        if any(differs_in_told_apart_letters(host, surface, convention) for host in hosts for surface in surfaces):
-            told_apart.append(f"'{word}' (idx {row['idx']})")
+            unresolved.append(f"'{word}' (idx {idx})" + (f" as {sorted(spellings)}" if spellings else ""))
+        if by_morpheus.has_the_other_letter_of_a_pair_told_apart:
+            told_apart.append(f"'{word}' (idx {idx})")
 
     if not_respelled:
         errors.append(f"Found {len(not_respelled)} words that Morpheus spells with other letters where the edition "
