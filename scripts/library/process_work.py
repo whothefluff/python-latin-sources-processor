@@ -2579,28 +2579,6 @@ def check_children_within_parent_range(errors, work_content_subdivisions_df):
                               f'range of parent node {parent.node} indices [{parent.from_index}, {parent.to_index}].')
 
 
-def check_consecutive_integers_by_typ_in_sub(errors, work_content_subdivisions_df):
-    work_content_subdivisions_df['cnt'] = pd.to_numeric(work_content_subdivisions_df['cnt'], errors='coerce')
-    grouped = work_content_subdivisions_df.groupby(['parent', 'typ'])
-    for (parent, typ), group in grouped:
-        sorted_group = group.sort_values(by='cnt').reset_index(drop=True)
-        expected_seq = pd.Series(range(1, len(group) + 1))
-        if not pd.Series((sorted_group['cnt'].reset_index(drop=True) == expected_seq)).all():
-            errors.append(
-                f'Nodes under parent {parent} with type {typ} do not have consecutive integers starting from 1.')
-
-
-def check_consecutive_integers_by_typ_in_supp(errors, work_content_supplementary_df):
-    grouped = work_content_supplementary_df.groupby(['workId', 'typ'])
-    for (work_id, typ), group in grouped:
-        sorted_group = group.sort_values(by='cnt').reset_index(drop=True)
-        expected_cnt = pd.Series(range(1, len(group) + 1))
-        if not pd.Series((sorted_group['cnt'].reset_index(drop=True) == expected_cnt)).all():
-            errors.append(
-                f'Supplementary entries for workId {work_id} with type {typ} do '
-                f'not have consecutive integers starting from 1.')
-
-
 _TEI = '{' + TEI_NAMESPACE + '}'
 _XML_LANG = '{http://www.w3.org/XML/1998/namespace}lang'
 _TAGS_LEFT_OUT_OF_THE_TEXT = (f'{_TEI}note', f'{_TEI}expan', f'{_TEI}bibl')
