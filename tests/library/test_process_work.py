@@ -489,6 +489,19 @@ def test_a_poem_ends_at_the_last_token_of_its_last_verse(monkeypatch, tmp_path):
     assert _rows(tmp_path / "work_content_supplementary.csv", "workId") == [("EDIT", 0, 10, 14, "deletion")]
 
 
+@pytest.mark.parametrize("column", ["fromIndex", "toIndex"])
+@pytest.mark.parametrize("index", ["", "14.5", "14.0", "1.4e1", "x"],
+                         ids=["missing", "a fraction", "a whole decimal", "scientific notation", "a letter"])
+def test_validation_refuses_a_supplementary_index_that_is_no_integer(monkeypatch, tmp_path, column, index):
+    _process_carmen(monkeypatch, tmp_path, xml=_CARMEN_WITH_A_DELETION)
+    path = tmp_path / "work_content_supplementary.csv"
+    pd.read_csv(path).assign(**{column: index}).to_csv(path, index=False)
+
+    with pytest.raises(ValueError, match="^" + re.escape(
+            f"work_content_supplementary.csv has a {column} that is missing or no integer.") + "$"):
+        process_work.validate_csv_files(_CARMEN_WITH_A_DELETION, tmp_path, _CARMEN_WORK)
+
+
 _STRUCTURES = """<TEI xmlns="http://www.tei-c.org/ns/1.0">
   <teiHeader><fileDesc><titleStmt><title xml:lang="lat">Carmen</title><author>Fictor</author></titleStmt></fileDesc>
   </teiHeader>

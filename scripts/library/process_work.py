@@ -2273,6 +2273,7 @@ def validate_csv_files(xml_string, output_dir, work: WorkConfiguration):
     unambiguous_macronizations_df = read_csv_with_only_empty_fields_as_missing(
         os.path.join(output_dir, 'unambiguous_macronizations.csv'))
 
+    _raise_for_a_supplementary_index_that_is_no_integer(work_content_supplementary_df)
     check_seq_unique_ints_from_0(errors, author_abbreviations_df, 'author abbreviations', 'id', ['authorId'])
     check_subdivision_numbers(errors, work_content_subdivisions_df)
     check_subdivisions_without_a_parent_are_of_one_type(errors, work_content_subdivisions_df)
@@ -2305,6 +2306,12 @@ def validate_csv_files(xml_string, output_dir, work: WorkConfiguration):
         raise ValueError("Validation errors found:\n" + "\n".join(f"    {error}" for error in errors))
     else:
         logging.info("All validations passed successfully.")
+
+
+def _raise_for_a_supplementary_index_that_is_no_integer(work_content_supplementary_df):
+    for column in ('fromIndex', 'toIndex'):
+        if not all(isinstance(index, int) for index in work_content_supplementary_df[column]):
+            raise ValueError(f'work_content_supplementary.csv has a {column} that is missing or no integer.')
 
 
 def check_seq_unique_ints_from_0(errors, df, f_name, column_name, group_columns=None):
