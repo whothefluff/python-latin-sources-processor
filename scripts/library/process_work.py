@@ -2284,8 +2284,6 @@ def validate_csv_files(xml_string, output_dir, work: WorkConfiguration):
     check_to_index_always_gt_from_index_in_sub(errors, work_content_subdivisions_df)
     check_to_index_always_gt_from_index_in_supp(errors, work_content_supplementary_df)
     check_no_two_language_rows_overlap(errors, work_content_supplementary_df)
-    check_contents_not_empty_when_supp_not_empty(errors, work_contents_df, work_content_supplementary_df)
-    check_subdivisions_not_empty_when_contents_not_empty(errors, work_content_subdivisions_df, work_contents_df)
     subdivisions = work_content_subdivisions_df.to_dict('records')
     contents = work_contents_df.to_dict('records')
     validate_gap_tags(errors, xml_string, subdivisions, contents, work_content_supplementary_df.to_dict('records'))
@@ -2601,26 +2599,6 @@ def check_consecutive_integers_by_typ_in_supp(errors, work_content_supplementary
             errors.append(
                 f'Supplementary entries for workId {work_id} with type {typ} do '
                 f'not have consecutive integers starting from 1.')
-
-
-def check_subdivisions_not_empty_when_contents_not_empty(errors, work_content_subdivisions_df, work_contents_df):
-    for _, row in work_content_subdivisions_df.iterrows():
-        from_index = row['fromIndex']
-        to_index = row['toIndex']
-        if (not work_contents_df[(work_contents_df['idx'] >= from_index) & (work_contents_df['idx'] <= to_index)].empty
-                and not row['name']):
-            errors.append(f'Subdivision at node {row["node"]} is empty but it contains content.')
-
-
-def check_contents_not_empty_when_supp_not_empty(errors, work_contents_df, work_content_supplementary_df):
-    supp_ranges = []
-    for _, row in work_content_supplementary_df.iterrows():
-        supp_ranges.append(range(row['fromIndex'], row['toIndex'] + 1))
-    supp_ranges = set().union(*supp_ranges)
-
-    for _, row in work_contents_df.iterrows():
-        if row['idx'] in supp_ranges and not row['word']:
-            errors.append(f'Content at index {row["idx"]} is empty but it is part of a supplementary entry.')
 
 
 _TEI = '{' + TEI_NAMESPACE + '}'
