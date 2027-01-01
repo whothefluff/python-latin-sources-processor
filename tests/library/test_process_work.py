@@ -5201,6 +5201,111 @@ def test_subdivisions_are_counted_among_their_siblings_of_the_same_type(subdivis
     assert found == errors
 
 
+def _numbered(*rows):
+    """Returns rows of one work, each given as (parent, cnt)"""
+    return pd.DataFrame([("w", *row) for row in rows], columns=["workId", "parent", "cnt"])
+
+
+@pytest.mark.parametrize("numbered, errors", [
+    (_numbered(("p3", 0), ("p2", 2), ("p1", 1), ("p3", 1), (None, 3), ("p2", 0), ("p1", 1)),
+     ["For rows, column 'cnt' in group (workId=w, parent=p1) contains duplicate values.",
+      "For rows, column 'cnt' in group (workId=w, parent=p2) does not contain sequential integers starting from 0.",
+      "For rows, column 'cnt' in group (workId=w, parent=nan) does not contain sequential integers starting from 0."]),
+    (_numbered(("p1", 0), ("p1", None), ("p2", 1), ("p2", 0)),
+     ["For rows, column 'cnt' in group (workId=w, parent=p1) contains duplicate values."]),
+    (_numbered(("p1", "0"), ("p1", "x"), ("p2", "1"), ("p2", "0")),
+     ["For rows, column 'cnt' in group (workId=w, parent=p1) does not contain sequential integers starting from 0."]),
+    (_numbered(), []),
+], ids=["three groups out of sequence around a right one", "a missing number", "a letter for a number", "no rows"])
+def test_each_group_out_of_sequence_has_its_error_in_the_groups_order(numbered, errors):
+    found = []
+
+    process_work.check_seq_unique_ints_from_0(found, numbered, "rows", "cnt", ["workId", "parent"])
+
+    assert found == errors
+
+
+def _tokens_of_sentences(*rows):
+    """Returns the tokens of one work, each given as (sentenceIdx, wordIdx, tokenType)"""
+    return pd.DataFrame([("w", *row) for row in rows], columns=["workId", "sentenceIdx", "wordIdx", "tokenType"])
+
+
+@pytest.mark.parametrize("tokens, errors", [
+    (_tokens_of_sentences((0, 0, 1), (0, 1, 1), (0, None, 4), (1, 0, 1), (1, 2, 1), (2, 1, 3)),
+     ["For word indices, column 'wordIdx' in group (workId=w, sentenceIdx=1) does not contain sequential integers "
+      "starting from 0.",
+      "For word indices, column 'wordIdx' in group (workId=w, sentenceIdx=2) does not contain sequential integers "
+      "starting from 0."]),
+    (_tokens_of_sentences((0, 0, 1), (2, 0, 1)),
+     ["For sentence indices, column 'sentenceIdx' in group (workId=w) does not contain sequential integers starting "
+      "from 0."]),
+], ids=["two sentences whose words skip a number", "sentences that skip a number"])
+def test_words_are_counted_in_their_sentence_and_sentences_in_their_work(tokens, errors):
+    found = []
+
+    process_work.check_sentence_and_word_idx(found, tokens)
+
+    assert found == errors
+
+
+def _subdivisions_over_tokens(*rows):
+    """Returns subdivisions, each given as (node, parent, fromIndex, toIndex)"""
+    return pd.DataFrame(rows, columns=["node", "parent", "fromIndex", "toIndex"])
+
+
+@pytest.mark.parametrize("subdivisions, errors", [
+    (_subdivisions_over_tokens(("v1", "p", 0, 4), ("v2", "p", 5, 9), ("p", "b", 0, 9), ("b", None, 0, 9)), []),
+    (_subdivisions_over_tokens(("v1", "p1", 0, 5), ("v2", "p2", 4, 9), ("p2", "b", 5, 10), ("p1", "b", 0, 4),
+                               ("b", None, 0, 9), ("v3", "p1", 9, 9)),
+     ["Child node v2 indices [4, 9] are out of range of parent node p2 indices [5, 10].",
+      "Child node v1 indices [0, 5] are out of range of parent node p1 indices [0, 4].",
+      "Child node v3 indices [9, 9] are out of range of parent node p1 indices [0, 4].",
+      "Child node p2 indices [5, 10] are out of range of parent node b indices [0, 9]."]),
+    (_subdivisions_over_tokens((None, "b", 3, 4), ("b", None, 0, 9)), []),
+], ids=["each inside its parent", "a start before the parent's, and three ends after it",
+        "a subdivision without a node, and one without a parent"])
+def test_a_subdivision_outside_its_parent_has_its_error_in_the_parents_order(subdivisions, errors):
+    found = []
+
+    process_work.check_children_within_parent_range(found, subdivisions)
+
+    assert found == errors
+
+
+def test_validation_refuses_a_verse_that_ends_after_its_poem(carmen):
+    path = carmen / "work_content_subdivisions.csv"
+    subdivisions = pd.read_csv(path, dtype={"editionLabel": str})
+    subdivisions.loc[subdivisions["typ"] == "POEM", "toIndex"] = 13
+    subdivisions.to_csv(path, index=False)
+
+    with pytest.raises(ValueError, match="^" + re.escape(
+            "Validation errors found:\n    Child node 40c92b81-83b4-55d2-8a1d-89047373cbfd indices [10, 14] are out of "
+            "range of parent node 89154572-d19f-5af8-81bb-948d2d7de0bb indices [0, 13].") + "$"):
+        process_work.validate_csv_files(_CARMEN, carmen, _CARMEN_WORK)
+
+
+def test_each_word_with_other_letters_than_morpheus_s_has_its_error_or_its_warning(monkeypatch, caplog):
+    _morpheus(monkeypatch, {"iam": ["jam"], "iamque": ["jam"], "voluit": ["voluit", "volvit"],
+                            "voluitque": ["voluit", "volvit"], "maior": ["maior", "major"]})
+    words = [("iam", None), ("voluit", None), ("Fictor", None), ("iamque", "que"), ("maior", None), ("iam", None),
+             ("iamque", None), ("voluitque", "que")]
+    contents = pd.DataFrame([(idx, word, enclitic, int(TokenType.WORD))
+                             for idx, (word, enclitic) in enumerate(words)] + [(8, "iam", None, int(TokenType.OTHER))],
+                            columns=["idx", "word", "enclitic", "tokenType"])
+    found = []
+
+    process_work.check_letters_against_morpheus(found, contents, _CARMEN_LETTERS)
+
+    assert found == ["Found 3 words that Morpheus spells with other letters where the edition prints one for two. "
+                     "Examples: 'iam' (idx 0) as 'jam', 'iamque' (idx 3) as 'jamque', 'iam' (idx 5) as 'jam'"]
+    assert [message for message in caplog.messages if message.startswith("Found")] == [
+        "Found 2 words that Morpheus also spells with the other letter of a pair the edition tells apart, which is "
+        "expected where the edition printed that letter: 'voluit' (idx 1), 'voluitque' (idx 7)",
+        "Found 3 words that keep the edition's letters because no analysis spells them with their other letters, or "
+        "analyses spell them in more than one way: 'Fictor' (idx 2), 'maior' (idx 4) as ['maior', 'major'], "
+        "'iamque' (idx 6)"]
+
+
 def _labelled_subdivisions(*rows):
     """Returns the subdivisions of one work, each given as (node, typ, editionLabel, parent)"""
     return pd.DataFrame([("w", *row) for row in rows], columns=["workId", "node", "typ", "editionLabel", "parent"])
