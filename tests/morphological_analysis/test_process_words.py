@@ -430,7 +430,7 @@ def test_a_word_of_the_text_that_is_no_number_word_stops_the_run_of_a_later_nume
 
 
 def test_a_word_of_a_numeral_that_morpheus_doesnt_know_is_written_as_unknown(outputs_of_a_first_run, tmp_path):
-    _library_with_a_numeral(tmp_path, ["ducenta", "et", "decima"], "ducenta octō")
+    _library_with_a_numeral(tmp_path, ["ducenta", "et", "decima"], "ducenta octo")
 
     process_morpheus_perseids_api.analyze(str(tmp_path))
 
