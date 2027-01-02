@@ -889,11 +889,11 @@ def test_a_numeral_by_its_spelling_or_by_the_edition_s_tag_is_one_wherever_its_b
 
     process_work.process_verse(numeri, tmp_path, _COMMENTARIUS_WORK._replace(
         period_ends_the_sentence_by_idx_of_the_numeral_before_it={7: True},
-        expansions={3: 'sex', 5: 'duodecim', 7: 'octō'}))
+        expansions={3: 'sex', 5: 'duodecim', 7: 'octo'}))
 
     assert _words_types_states_and_expansions(tmp_path) == [
         ("Liber", 1, "2", ""), ("Est", 1, "0", ""), ("", 6, "", ""), ("vi", 3, "0", "sex"), ("et", 1, "0", ""),
-        ("xii", 3, "0", "duodecim"), (",", 4, "", ""), ("IIX", 3, "0", "octō"), (".", 4, "", "")]
+        ("xii", 3, "0", "duodecim"), (",", 4, "", ""), ("IIX", 3, "0", "octo"), (".", 4, "", "")]
 
 
 _NUMERI_AUT_VERBA = re.sub(r'<p>.*</p>', '<p>Milia vi et vi, C quoque et III S, dedit.</p>', _NUMERI)
