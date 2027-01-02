@@ -141,12 +141,13 @@ def test_a_rule_that_drops_a_reading_drops_all_its_spellings(monkeypatch):
 
 
 @pytest.mark.parametrize("stems, spellings", [
-    (["tibi_", "tibi_^"], ["tibī"]), (["tibi_^", "tibi_"], ["tibi", "tibī"]),
-    (["tibi_^", "ti:bi_"], ["ti-bī"]), (["tibi_", "ti:bi_^"], ["ti-bi", "ti-bī"]),
+    (["tibi_", "tibi_^"], ["tibī", "tibi"]), (["tibi_^", "tibi_"], ["tibi", "tibī"]),
+    (["tibi_^", "ti:bi_"], ["ti-bī", "tibi"]), (["tibi_", "ti:bi_^"], ["ti-bi", "ti-bī"]),
+    (["ti:bbi_", "tibi_"], ["ti-bbī"]),
 ], ids=["long first", "common first", "a hyphenated long one after a common one",
-        "a hyphenated common one after a long one"])
-def test_a_reading_with_the_grammar_of_one_before_is_dropped_with_all_its_spellings(stems, spellings):
-    # As Morpheus gives one inflection twice, but for its stem's notation; the hyphenated stem is kept
+        "a hyphenated common one after a long one", "one with other letters"])
+def test_of_two_readings_with_one_grammar_the_dropped_one_leaves_its_vowel_lengths(stems, spellings):
+    # Morpheus gives one inflection twice, with two notations of its stem. The hyphenated one has precedence
     tibi = ("tu", "pronoun", [_inflection("pronoun", stem, None, "pron2", case="dative", gend="masculine",
                                           num="singular", morph="indeclform") for stem in stems])
 

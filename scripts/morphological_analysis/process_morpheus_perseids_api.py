@@ -520,8 +520,9 @@ class MorphologicalAnalyzer:
         # De-duplication and re-indexing
         # The API sometimes returns the same grammatical inflection twice
         # with different stem notation. Collapse those (preferring the
-        # hyphenated stem), give each kept one its spellings, then repack
-        # 'cnt' with no gaps
+        # hyphenated stem), give each kept one its spellings and the other
+        # vowel lengths of the dropped ones, such as the sescentī of sēscentī,
+        # then repack 'cnt' with no gaps
         if not inflections:
             return details, inflections
 
@@ -555,10 +556,11 @@ class MorphologicalAnalyzer:
                     current_stem = infl.get('stem', '') or ''
                     existing_stem = existing_infl.get('stem', '') or ''
                     # Rule: Prefer the stem with a hyphen.
-                    if '-' in current_stem and '-' not in existing_stem:
-                        # Replace the old inflection in-place with this new, preferred one.
-                        # This maintains the original position.
-                        ordered_unique_inflections[existing_index] = infl
+                    kept, dropped = ((infl, existing_infl) if '-' in current_stem and '-' not in existing_stem
+                                     else (existing_infl, infl))
+                    # Whichever is kept, it takes the first one's place
+                    ordered_unique_inflections[existing_index] = MorphologicalAnalyzer._with_the_vowel_lengths_of(
+                        dropped, kept)
 
             # Now that we have the final, de-duplicated list for this item in the correct order, make one
             # inflection per spelling of each (a duplicate that replaced one brings its own), re-index the 'cnt'
@@ -571,6 +573,20 @@ class MorphologicalAnalyzer:
                 final_inflections.append(final_infl)
 
         return details, final_inflections
+
+    @staticmethod
+    def _with_the_vowel_lengths_of(dropped: Dict, kept: Dict) -> Dict:
+        """Returns the kept inflection, with the dropped one's spellings of the same letters in other vowel lengths."""
+        def without_hyphens(spelling: Tuple[str, str | None]) -> str:
+            stem, suffix = spelling
+            return (stem + (suffix or "")).replace("-", "")
+
+        own = {without_hyphens(spelling) for spelling in kept["spellings"]}
+        own_letters = {strip_macrons(spelling) for spelling in own}
+        others = [spelling for spelling in dropped["spellings"]
+                  if without_hyphens(spelling) not in own
+                  and strip_macrons(without_hyphens(spelling)) in own_letters]
+        return {**kept, "spellings": kept["spellings"] + others}
 
     @staticmethod
     def _signature(infl: Dict) -> frozenset:
