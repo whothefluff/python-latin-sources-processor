@@ -351,7 +351,7 @@ In `Kalendis ei denique Martiis`, the row covers `Kalendis` alone and gives 1 Ma
   so without a choice its row has the month 12 and no day.
   A day without its month keeps what every month gives it: a bare `Kalendis` is the 1st.
 * **`isApproximate`:** `True` where `circiter` or `circa` stands inside the day's words or right before them,
-  and `False` otherwise.
+  or where `sub` stands right before them (`sub Kal. Iul.`), and `False` otherwise.
 * **`isAnAlternative`:** `True` where `vel` or `aut` joins the counts of the day's words,
   so the text means one of their rows and not all (`nonum vel octavum Kalendas Iulias`, 23 or 24 June),
   and `False` otherwise.

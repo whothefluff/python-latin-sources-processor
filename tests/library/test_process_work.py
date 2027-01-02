@@ -2438,6 +2438,15 @@ _HOSTS_OF_IDUSQUE_AND_NONISQUE = {word: _entry(host, host) for word, host in (
     ('<p>a. d. vi circiter Idus Maias venit, cum seminatur circa Idus Ianuarias.</p>', _COMMENTARIUS_WORK._replace(
         is_a_numeral_by_idx_of_the_token_that_could_be_a_word={5: True}, expansions={1: 'ante', 3: 'diem'}),
      [_day(1, 8, 0, 'ides', 5, -5, 5, 10, True), _day(14, 15, 0, 'ides', 1, 0, 1, 13, True)]),
+    ('<p>sub Kal. Iul. venit.</p>', _COMMENTARIUS_WORK._replace(expansions={2: 'Kalendās', 4: 'Jūliās'}),
+     [_day(2, 5, 0, 'kalends', 7, 0, 7, 1, is_approximate=True)]),
+    ('<p>Sub Kalendarum diem venit.</p>', _COMMENTARIUS_WORK._replace(
+        idx_of_the_month_by_idx_of_the_day_s_first_token={2: None}),
+     [_day(2, 2, 0, 'kalends', None, 0, None, 1, is_approximate=True)]),
+    ('<p>cohortes xii sub Kalendas Septembres.</p>', _COMMENTARIUS_WORK,
+     [_day(4, 5, 0, 'kalends', 9, 0, 9, 1, is_approximate=True)]),
+    ('<p>sub die XII Kalendarum Augustarum.</p>', _COMMENTARIUS_WORK,
+     [_day(3, 5, 0, 'kalends', 8, -11, 7, 21)]),
     (_EXERCITUS_LUSTRATUS, _EXERCITUS_LUSTRATUS_WORK._replace(
         chosen_days_by_idx_of_the_first_token_of_a_phrase_with_several_results={2: '08-24'}),
      [_day(2, 8, 0, 'kalends', 9, -6, 8, 24), _day(10, 14, 0, 'kalends', 9, -2, 8, 28)]),
@@ -2557,6 +2566,8 @@ _HOSTS_OF_IDUSQUE_AND_NONISQUE = {word: _entry(host, host) for word, host in (
         "prīdiē across two paragraphs", "two words of one ordinal", "the intercalary month, before and in the day",
         "a count with the reference of the day before it", "a time of day in a date, and a movable festival",
         "ante diem and a count with no reference, in words", "circiter inside a day and circa before one",
+        "sub before an abbreviated day", "sub before the Kalends without a month",
+        "a count of cohorts before sub and a day", "sub die before an exact day",
         "a linked count in the Republican calendar", "a linked count in the Julian calendar",
         "a linked count after an undetermined day", "a numeral with the reference of a day without its month",
         "two counts with the reference of one day", "a date over the whole day, and an ordinal of three words",

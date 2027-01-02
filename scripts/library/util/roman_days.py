@@ -363,8 +363,10 @@ def _reading_of_a_day(items: Sequence[_Item], start: int, counts: _Counts | None
         counts is not None and counts.could_belong_to_other_words,
         reference.reference,
         reference_month,
-        any(_word_at(items, position, sentence_idx) in _WORDS_OF_AN_APPROXIMATE_DAY
-            for position in range(start - 1, reference.end)),
+        # Unlike circiter, sub cannot join a count to a day: cohortes xii sub Kalendas.
+        _word_at(items, start - 1, sentence_idx) == 'sub'
+        or any(_word_at(items, position, sentence_idx) in _WORDS_OF_AN_APPROXIMATE_DAY
+               for position in range(start - 1, reference.end)),
         counts is None and reference_month is None and reference.is_a_form_of_the_nones_that_could_be_the_ordinal),
         end)
 
