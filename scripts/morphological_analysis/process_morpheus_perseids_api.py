@@ -22,7 +22,8 @@ from scripts.library.util.proper_noun import ProperNounState
 from scripts.library.util.token_classification import TokenType
 from scripts.library.util.unambiguous_macronizations import lookup_key
 from scripts.morphological_analysis.process_morpheus_perseids_api_aux.overrides import (
-    FORMS, FULL_OVERRIDES, ANALYSIS_ALIASES, IGNORED_DICT_REFS, DICT_REF_REPLACEMENTS, TRUE_ADVERB_FORMS, ReadingRule
+    FORMS, FULL_OVERRIDES, ANALYSIS_ALIASES, IGNORED_DICT_REFS, DICT_REF_REPLACEMENTS,
+    PLACES_BY_MACRONIZATION_WITHOUT_A_READING, TRUE_ADVERB_FORMS, ReadingRule
 )
 
 
@@ -1120,10 +1121,13 @@ class MorphologicalDataValidator:
         ('participle', 'perfect', 'passive'),
     }
 
-    def __init__(self, inflections_file_path: str, details_file_path: str, words_of_numerals: Set[str]):
+    def __init__(self, inflections_file_path: str, details_file_path: str, words_of_numerals: Set[str],
+                 places_of_the_library: Set[str], places_by_macronization_without_a_reading: Dict[str, List[str]]):
         self.file_path = inflections_file_path
         self.details_path = details_file_path
         self.words_of_numerals = words_of_numerals
+        self.places_of_the_library = places_of_the_library
+        self.places_by_macronization_without_a_reading = places_by_macronization_without_a_reading
         self.warning_count = 0
 
     @staticmethod
@@ -1149,6 +1153,8 @@ class MorphologicalDataValidator:
         self._validate_no_duplicate_inflections()
         self._validate_dictionary_ref_consistency()
         self._validate_words_of_numerals()
+        self._validate_macronizations_without_a_reading()
+        self._validate_accepted_macronizations_without_a_reading()
 
         with open(self.file_path, 'r', encoding='utf-8') as f:
             reader = csv.DictReader(f)
@@ -1424,6 +1430,24 @@ class MorphologicalDataValidator:
         for word in sorted((self.words_of_numerals & known_forms) - forms_of_number_words):
             self._log_warning(0, 'word-of-a-numeral', word, "none of its entries is a number word's.")
 
+    def _validate_macronizations_without_a_reading(self):
+        """A word's certain vowels must fit one of its readings, except at the accepted places."""
+        for macronization, places in sorted(self.places_by_macronization_without_a_reading.items()):
+            accepted_places = PLACES_BY_MACRONIZATION_WITHOUT_A_READING.get(macronization, frozenset())
+            refused_places = [place for place in places if place not in accepted_places]
+            if refused_places:
+                self._log_warning(0, 'macronization', macronization, f"its certain vowels rule out every reading: "
+                                                                     f"{_count_and_first_places(refused_places)}.")
+
+    def _validate_accepted_macronizations_without_a_reading(self):
+        """Each accepted place in the library must lack a reading of its macronization."""
+        for macronization, accepted_places in PLACES_BY_MACRONIZATION_WITHOUT_A_READING.items():
+            places = self.places_by_macronization_without_a_reading.get(macronization, [])
+            needless_places = sorted((accepted_places & self.places_of_the_library).difference(places))
+            if needless_places:
+                self._log_warning(0, 'macronization', macronization, f"it's accepted without need: "
+                                                                     f"{', '.join(needless_places)}.")
+
 _LONG_VOWELS = frozenset("āēīōūȳĀĒĪŌŪȲ")
 _VOWELS = _LONG_VOWELS | frozenset("aeiouyAEIOUY")
 
@@ -1441,6 +1465,8 @@ class RuledOutReadings(NamedTuple):
     every_reading: Dict[str, List[str]]
     #: The tokens that rule out a reading, by the reading
     by_reading: Dict[Reading, List[str]]
+    #: The places of the library's words and expansions, with a reading ruled out or without one
+    places: Set[str]
 
 
 def _rules_out(spelling: str, macronized: str, certain_vowels: List[int]) -> bool:
@@ -1450,25 +1476,41 @@ def _rules_out(spelling: str, macronized: str, certain_vowels: List[int]) -> boo
         (spelling[i] in _LONG_VOWELS) != (macronized[i] in _LONG_VOWELS) for i in certain_vowels)
 
 
+def _words_with_their_masks(token: Dict[str, str], state: int | None, unambiguous_macronizations: Dict[str, str],
+                            work_macronizations: Dict[Tuple[str, str], Tuple[str, int]]) -> List[Tuple[str, int]]:
+    """Returns a token's word with its macrons and its mask of uncertain vowels, or each word of its expansion, all of
+    them certain."""
+    if token["expansion"]:
+        words = [(word, 0) for word in token["expansion"].split(" ")]
+    else:
+        key = lookup_key(token["word"], TokenType.WORD, state, unambiguous_macronizations)
+        words = [work_macronizations.get(
+            (token["workId"], token["idx"]),
+            (unambiguous_macronizations[key], 0) if key is not None else (token["word"], -1))]
+    return words
+
+
 def readings_ruled_out_by_certain_vowels(library_dir: Path, details_path: Path,
                                          inflections_path: Path) -> RuledOutReadings:
     """Returns the readings that certain vowels rule out, with the tokens that rule them out, each as its work's name
     and its reference. The tokens are the words and those with an expansion, which is certain, and they get the
-    macronizations and readings that the reader gives them, before any reading is ruled out. A reading's spelling has
-    back an ending that Morpheus leaves out of it, such as an enclitic, and a spelling with more or fewer letters than
-    the token rules nothing out."""
+    macronizations and readings that the reader gives them, before any reading is ruled out: a numeral's words have the
+    readings of number words alone. A reading's spelling has back an ending that Morpheus leaves out of it, such as an
+    enclitic, and a spelling with more or fewer letters than the word rules nothing out."""
     with open(details_path, encoding="utf-8") as f:
-        lemmas_by_item = {(row["form"], row["item"]): (row["dictionaryRef"], row["sublemma"])
-                          for row in csv.DictReader(f)}
+        details_by_item = {(row["form"], row["item"]): row for row in csv.DictReader(f)}
     readings_by_form: Dict[str, List[Reading]] = {}
+    number_word_readings_by_form: Dict[str, List[Reading]] = {}
     with open(inflections_path, encoding="utf-8") as f:
         for row in csv.DictReader(f):
             spelling = row["stem"].replace("-", "") + row["suffix"]
             ending = row["form"][len(spelling):]
-            dictionary_ref, sublemma = lemmas_by_item[(row["form"], row["item"])]
-            readings_by_form.setdefault(row["form"], []).append(
-                Reading(spelling + ending if ending.lower() in MorphologicalAnalyzer.OMITTED_TAILS else spelling,
-                        dictionary_ref, sublemma))
+            details = details_by_item[(row["form"], row["item"])]
+            reading = Reading(spelling + ending if ending.lower() in MorphologicalAnalyzer.OMITTED_TAILS else spelling,
+                              details["dictionaryRef"], details["sublemma"])
+            readings_by_form.setdefault(row["form"], []).append(reading)
+            if details["isNumberWord"] == "True":
+                number_word_readings_by_form.setdefault(row["form"], []).append(reading)
     with open(library_dir / "works.csv", encoding="utf-8") as f:
         work_names = {row["id"]: row["name"] for row in csv.DictReader(f)}
     with open(library_dir / "unambiguous_macronizations.csv", encoding="utf-8") as f:
@@ -1477,34 +1519,32 @@ def readings_ruled_out_by_certain_vowels(library_dir: Path, details_path: Path,
         work_macronizations = {(row["workId"], row["idx"]): (row["macronizedWord"], int(row["uncertaintyBitMask"]))
                                for row in csv.DictReader(f)}
 
-    ruled_out = RuledOutReadings({}, {})
+    ruled_out = RuledOutReadings({}, {}, set())
     with open(library_dir / "work_contents.csv", encoding="utf-8") as f:
         for token in csv.DictReader(f):
-            expansion = token["expansion"]
-            if not expansion and token["tokenType"] != str(TokenType.WORD.value):
+            if not token["expansion"] and token["tokenType"] != str(TokenType.WORD.value):
                 continue
             state = int(token["properNounState"]) if token["properNounState"] else None
-            if expansion:
-                word, macronized, mask = strip_macrons(expansion), expansion, 0
-            else:
-                word = token["word"]
-                key = lookup_key(word, TokenType.WORD, state, unambiguous_macronizations)
-                macronized, mask = work_macronizations.get(
-                    (token["workId"], token["idx"]),
-                    (unambiguous_macronizations[key], 0) if key is not None else (word, -1))
-            # A name's readings are under the capitalized word, other words' under the lowercase one, and a word that
-            # can be either has both
-            forms = {*([word.capitalize()] if state in (ProperNounState.YES, ProperNounState.EITHER) else []),
-                     *([word.lower()] if state != ProperNounState.YES else [])}
-            readings = {reading for form in forms for reading in readings_by_form.get(form, [])}
-            certain_vowels = [i for i, letter in enumerate(macronized) if letter in _VOWELS and (mask >> i) & 1 == 0]
-            ruled_out_readings = {reading for reading in readings
-                                  if _rules_out(reading.spelling, macronized, certain_vowels)}
+            candidates_by_form = (number_word_readings_by_form if token["tokenType"] == str(TokenType.NUMERAL.value)
+                                  else readings_by_form)
             reference = f"{work_names[token['workId']]} {token['sourceReference']}"
-            for reading in ruled_out_readings:
-                ruled_out.by_reading.setdefault(reading, []).append(reference)
-            if readings and ruled_out_readings == readings:
-                ruled_out.every_reading.setdefault(macronized.lower(), []).append(reference)
+            ruled_out.places.add(reference)
+            for macronized, mask in _words_with_their_masks(token, state, unambiguous_macronizations,
+                                                            work_macronizations):
+                word = strip_macrons(macronized)
+                # A name's readings are under the capitalized word, other words' under the lowercase one, and a word
+                # that can be either has both
+                forms = {*([word.capitalize()] if state in (ProperNounState.YES, ProperNounState.EITHER) else []),
+                         *([word.lower()] if state != ProperNounState.YES else [])}
+                readings = {reading for form in forms for reading in candidates_by_form.get(form, [])}
+                certain_vowels = [i for i, letter in enumerate(macronized)
+                                  if letter in _VOWELS and (mask >> i) & 1 == 0]
+                ruled_out_readings = {reading for reading in readings
+                                      if _rules_out(reading.spelling, macronized, certain_vowels)}
+                for reading in ruled_out_readings:
+                    ruled_out.by_reading.setdefault(reading, []).append(reference)
+                if readings and ruled_out_readings == readings:
+                    ruled_out.every_reading.setdefault(macronized.lower(), []).append(reference)
     return ruled_out
 
 
@@ -1515,10 +1555,28 @@ def _name_of(reading: Reading) -> str:
             else f"{reading.spelling} ({reading.dictionary_ref})")
 
 
+def _count_and_first_places(references: List[str]) -> str:
+    """Returns how many tokens the references are of, and the first three of them: 5, such as Carmina 1.1."""
+    return f"{len(references)}, such as {', '.join(list(dict.fromkeys(references))[:3])}"
+
+
 def _log_by_token_count(references_by_key: Dict[str, List[str]]):
     """Logs each key with how many tokens it has, the most first, and the references of the first three."""
     for key, references in sorted(references_by_key.items(), key=lambda item: (-len(item[1]), item[0])):
-        logging.info(f"  {key}: {len(references)}, such as {', '.join(list(dict.fromkeys(references))[:3])}")
+        logging.info(f"  {key}: {_count_and_first_places(references)}")
+
+
+def _readings_ruled_out_in(library_dir: Path, analyzer: MorphologicalAnalyzer) -> RuledOutReadings:
+    """Returns the readings that the library's certain vowels rule out, or none for a library without macronizations."""
+    files = ("works.csv", "unambiguous_macronizations.csv", "work_macronizations.csv")
+    if all((library_dir / name).exists() for name in files):
+        ruled_out = readings_ruled_out_by_certain_vowels(library_dir, Path(analyzer.details_file),
+                                                         Path(analyzer.inflections_file))
+    else:
+        logging.warning(f"The macronizations weren't checked against the readings: {library_dir} has no "
+                        f"{', '.join(files)}")
+        ruled_out = RuledOutReadings({}, {}, set())
+    return ruled_out
 
 
 def analyze(project_root: str):
@@ -1526,31 +1584,22 @@ def analyze(project_root: str):
     validation. Otherwise raises, and the output files stay as they were. Doesn't start while a publication of the
     library didn't finish or left a file it replaced. Then logs the readings that the macronizer's certain vowels rule
     out."""
-    raise_for_publication_leftovers(Path(project_root) / "output" / "library")
+    library_dir = Path(project_root) / "output" / "library"
+    raise_for_publication_leftovers(library_dir)
     output_dir = Path(project_root) / "output" / "morphological_analysis"
     with tempfile.TemporaryDirectory() as working_dir:
         for path in output_dir.glob("*.csv"):
             shutil.copyfile(path, Path(working_dir) / path.name)
         analyzer = MorphologicalAnalyzer(project_root, working_dir)
         analyzer.process_words()
-        MorphologicalDataValidator(analyzer.inflections_file, analyzer.details_file,
-                                   analyzer.words_of_numerals).validate()
+        ruled_out = _readings_ruled_out_in(library_dir, analyzer)
+        MorphologicalDataValidator(analyzer.inflections_file, analyzer.details_file, analyzer.words_of_numerals,
+                                   ruled_out.places, ruled_out.every_reading).validate()
         publish(Path(working_dir), output_dir)
 
-    library_dir = Path(project_root) / "output" / "library"
-    files = ("works.csv", "unambiguous_macronizations.csv", "work_macronizations.csv")
-    if all((library_dir / name).exists() for name in files):
-        ruled_out = readings_ruled_out_by_certain_vowels(library_dir, output_dir / "morphological_details.csv",
-                                                         output_dir / "morphological_detail_inflections.csv")
-        logging.info(f"{sum(map(len, ruled_out.every_reading.values()))} word tokens have certain vowels that rule out "
-                     f"every reading, by their macronization")
-        _log_by_token_count(ruled_out.every_reading)
-        logging.info(f"{len(ruled_out.by_reading)} readings are ruled out by the certain vowels of some tokens, by "
-                     f"their spelling and lemma")
-        _log_by_token_count({_name_of(reading): references for reading, references in ruled_out.by_reading.items()})
-    else:
-        logging.warning(f"The macronizations weren't checked against the readings: {library_dir} has no "
-                        f"{', '.join(files)}")
+    logging.info(f"{len(ruled_out.by_reading)} readings are ruled out by the certain vowels of some tokens, by "
+                 f"their spelling and lemma")
+    _log_by_token_count({_name_of(reading): references for reading, references in ruled_out.by_reading.items()})
 
 
 def main():

@@ -115,3 +115,9 @@ TRUE_ADVERB_FORMS = {
     "tuto",
     "ultimum"
 }
+
+#: The places of a macronization that every reading of its word contradicts, by the macronization in lowercase
+PLACES_BY_MACRONIZATION_WITHOUT_A_READING: Dict[str, FrozenSet[str]] = {
+    # The edition prints this Maenad in lowercase, so the macronizer takes it for maena, a fish
+    "maenās": frozenset({"Carmina 63.69"}),
+}

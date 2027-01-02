@@ -526,37 +526,35 @@ def _library_of_one_certain_token(project_root, word, proper_noun_state, macroni
                                                      encoding="utf-8")
 
 
-def test_a_run_logs_the_readings_that_certain_vowels_rule_out(morpheus, tmp_path, caplog):
+def test_a_word_whose_certain_vowels_rule_out_every_reading_fails_the_run(morpheus, tmp_path, caplog):
     _library_of_one_certain_token(tmp_path, "est", 0, "ēst")
+
+    with pytest.raises(ValidationFailed):
+        process_morpheus_perseids_api.analyze(str(tmp_path))
+
+    assert [record.getMessage() for record in caplog.records if record.levelname == "WARNING"] == [
+        "L0 | MACRONIZATION 'ēst': its certain vowels rule out every reading: 1, such as Carmen 1.1."]
+    assert not (tmp_path / "output" / "morphological_analysis" / "morphological_details.csv").exists()
+
+
+def test_the_log_lists_the_readings_with_the_most_tokens_first_with_three_places_each(monkeypatch, morpheus, tmp_path,
+                                                                                      caplog):
+    _library_of_one_certain_token(tmp_path, "est", 0, "est")
+    monkeypatch.setattr(process_morpheus_perseids_api, "readings_ruled_out_by_certain_vowels",
+                        lambda *_: RuledOutReadings({}, {
+                            Reading("mihī", "ego", ""): ["Carmen 1.1"],
+                            Reading("egō", "ego", ""): ["Carmen 1.2"],
+                            Reading("tibī", "tu", ""): ["Carmen 1.1", "Carmen 1.1", "Carmen 1.2", "Carmen 1.3",
+                                                        "Carmen 1.4"]}, {"Carmen 1.1"}))
 
     with caplog.at_level("INFO"):
         process_morpheus_perseids_api.analyze(str(tmp_path))
 
     assert [record.getMessage() for record in caplog.records][-4:] == [
-        "1 word tokens have certain vowels that rule out every reading, by their macronization",
-        "  ēst: 1, such as Carmen 1.1",
-        "1 readings are ruled out by the certain vowels of some tokens, by their spelling and lemma",
-        "  est (sum1): 1, such as Carmen 1.1",
-    ]
-
-
-def test_the_log_lists_the_most_tokens_first_with_three_places_each(monkeypatch, morpheus, tmp_path, caplog):
-    _library_of_one_certain_token(tmp_path, "est", 0, "ēst")
-    many = ["Carmen 1.1", "Carmen 1.1", "Carmen 1.2", "Carmen 1.3", "Carmen 1.4"]
-    monkeypatch.setattr(process_morpheus_perseids_api, "readings_ruled_out_by_certain_vowels",
-                        lambda *_: RuledOutReadings({"mihi": ["Carmen 1.1"], "ego": ["Carmen 1.2"], "tibi": many},
-                                                    {Reading("tibī", "tu", ""): many}))
-
-    with caplog.at_level("INFO"):
-        process_morpheus_perseids_api.analyze(str(tmp_path))
-
-    assert [record.getMessage() for record in caplog.records][-6:] == [
-        "7 word tokens have certain vowels that rule out every reading, by their macronization",
-        "  tibi: 5, such as Carmen 1.1, Carmen 1.2, Carmen 1.3",
-        "  ego: 1, such as Carmen 1.2",
-        "  mihi: 1, such as Carmen 1.1",
-        "1 readings are ruled out by the certain vowels of some tokens, by their spelling and lemma",
+        "3 readings are ruled out by the certain vowels of some tokens, by their spelling and lemma",
         "  tibī (tu): 5, such as Carmen 1.1, Carmen 1.2, Carmen 1.3",
+        "  egō (ego): 1, such as Carmen 1.2",
+        "  mihī (ego): 1, such as Carmen 1.1",
     ]
 
 
@@ -571,14 +569,14 @@ def test_the_log_keeps_apart_the_lemmas_of_one_entry_that_share_a_form(monkeypat
          "infl": [{"term": {"stem": {"$": "Darda^n"}, "suff": {"$": "iae"}}, "pofs": {"$": "adjective"},
                    "decl": {"$": "1st & 2nd"}, "case": {"$": case}, "gend": {"$": "feminine"}, "num": {"$": number},
                    "stemtype": {"$": "ius_ia_ium"}} for case, number in _READINGS_IN_AE]}]})
+    monkeypatch.setattr(process_morpheus_perseids_api, "PLACES_BY_MACRONIZATION_WITHOUT_A_READING",
+                        {"dardāniae": frozenset({"Carmen 1.1"})})
     _library_of_one_certain_token(tmp_path, "Dardaniae", 1, "Dardāniae")
 
     with caplog.at_level("INFO"):
         process_morpheus_perseids_api.analyze(str(tmp_path))
 
-    assert [record.getMessage() for record in caplog.records][-6:] == [
-        "1 word tokens have certain vowels that rule out every reading, by their macronization",
-        "  dardāniae: 1, such as Carmen 1.1",
+    assert [record.getMessage() for record in caplog.records][-4:] == [
         "3 readings are ruled out by the certain vowels of some tokens, by their spelling and lemma",
         "  Dardaniae (Dardania under Dardani): 1, such as Carmen 1.1",
         "  Dardaniae (Dardania under Dardanus1): 1, such as Carmen 1.1",

@@ -1,5 +1,7 @@
 import csv
 
+import pytest
+
 from scripts.morphological_analysis.process_morpheus_perseids_api import readings_ruled_out_by_certain_vowels
 
 _WORK = "00000000-0000-0000-0000-000000000001"
@@ -10,10 +12,11 @@ def _write(path, header, rows):
         csv.writer(f).writerows([header, *rows])
 
 
-def _ruled_out(tmp_path, tokens, unambiguous_macronizations, work_macronizations, readings):
+def _ruled_out(tmp_path, tokens, unambiguous_macronizations, work_macronizations, readings, number_words=()):
     """Returns what certain vowels rule out in the work Carmen, whose tokens are each a word, its properNounState,
     tokenType, enclitic and expansion, with the unambiguous macronizations by word, the work's by token index with
-    their masks, and readings that are each a form, a stem, a suffix and a lemma. Token i has the reference 1.i."""
+    their masks, and readings that are each a form, a stem, a suffix and a lemma, the number words among them by their
+    lemma. Token i has the reference 1.i."""
     _write(tmp_path / "works.csv", ["id", "name"], [[_WORK, "Carmen"]])
     _write(tmp_path / "work_contents.csv",
            ["workId", "idx", "word", "sourceReference", "properNounState", "tokenType", "sentenceIdx", "wordIdx",
@@ -23,8 +26,8 @@ def _ruled_out(tmp_path, tokens, unambiguous_macronizations, work_macronizations
     _write(tmp_path / "unambiguous_macronizations.csv", ["word", "macronizedWord"], unambiguous_macronizations.items())
     _write(tmp_path / "work_macronizations.csv", ["workId", "idx", "macronizedWord", "uncertaintyBitMask"],
            ([_WORK, idx, macronized, mask] for idx, (macronized, mask) in work_macronizations.items()))
-    _write(tmp_path / "morphological_details.csv", ["form", "item", "dictionaryRef", "sublemma"],
-           ([form, item, lemma, ""] for item, (form, _, _, lemma) in enumerate(readings)))
+    _write(tmp_path / "morphological_details.csv", ["form", "item", "dictionaryRef", "sublemma", "isNumberWord"],
+           ([form, item, lemma, "", lemma in number_words] for item, (form, _, _, lemma) in enumerate(readings)))
     _write(tmp_path / "morphological_detail_inflections.csv", ["form", "item", "cnt", "stem", "suffix"],
            ([form, item, 0, stem, suffix] for item, (form, stem, suffix, _) in enumerate(readings)))
     return readings_ruled_out_by_certain_vowels(tmp_path, tmp_path / "morphological_details.csv",
@@ -141,10 +144,39 @@ def test_only_an_ending_that_morpheus_leaves_out_is_put_back(tmp_path):
 def test_a_token_with_an_expansion_has_its_readings_and_its_certain_macrons(tmp_path):
     assert _counts(_ruled_out(tmp_path, [("V", 0, 3, "", "quīnque"), ("M.", 1, 2, "", "Mārcus")], {}, {},
                               [("quinque", "quinqu", "e", "quinque"), ("Marcus", "Mārc", "us", "Marcus"),
-                               ("marcus", "marc", "us", "marcus")])) == (
+                               ("marcus", "marc", "us", "marcus")], {"quinque"})) == (
         {"quīnque": 1}, {("quinque", "quinque", ""): 1})
 
 
 def test_a_token_that_is_neither_a_word_nor_expanded_is_left_out(tmp_path):
     assert _counts(_ruled_out(tmp_path, [("ii", 0, 3, "", "")], {"ii": "ii"}, {}, [("ii", "i", "ī", "eo")])) == (
         {}, {})
+
+
+_NUMBER_WORDS = {"trecenti", "sexaginta", "octo", "mille", "sescenti", "ducenti"}
+
+
+@pytest.mark.parametrize("numeral, expansion, readings, every_reading", [
+    ("CCCLXVIII", "trecenta sexāgintā octō",
+     [("trecenta", "trecent", "a", "trecenti"), ("sexaginta", "sexāgintā", "", "sexaginta"),
+      ("octo", "octo", "", "octo")], "octō"),
+    ("MDC", "mīlle sescentōrum",
+     [("mille", "mīlle", "", "mille"), ("sescentorum", "sēscent", "ōrum", "sescenti")], "sescentōrum"),
+], ids=["the third word", "the second word"])
+def test_each_word_of_a_numeral_has_its_own_readings(tmp_path, numeral, expansion, readings, every_reading):
+    ruled_out = _ruled_out(tmp_path, [(numeral, 0, 3, "", expansion)], {}, {}, readings, _NUMBER_WORDS)
+
+    assert ruled_out.every_reading == {every_reading: ["Carmen 1.0"]}
+
+
+def test_a_numeral_has_the_readings_of_number_words_alone(tmp_path):
+    ruled_out = _ruled_out(tmp_path, [("CC", 0, 3, "", "dūcentīs")], {}, {},
+                           [("ducentis", "ducent", "īs", "ducenti"), ("ducentis", "dūc", "entīs", "duco")],
+                           _NUMBER_WORDS)
+
+    assert ruled_out.every_reading == {"dūcentīs": ["Carmen 1.0"]}
+
+
+def test_the_places_are_those_of_words_and_expansions(tmp_path):
+    assert _ruled_out(tmp_path, [_word("fabula"), ("V", 0, 3, "", "quīnque"), (",", None, 0, "", "")],
+                      {"fabula": "fābula"}, {}, []).places == {"Carmen 1.0", "Carmen 1.1"}
