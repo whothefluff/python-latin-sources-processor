@@ -106,10 +106,13 @@ It has no display: pass the aggregate script its directory, and run `compare_csv
   only when every word got an analysis and validation finds no issue.
   Otherwise it raises and leaves the output files as they were, so the next run analyzes all the new words again
 - Doesn't start while a publication of the aggregate into `output/library/` didn't finish, or left a `.<name>.old` file
-- Logs, after publishing, the readings that the macronizer's certain vowels rule out,
-  as the text's `tibi` rules out Morpheus's `tibī`:
-  the word tokens whose every reading is ruled out,
-  and each reading that some token rules out, with how many tokens and where
+- Fails when the macronizer's certain vowels rule out every reading of a word token,
+  such as a certain `cōnsiliō` whose only reading is Morpheus's `consiliō`.
+  Each word of an expansion has a check of its own, and a numeral's words need the reading of a number word.
+  `PLACES_BY_MACRONIZATION_WITHOUT_A_READING` has the accepted places,
+  and a place in it without need is a failure too, once the library has that place
+- Logs, after publishing, each reading that some token's certain vowels rule out, with how many tokens and where:
+  the text's `tibi` rules out Morpheus's `tibī`
 
 Theoretically you can create multiple scripts that use different services for morphological analysis,
 but only one version will be used with the current db schema
